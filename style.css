@@ -73,6 +73,11 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
   width: 100%; padding: 13px; border-radius: 14px; border: none; background: #0b6665;
   color: #fff; font-family: 'Cairo', sans-serif; font-size: 14px; font-weight: 800; cursor: pointer;
 }
+.btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+.btn-secondary {
+  width: 100%; padding: 11px; border-radius: 14px; border: 1px solid #0b6665; background: #effaf9;
+  color: #084f4e; font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer;
+}
 .btn-google {
   width: 100%; padding: 13px; border-radius: 14px; border: 1px solid #cbd5e1; background: #fff;
   color: #1e293b; font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800;
@@ -83,8 +88,12 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
   color: #084f4e; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
 }
 .btn-danger-soft {
-  padding: 9px 12px; border-radius: 12px; border: 1px solid #fecdd3; background: #fff1f2;
-  color: #be123c; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
+  padding: 9px 12px; border-radius: 12px; border: 1px solid #fca5a5; background: #fee2e2;
+  color: #b91c1c; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.btn-open-soft {
+  padding: 9px 12px; border-radius: 12px; border: 1px solid #86efac; background: #dcfce7;
+  color: #15803d; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
 }
 .full-w { width: 100%; margin-top: 8px; }
 
@@ -117,6 +126,8 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .page-head h2 { font-size: 18px; font-weight: 800; color: #084f4e; }
 .pill-badge { background: #d7f2ef; color: #084f4e; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
 
+.profile-header-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+
 .doc-card {
   background: #fff; border-radius: 18px; padding: 14px; border: 1px solid #e2e8f0;
   box-shadow: 0 2px 8px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 10px;
@@ -133,18 +144,28 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .doc-name-row h3 { font-size: 14px; font-weight: 800; }
 .rate-tag { background: #fef7e0; color: #b5850c; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; }
 .doc-spec { font-size: 12px; font-weight: 700; color: #0E7C7B; margin-top: 2px; }
-.status-pill { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
-.status-pill.open { background: #ecfdf5; color: #047857; }
-.status-pill.closed { background: #fff1f2; color: #be123c; }
+
+/* تمييز حالة العيادة بالألوان: أخضر للمفتوحة وأحمر للمغلقة */
+.status-pill { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.status-pill.open { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+.status-pill.closed { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+.status-pill.pending { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+
+.pay-badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 8px; margin-top: 4px; }
+.pay-badge.superqi { background: #e0f2fe; color: #0369a1; }
+.pay-badge.cash { background: #dcfce7; color: #15803d; }
+.pay-badge.pending { background: #f1f5f9; color: #475569; }
+
 .doc-details { background: #f8fafc; padding: 10px; border-radius: 12px; font-size: 11px; color: #475569; line-height: 1.7; }
-.doc-footer { display: flex; justify-content: space-between; align-items: center; }
+.doc-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .fee-val { font-size: 14px; font-weight: 800; color: #0f172a; }
 .btn-book {
   padding: 9px 16px; border-radius: 12px; border: none; background: #0b6665;
   color: #fff; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
 }
-.btn-book.tomorrow { background: #d97706; }
-.btn-book:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+.btn-book.tomorrow { background: #b91c1c; }
+.btn-book.waiting { background: #f59e0b; color: #fff; cursor: not-allowed; }
+.btn-book:disabled { opacity: 0.85; cursor: not-allowed; }
 
 .form-stack { display: flex; flex-direction: column; gap: 10px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

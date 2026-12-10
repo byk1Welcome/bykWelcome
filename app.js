@@ -1,11 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
+  getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
+  signInWithPopup, signInWithRedirect, getRedirectResult,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  query, where, serverTimestamp
+  query, where, serverTimestamp, writeBatch
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -46,8 +47,14 @@ const state = {
   selectedDocForBook: null,
   selectedDay: 'اليوم',
   selectedBookingForRate: null,
-  selectedStars: 5
+  selectedStars: 5,
+  promptedRateIds: new Set(),
+  isSubmitting: false
 };
+
+function normalizePhone(raw) {
+  return (raw || '').replace(/\s+/g, '').trim();
+}
 
 function showToast(msg, type = 'info') {
   const el = document.createElement('div');
@@ -61,7 +68,6 @@ function isAdminUser() {
   return (state.user?.email || '').toLowerCase() === ADMIN_EMAIL;
 }
 
-// ضغط الصور إلى Base64 حتى ترفع بسرعة وتظهر بوضوح للإدارة بدون الحاجة لخطة مدفوعة
 function compressImageFile(file, maxWidth = 800, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -92,6 +98,19 @@ function populateSelects() {
   document.getElementById('docGovInput').value = 'البصرة';
 }
 
+function getPaymentLabelHtml(b) {
+  if (b.paymentMethod === 'superqi' || b.paymentStatus === 'paid') {
+    return `<span class="pay-badge superqi">تم الدفع عبر سوبر كي</span>`;
+  }
+  if (b.paymentStatus === 'paid_cash') {
+    return `<span class="pay-badge cash">تم الدفع نقداً</span>`;
+  }
+  if (b.paymentStatus === 'refund_requested') {
+    return `<span class="pay-badge pending">تم إرسال طلب إرجاع المبلغ</span>`;
+  }
+  return `<span class="pay-badge pending">الدفع نقداً في العيادة (لم يُسدّد بعد)</span>`;
+}
+
 async function handleSignedInUser(fbUser) {
   try {
     const snap = await getDoc(doc(db, 'users', fbUser.uid));
@@ -101,10 +120,12 @@ async function handleSignedInUser(fbUser) {
       document.getElementById('authStep1').classList.add('hidden');
       document.getElementById('authStep2').classList.remove('hidden');
       document.getElementById('completeRegBtn').classList.remove('hidden');
+      const hasPasswordProvider = fbUser.providerData.some(p => p.providerId === 'password');
+      document.getElementById('linkPasswordGroup').classList.toggle('hidden', hasPasswordProvider);
       if (fbUser.displayName) document.getElementById('profileNameInput').value = fbUser.displayName;
     }
   } catch (err) {
-    showToast('خطأ في قراءة الحساب: ' + (err.code || err.message), 'error');
+    showToast('حدث خطأ أثناء تحميل الحساب: ' + (err.code || err.message), 'error');
   }
 }
 
@@ -114,13 +135,18 @@ async function enterMainApp(profile) {
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('mainApp').classList.remove('hidden');
 
-  // حسابي: للقراءة فقط (الاسم والرقم ثابتان)
+  const avatarEl = document.getElementById('accUserAvatar');
+  if (profile.photoUrl) {
+    avatarEl.innerHTML = `<img src="${profile.photoUrl}" alt="${profile.name}" />`;
+  } else {
+    avatarEl.textContent = (profile.name || 'م').trim().slice(0, 2);
+  }
+
   document.getElementById('accUserName').textContent = profile.name || '-';
   document.getElementById('accUserEmail').textContent = profile.email || '-';
   document.getElementById('accUserPhone').textContent = profile.phone || '-';
   document.getElementById('accUserGov').textContent = state.activeGov;
 
-  // إظهار لوحة الإدارة فقط لبريد الإدارة الرسمي
   document.getElementById('adminEntryBox').classList.toggle('hidden', !isAdminUser());
 
   renderSpecialties();
@@ -129,40 +155,38 @@ async function enterMainApp(profile) {
 
 async function refreshAllData() {
   try {
-    // 1. جلب الأطباء
     const docSnap = await getDocs(collection(db, 'doctors'));
     const allDocs = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
 
-    // 2. معرفة هل المستخدم نفسه طبيب مسجل؟
     state.myDoctorProfile = allDocs.find(d => d.userId === state.user.uid) || null;
     renderDoctorSectionState();
 
-    // 3. معرفة هل المستخدم سكرتير خاص بطبيب واحد فقط (أو الطبيب نفسه)؟
+    // إظهار قسم السكرتير فقط بعد اعتماد الطبيب رسمياً من الإدارة، وللطبيب أو سكرتيره المعتمد حصراً
     const myEmail = (state.user.email || '').toLowerCase();
-    const myPhone = (state.user.phone || '').trim();
+    const myPhone = normalizePhone(state.user.phone || '');
     state.secDoctor = allDocs.find(d =>
-      (d.secretaryEmail && d.secretaryEmail.toLowerCase() === myEmail) ||
-      (d.secretaryPhone && myPhone && d.secretaryPhone === myPhone) ||
-      (d.userId === state.user.uid && d.status === 'approved')
+      d.status === 'approved' && (
+        d.userId === state.user.uid ||
+        (d.secretaryEmail && d.secretaryEmail.toLowerCase() === myEmail) ||
+        (d.secretaryPhone && myPhone && normalizePhone(d.secretaryPhone) === myPhone)
+      )
     ) || null;
 
-    // إخفاء تبويب السكرتير تماماً عن المرضى العاديين
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
 
-    // 4. جلب حجوزات المريض
     const bQuery = query(collection(db, 'bookings'), where('patientId', '==', state.user.uid));
     const bSnap = await getDocs(bQuery);
     state.bookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // 5. جلب حجوزات العيادة للسكرتير (لطبيبه فقط)
     if (state.secDoctor) {
       const sbQuery = query(collection(db, 'bookings'), where('doctorId', '==', state.secDoctor.id));
       const sbSnap = await getDocs(sbQuery);
       state.secBookings = sbSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } else {
+      state.secBookings = [];
     }
 
-    // 6. جلب طلبات الإرجاع للإدارة
     if (isAdminUser()) {
       const rSnap = await getDocs(collection(db, 'refund_requests'));
       state.refundRequests = rSnap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -175,6 +199,27 @@ async function refreshAllData() {
   renderBookings();
   renderSecretaryDashboard();
   if (isAdminUser()) renderAdminList();
+  checkPendingRatingPrompt();
+}
+
+function checkPendingRatingPrompt() {
+  const unrated = state.bookings.find(
+    b => b.status === 'completed' && !b.rated && !state.promptedRateIds.has(b.id)
+  );
+  if (unrated) {
+    state.promptedRateIds.add(unrated.id);
+    openRatingModal(unrated);
+  }
+}
+
+function openRatingModal(b) {
+  if (!b || b.status !== 'completed' || b.rated) return;
+  state.selectedBookingForRate = b;
+  state.selectedStars = 5;
+  document.querySelectorAll('.star-btn').forEach(s => s.classList.add('active'));
+  document.getElementById('rateModalTitle').textContent = `كيف تقيّم ${b.doctorName}؟`;
+  document.getElementById('rateDocName').textContent = `${b.clinic} • موعد (${b.day})`;
+  document.getElementById('ratingModal').classList.remove('hidden');
 }
 
 function renderSpecialties() {
@@ -205,14 +250,28 @@ function renderDoctors() {
 
   const el = document.getElementById('doctorsList');
   if (approvedList.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء معتمدون بهذا الاختصاص في ${state.activeGov} حالياً.</div>`;
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${state.activeGov} حالياً.</div>`;
     return;
   }
 
   el.innerHTML = approvedList.map(d => {
-    const initials = (d.name || 'طب').replace('د.', '').trim().slice(0, 2);
+    const initials = (d.name || 'ط').replace('د.', '').trim().slice(0, 2);
     const avatarHtml = d.photoUrl ? `<img src="${d.photoUrl}" alt="${d.name}" />` : initials;
     const isClosed = d.isOpenNow === false;
+    const hasPendingBooking = state.bookings.some(b => b.doctorId === d.id && b.status === 'pending');
+
+    let btnClass = 'btn-book';
+    let btnText = 'حجز';
+    let btnDisabled = '';
+    if (hasPendingBooking) {
+      btnClass = 'btn-book waiting';
+      btnText = 'انتظر موافقة السكرتير';
+      btnDisabled = 'disabled';
+    } else if (isClosed) {
+      btnClass = 'btn-book tomorrow';
+      btnText = 'حجز ليوم غد';
+    }
+
     return `
       <article class="doc-card">
         <div class="doc-top">
@@ -224,25 +283,23 @@ function renderDoctors() {
             </div>
             <div class="doc-spec">${d.specialty} • ${d.clinic}</div>
             <span class="status-pill ${isClosed ? 'closed' : 'open'}">
-              ${isClosed ? 'أغلقت اليوم • قدّم حجز إلى غداً' : 'مفتوحة الآن'}
+              ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
             </span>
           </div>
         </div>
         <div class="doc-details">
-          <div>🕒 الدوام: ${d.openTime} – ${d.closeTime}</div>
-          <div>📍 الموقع: ${d.gov} - ${d.district} - ${d.neighborhood}</div>
+          <div>🕒 أوقات الدوام: ${d.openTime} – ${d.closeTime}</div>
+          <div>📍 العنوان: ${d.gov} - ${d.district} - ${d.neighborhood}</div>
         </div>
         <div class="doc-footer">
           <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
-          <button type="button" data-book-id="${d.id}" class="btn-book ${isClosed ? 'tomorrow' : ''}">
-            ${isClosed ? 'قدّم حجز إلى غداً' : 'حجز'}
-          </button>
+          <button type="button" data-book-id="${d.id}" class="${btnClass}" ${btnDisabled}>${btnText}</button>
         </div>
       </article>
     `;
   }).join('');
 
-  el.querySelectorAll('.btn-book').forEach(btn => {
+  el.querySelectorAll('.btn-book:not(:disabled)').forEach(btn => {
     btn.addEventListener('click', () => openBookingModal(btn.dataset.bookId));
   });
 }
@@ -250,8 +307,13 @@ function renderDoctors() {
 function openBookingModal(docId) {
   const docObj = state.doctors.find(d => d.id === docId);
   if (!docObj) return;
-  state.selectedDocForBook = docObj;
+  const hasPending = state.bookings.some(b => b.doctorId === docId && b.status === 'pending');
+  if (hasPending) {
+    showToast('لديك طلب حجز قيد انتظار موافقة السكرتير لهذا الطبيب', 'warn');
+    return;
+  }
 
+  state.selectedDocForBook = docObj;
   const isClosed = docObj.isOpenNow === false;
   const todayBtn = document.querySelector('.day-btn[data-day="اليوم"]');
   const tomorrowBtn = document.querySelector('.day-btn[data-day="غداً"]');
@@ -268,7 +330,8 @@ function openBookingModal(docId) {
   }
 
   document.getElementById('bookDocSummary').innerHTML = `
-    <strong>${docObj.name} (${docObj.specialty})</strong><br/>
+    <strong>${docObj.name} (${docObj.specialty})</strong>
+    <span class="status-pill ${isClosed ? 'closed' : 'open'}" style="margin-right:6px;">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span><br/>
     ${docObj.clinic} • ${docObj.gov} - ${docObj.neighborhood}<br/>
     الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong>
   `;
@@ -279,31 +342,35 @@ function renderBookings() {
   document.getElementById('bookingsCountBadge').textContent = `${state.bookings.length} حجوزات`;
   const el = document.getElementById('bookingsList');
   if (state.bookings.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات بعد.</div>`;
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات مسجلة حتى الآن.</div>`;
     return;
   }
 
-  el.innerHTML = state.bookings.map(b => `
-    <div class="doc-card">
-      <div class="doc-name-row">
-        <strong>باص رقم #${b.queueNumber}</strong>
-        <span class="status-pill ${b.status === 'clinic_closed' ? 'closed' : 'open'}">
-          ${b.status === 'clinic_closed' ? 'العيادة أغلقت طارئاً' : b.status === 'completed' ? 'تمت المراجعة وقطع الباص' : 'حجز مؤكد'}
-        </span>
+  el.innerHTML = state.bookings.map(b => {
+    let statusClass = 'open';
+    let statusText = 'تمت الموافقة على الحجز';
+    if (b.status === 'pending') { statusClass = 'pending'; statusText = 'انتظر موافقة السكرتير'; }
+    else if (b.status === 'completed') { statusClass = 'open'; statusText = 'اكتملت المراجعة'; }
+    else if (b.status === 'clinic_closed') { statusClass = 'closed'; statusText = 'العيادة مغلقة'; }
+
+    return `
+      <div class="doc-card">
+        <div class="doc-name-row">
+          <strong>رقم الدور #${b.queueNumber}</strong>
+          <span class="status-pill ${statusClass}">${statusText}</span>
+        </div>
+        <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day})</div>
+        <div>${getPaymentLabelHtml(b)}</div>
+        ${b.status === 'clinic_closed' && (b.paymentMethod === 'superqi' || b.paymentStatus === 'paid') && b.paymentStatus !== 'refund_requested' ? `
+          <button type="button" data-refund-id="${b.id}" class="btn-gold refund-btn">طلب إرجاع المبلغ</button>
+        ` : ''}
+        ${b.status === 'completed' && !b.rated ? `
+          <button type="button" data-rate-id="${b.id}" class="btn-gold rate-btn">تقييم الطبيب الآن ★</button>
+        ` : ''}
+        ${b.rated ? `<span class="hint-text" style="margin:0; color:#15803d;">✓ تم إرسال تقييمك بنجاح</span>` : ''}
       </div>
-      <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day})</div>
-      <div class="hint-text" style="margin:0;">
-        ${b.paymentStatus === 'paid' ? 'مدفوع عبر سوبر كي ✓' : b.paymentStatus === 'refund_requested' ? 'تم إرسال طلب الإرجاع للدعم الفني' : 'الدفع عند السكرتير بالعيادة'}
-      </div>
-      ${b.status === 'clinic_closed' && b.paymentStatus === 'paid' ? `
-        <button type="button" data-refund-id="${b.id}" class="btn-gold refund-btn">تقديم طلب إرجاع مبلغ الحجز للدعم الفني</button>
-      ` : ''}
-      ${b.status === 'completed' && !b.rated ? `
-        <button type="button" data-rate-id="${b.id}" class="btn-gold rate-btn">تقييم الدكتور لهذه المراجعة ★</button>
-      ` : ''}
-      ${b.rated ? `<span class="hint-text" style="margin:0; color:#047857;">✓ تم إرسال تقييمك لهذه المراجعة</span>` : ''}
-    </div>
-  `).join('');
+    `;
+  }).join('');
 
   el.querySelectorAll('.refund-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -315,26 +382,20 @@ function renderBookings() {
           bookingId: b.id, patientId: state.user.uid, patientPhone: state.user.phone || '-',
           doctorName: b.doctorName, amount: b.fee, status: 'pending', createdAt: serverTimestamp()
         });
-        showToast('تم إرسال طلب إرجاع المبلغ للدعم الفني');
+        showToast('تم إرسال طلب إرجاع المبلغ إلى الإدارة');
         await refreshAllData();
-      } catch (err) {
-        showToast('خطأ: ' + (err.code || err.message), 'error');
-      }
+      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
 
   el.querySelectorAll('.rate-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const b = state.bookings.find(x => x.id === btn.dataset.rateId);
-      if (!b || b.status !== 'completed' || b.rated) return;
-      state.selectedBookingForRate = b;
-      document.getElementById('rateDocName').textContent = `${b.doctorName} (${b.day})`;
-      document.getElementById('ratingModal').classList.remove('hidden');
+      openRatingModal(b);
     });
   });
 }
 
-// حالة قسم الطبيب (استمارة / قيد المراجعة / مرفوض / ملف معتمد)
 function renderDoctorSectionState() {
   const formCard = document.getElementById('docFormCard');
   const pendCard = document.getElementById('docPendingCard');
@@ -353,50 +414,68 @@ function renderDoctorSectionState() {
     pendCard.classList.remove('hidden');
   } else if (d.status === 'rejected') {
     navLabel.textContent = 'حالة الطلب';
-    document.getElementById('docRejectReasonText').textContent = `السبب: ${d.rejectionReason || 'يرجى التأكد من وضوح هوية نقابة الأطباء'}`;
+    document.getElementById('docRejectReasonText').textContent = `السبب: ${d.rejectionReason || 'يرجى التأكد من وضوح صورة هوية نقابة الأطباء'}`;
     rejCard.classList.remove('hidden');
   } else {
     navLabel.textContent = 'ملفي الطبي';
+    const isClosed = d.isOpenNow === false;
     appCard.classList.remove('hidden');
     appCard.innerHTML = `
       <div class="doc-top" style="margin-bottom:12px;">
-        <div class="doc-avatar">${d.photoUrl ? `<img src="${d.photoUrl}" />` : 'د'}</div>
+        <div class="doc-avatar">${d.photoUrl ? `<img src="${d.photoUrl}" alt="${d.name}" />` : 'د'}</div>
         <div class="doc-info">
           <h2 class="section-title" style="margin:0;">${d.name}</h2>
           <div class="doc-spec">${d.specialty} • ${d.clinic}</div>
-          <span class="status-pill open">معتمد ومنشور في ${d.gov} ✓</span>
+          <span class="status-pill ${d.isActive ? 'open' : 'closed'}">
+            ${d.isActive ? `معتمد ومنشور في ${d.gov}` : 'موقوف مؤقتاً من الإدارة'}
+          </span>
+          <span class="status-pill ${isClosed ? 'closed' : 'open'}" style="margin-right:4px;">
+            ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
+          </span>
         </div>
       </div>
       <div class="meta-line">رقم التواصل: <strong>${d.phone}</strong></div>
-      <div class="meta-line">الموقع: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
-      <div class="meta-line">الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
+      <div class="meta-line">العنوان: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
+      <div class="meta-line">أوقات الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
       <div class="meta-line">الكشفية: <strong>${Number(d.fee).toLocaleString()} د.ع</strong></div>
       <div class="meta-line">بريد السكرتير: <strong>${d.secretaryEmail || 'غير محدد'}</strong></div>
+      <div class="meta-line">هاتف السكرتير: <strong>${d.secretaryPhone || 'غير محدد'}</strong></div>
     `;
   }
 }
 
-// لوحة السكرتير المقفولة على دكتور واحد فقط
 function renderSecretaryDashboard() {
   const d = state.secDoctor;
   if (!d) return;
   const isClosed = d.isOpenNow === false;
   document.getElementById('secClinicHeader').innerHTML = `
-    <h2 class="section-title">${d.name} — ${d.clinic}</h2>
-    <p class="hint-text" style="margin-bottom:10px;">إدارة عيادتك الخاصة فقط (${d.gov})</p>
-    <div class="grid-3" style="margin-bottom:8px;">
-      <input id="secEditOpen" type="text" value="${d.openTime}" placeholder="الفتح" />
-      <input id="secEditClose" type="text" value="${d.closeTime}" placeholder="الإغلاق" />
-      <input id="secEditFee" type="number" value="${d.fee}" placeholder="الكشفية" />
+    <div class="doc-name-row" style="margin-bottom:6px;">
+      <h2 class="section-title" style="margin:0;">${d.name} — ${d.clinic}</h2>
+      <span class="status-pill ${isClosed ? 'closed' : 'open'}">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
     </div>
-    <button id="secSaveClinicBtn" type="button" class="btn-primary" style="padding:10px; font-size:12px;">حفظ تعديلات الوقت والكشفية</button>
+    <p class="hint-text" style="margin-bottom:10px;">إدارة عيادتك المرتبطة بك فقط (${d.gov})</p>
+    <div class="grid-3" style="margin-bottom:8px;">
+      <div>
+        <label style="font-size:10px; font-weight:700; color:#475569;">وقت الفتح</label>
+        <input id="secEditOpen" type="text" value="${d.openTime}" />
+      </div>
+      <div>
+        <label style="font-size:10px; font-weight:700; color:#475569;">وقت الإغلاق</label>
+        <input id="secEditClose" type="text" value="${d.closeTime}" />
+      </div>
+      <div>
+        <label style="font-size:10px; font-weight:700; color:#475569;">الكشفية (د.ع)</label>
+        <input id="secEditFee" type="number" value="${d.fee}" />
+      </div>
+    </div>
+    <button id="secSaveClinicBtn" type="button" class="btn-primary" style="padding:10px; font-size:12px;">حفظ أوقات الدوام والكشفية</button>
     <div class="status-toggle-box">
       <div>
-        <strong>حالة العيادة اليوم</strong>
-        <p class="hint-text" style="margin:0;">${isClosed ? 'مغلقة (يظهر للمريض: قدّم حجز إلى غداً)' : 'مفتوحة وتستقبل الحجوزات'}</p>
+        <strong>حالة العيادة الحالية</strong>
+        <p class="hint-text" style="margin:0;">${isClosed ? 'مغلقة (تظهر باللون الأحمر للمرضى)' : 'مفتوحة وتستقبل الحجوزات (باللون الأخضر)'}</p>
       </div>
-      <button id="secToggleCloseBtn" type="button" class="btn-danger-soft">
-        ${isClosed ? 'إعادة فتح العيادة' : 'إغلاق العيادة (خروج الطبيب)'}
+      <button id="secToggleCloseBtn" type="button" class="${isClosed ? 'btn-open-soft' : 'btn-danger-soft'}">
+        ${isClosed ? 'فتح العيادة' : 'إغلاق العيادة'}
       </button>
     </div>
   `;
@@ -408,58 +487,82 @@ function renderSecretaryDashboard() {
         closeTime: document.getElementById('secEditClose').value.trim(),
         fee: parseInt(document.getElementById('secEditFee').value, 10) || d.fee
       });
-      showToast('تم تحديث أوقات العيادة والكشفية بنجاح');
+      showToast('تم حفظ أوقات الدوام والكشفية بنجاح');
       await refreshAllData();
-    } catch (err) { showToast('غير مصرح: ' + (err.code || err.message), 'error'); }
+    } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
   });
 
   document.getElementById('secToggleCloseBtn').addEventListener('click', async () => {
     try {
       await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: isClosed });
-      showToast(isClosed ? 'تم إعادة فتح العيادة' : 'تم إغلاق العيادة؛ سيظهر للمرضى: قدّم حجز إلى غداً', isClosed ? 'info' : 'warn');
+      showToast(isClosed ? 'تم فتح العيادة بنجاح' : 'تم إغلاق العيادة بنجاح', isClosed ? 'info' : 'warn');
       await refreshAllData();
-    } catch (err) { showToast('غير مصرح: ' + (err.code || err.message), 'error'); }
+    } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
   });
 
   const qEl = document.getElementById('secQueueList');
   if (state.secBookings.length === 0) {
-    qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد مراجعون محجوزون لعيادتك اليوم.</div>`;
+    qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات لعيادتك حالياً.</div>`;
     return;
   }
 
-  qEl.innerHTML = state.secBookings.map(b => `
-    <div class="doc-card">
-      <div class="doc-footer">
-        <div>
-          <strong>دور #${b.queueNumber} • ${b.day}</strong>
-          <div class="hint-text" style="margin:0;">${b.paymentStatus === 'paid' ? 'مدفوع بسوبر كي' : 'يدفع نقداً بالعيادة'}</div>
-        </div>
-        <button type="button" data-cut-id="${b.id}" ${b.status === 'completed' ? 'disabled' : ''} class="btn-book sec-cut-btn">
-          ${b.status === 'completed' ? 'تمت الموافقة ✓' : 'موافقة وقطع الباص'}
-        </button>
-      </div>
-    </div>
-  `).join('');
+  qEl.innerHTML = state.secBookings.map(b => {
+    let actionHtml = '';
+    if (b.status === 'pending') {
+      actionHtml = `<button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة على الحجز</button>`;
+    } else if (b.status === 'approved') {
+      actionHtml = `<button type="button" data-complete-bk="${b.id}" class="btn-book sec-complete-btn">إتمام المراجعة</button>`;
+    } else {
+      actionHtml = `<span class="status-pill open">اكتملت المراجعة ✓</span>`;
+    }
 
-  qEl.querySelectorAll('.sec-cut-btn').forEach(btn => {
+    return `
+      <div class="doc-card">
+        <div class="doc-footer">
+          <div>
+            <strong>دور #${b.queueNumber} • ${b.patientName || 'مريض'} (${b.day})</strong>
+            <div>${getPaymentLabelHtml(b)}</div>
+          </div>
+          ${actionHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  qEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       try {
-        await updateDoc(doc(db, 'bookings', btn.dataset.cutId), { status: 'completed', paymentStatus: 'paid' });
-        showToast('تمت الموافقة وقطع الباص للمريض');
+        await updateDoc(doc(db, 'bookings', btn.dataset.approveBk), { status: 'approved' });
+        showToast('تمت الموافقة على الحجز');
+        await refreshAllData();
+      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+    });
+  });
+
+  qEl.querySelectorAll('.sec-complete-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const b = state.secBookings.find(x => x.id === btn.dataset.completeBk);
+      if (!b) return;
+      try {
+        const batch = writeBatch(db);
+        const nextPayStatus = b.paymentMethod === 'superqi' ? 'paid' : 'paid_cash';
+        batch.update(doc(db, 'bookings', b.id), { status: 'completed', paymentStatus: nextPayStatus });
+        batch.delete(doc(db, 'booking_locks', `${b.patientId}_${b.doctorId}`));
+        await batch.commit();
+        showToast('تم إتمام المراجعة وتحديث حالة الدفع');
         await refreshAllData();
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
 }
 
-// لوحة الإدارة الحصرية لـ bykwelcome@gmail.com
 function renderAdminList() {
   if (!isAdminUser()) return;
   const el = document.getElementById('adminContentList');
   if (state.adminTab === 'pending') {
     const list = state.doctors.filter(d => d.status === 'pending');
     if (list.length === 0) {
-      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات أطباء بانتظار المراجعة.</div>`;
+      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات تسجيل أطباء جديدة بانتظار المراجعة.</div>`;
       return;
     }
     el.innerHTML = list.map(d => `
@@ -467,6 +570,7 @@ function renderAdminList() {
         <strong>${d.name} (${d.specialty})</strong>
         <div class="hint-text" style="margin:0;">${d.clinic} • ${d.gov} - ${d.district} - ${d.neighborhood}</div>
         <div class="hint-text" style="margin:0;">الهاتف: ${d.phone} • السكرتير: ${d.secretaryEmail || '-'}</div>
+        <div class="hint-text" style="margin:0;">الدوام: ${d.openTime} – ${d.closeTime} • الكشفية: ${Number(d.fee).toLocaleString()} د.ع</div>
         <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الأطباء (اضغط للتكبير):</label>
         <img src="${d.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية النقابة" />
         <div class="grid-2">
@@ -478,17 +582,23 @@ function renderAdminList() {
   } else if (state.adminTab === 'approved') {
     const list = state.doctors.filter(d => d.status === 'approved');
     if (list.length === 0) {
-      el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء معتمدون بعد.</div>`;
+      el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء معتمدون حالياً.</div>`;
       return;
     }
     el.innerHTML = list.map(d => `
       <div class="doc-card">
-        <div class="doc-footer">
+        <div class="doc-name-row">
           <div>
             <strong>${d.name}</strong>
-            <div class="hint-text" style="margin:0;">${d.gov} • ${d.specialty}</div>
+            <div class="hint-text" style="margin:0;">${d.gov} • ${d.specialty} • ${d.clinic}</div>
           </div>
-          <button type="button" data-del-id="${d.id}" class="btn-danger-soft del-doc-btn">إزالة من المحافظة</button>
+          <span class="status-pill ${d.isActive ? 'open' : 'closed'}">${d.isActive ? 'ظاهر' : 'موقوف'}</span>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-toggle-active="${d.id}" data-cur-active="${d.isActive ? '1' : '0'}" class="${d.isActive ? 'btn-gold' : 'btn-open-soft'} toggle-active-btn">
+            ${d.isActive ? 'إيقاف الظهور' : 'تفعيل الظهور'}
+          </button>
+          <button type="button" data-del-id="${d.id}" class="btn-danger-soft del-doc-btn">حذف الطبيب</button>
         </div>
       </div>
     `).join('');
@@ -523,16 +633,24 @@ function renderAdminList() {
   el.querySelectorAll('.reject-doc-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(db, 'doctors', btn.dataset.rejectId), {
-        status: 'rejected', isActive: false, rejectionReason: 'صورة هوية النقابة غير واضحة أو غير مطابقة'
+        status: 'rejected', isActive: false, rejectionReason: 'يرجى التأكد من وضوح صورة هوية نقابة الأطباء ومطابقة البيانات'
       });
-      showToast('تم رفض الطلب وإبلاغ الطبيب بالسبب', 'warn');
+      showToast('تم رفض الطلب وإبلاغ الطبيب', 'warn');
+      await refreshAllData();
+    });
+  });
+  el.querySelectorAll('.toggle-active-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const nextActive = btn.dataset.curActive !== '1';
+      await updateDoc(doc(db, 'doctors', btn.dataset.toggleActive), { isActive: nextActive });
+      showToast(nextActive ? 'تم تفعيل ظهور الطبيب في التطبيق' : 'تم إيقاف ظهور الطبيب في التطبيق');
       await refreshAllData();
     });
   });
   el.querySelectorAll('.del-doc-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       await deleteDoc(doc(db, 'doctors', btn.dataset.delId));
-      showToast('تمت إزالة الدكتور من المحافظة وحذف بياناته');
+      showToast('تم حذف الطبيب من التطبيق');
       await refreshAllData();
     });
   });
@@ -569,15 +687,36 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
         await signInWithRedirect(auth, googleProvider);
       } else {
-        showToast('تعذر الدخول: ' + (code || err.message), 'warn');
+        showToast('تعذر تسجيل الدخول: ' + (code || err.message), 'warn');
       }
+    }
+  });
+
+  // الدخول برقم الهاتف وكلمة المرور (يربط بالبريد الأصلي دون إنشاء حساب جديد)
+  document.getElementById('phoneLoginBtn').addEventListener('click', async () => {
+    const phone = normalizePhone(document.getElementById('phoneLoginInput').value);
+    const pass = document.getElementById('passPhoneLoginInput').value;
+    if (phone.length < 9 || pass.length < 6) {
+      showToast('يرجى إدخال رقم الهاتف الصحيح وكلمة المرور', 'error');
+      return;
+    }
+    try {
+      const lookupSnap = await getDoc(doc(db, 'phone_lookup', phone));
+      if (!lookupSnap.exists() || !lookupSnap.data().email) {
+        showToast('رقم الهاتف غير مرتبط بحساب مسجّل بعد', 'error');
+        return;
+      }
+      const res = await signInWithEmailAndPassword(auth, lookupSnap.data().email, pass);
+      await handleSignedInUser(res.user);
+    } catch (err) {
+      showToast('تعذر الدخول: تحقق من رقم الهاتف أو كلمة المرور', 'error');
     }
   });
 
   document.getElementById('emailLoginBtn').addEventListener('click', async () => {
     const email = document.getElementById('emailLoginInput').value.trim();
     const pass = document.getElementById('passLoginInput').value;
-    if (!email || pass.length < 6) { showToast('أدخل بريداً صحيحاً وكلمة سر من 6 أحرف على الأقل', 'error'); return; }
+    if (!email || pass.length < 6) { showToast('أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 6 أحرف على الأقل', 'error'); return; }
     try {
       const res = await signInWithEmailAndPassword(auth, email, pass);
       await handleSignedInUser(res.user);
@@ -586,24 +725,65 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
           const created = await createUserWithEmailAndPassword(auth, email, pass);
           await handleSignedInUser(created.user);
-        } catch (cErr) { showToast('تحقق من كلمة السر أو البريد: ' + cErr.code, 'error'); }
+        } catch (cErr) { showToast('تحقق من البريد الإلكتروني أو كلمة المرور: ' + cErr.code, 'error'); }
       } else {
-        showToast('خطأ: ' + err.code, 'error');
+        showToast('خطأ في تسجيل الدخول: ' + err.code, 'error');
       }
     }
   });
 
   document.getElementById('completeRegBtn').addEventListener('click', async () => {
     const u = auth.currentUser;
-    if (!u) return;
+    if (!u || state.isSubmitting) return;
     const name = document.getElementById('profileNameInput').value.trim();
-    const phone = document.getElementById('profilePhoneInput').value.trim();
+    const phone = normalizePhone(document.getElementById('profilePhoneInput').value);
     const gov = document.getElementById('profileGovSelect').value;
-    if (name.length < 3 || phone.length < 9) { showToast('اكتب الاسم الكامل ورقم الهاتف بشكل صحيح', 'error'); return; }
-    const profile = { name, email: u.email || '', phone, gov, role: 'patient', createdAt: serverTimestamp() };
-    await setDoc(doc(db, 'users', u.uid), profile);
-    await enterMainApp({ uid: u.uid, ...profile });
-    showToast('تم التسجيل وحفظ ملفك الشخصي بنجاح!');
+    const pass = document.getElementById('profilePasswordInput').value;
+    const hasPasswordProvider = u.providerData.some(p => p.providerId === 'password');
+
+    if (name.length < 3 || phone.length < 9) {
+      showToast('يرجى إدخال الاسم الكامل ورقم الهاتف بشكل صحيح', 'error');
+      return;
+    }
+    if (!hasPasswordProvider && pass.length < 6) {
+      showToast('يرجى تعيين كلمة مرور من 6 أحرف على الأقل للدخول برقم الهاتف لاحقاً', 'error');
+      return;
+    }
+
+    state.isSubmitting = true;
+    const btn = document.getElementById('completeRegBtn');
+    btn.disabled = true;
+
+    try {
+      if (!hasPasswordProvider && u.email) {
+        try {
+          const cred = EmailAuthProvider.credential(u.email, pass);
+          await linkWithCredential(u, cred);
+        } catch (linkErr) {
+          if (linkErr.code !== 'auth/provider-already-linked') throw linkErr;
+        }
+      }
+
+      let photoUrl = '';
+      const photoFile = document.getElementById('profilePhotoInput').files[0];
+      if (photoFile) photoUrl = await compressImageFile(photoFile, 300, 0.75);
+
+      const profile = { name, email: u.email || '', phone, gov, photoUrl, role: 'patient', createdAt: serverTimestamp() };
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'users', u.uid), profile);
+      if (u.email) {
+        batch.set(doc(db, 'phone_lookup', phone), { email: u.email, uid: u.uid });
+      }
+      await batch.commit();
+
+      await enterMainApp({ uid: u.uid, ...profile });
+      showToast('تم التسجيل وحفظ ملفك الشخصي بنجاح');
+    } catch (err) {
+      showToast('تعذر إتمام التسجيل: ' + (err.code || err.message), 'error');
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+    }
   });
 
   document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -632,51 +812,82 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('confirmBookBtn').addEventListener('click', async () => {
     const d = state.selectedDocForBook;
-    if (!d || !state.user?.uid) return;
-    const payMethod = document.querySelector('input[name="payMethod"]:checked').value;
-    const queueNumber = Math.floor(10 + Math.random() * 80);
-    await addDoc(collection(db, 'bookings'), {
-      doctorId: d.id, doctorName: d.name, clinic: d.clinic,
-      day: state.selectedDay, queueNumber, fee: d.fee,
-      paymentMethod: payMethod, paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
-      status: 'confirmed', rated: false, patientId: state.user.uid, createdAt: serverTimestamp()
-    });
-    document.getElementById('bookingModal').classList.add('hidden');
-    showToast(`تم الحجز! رقم الباص: ${queueNumber}`);
-    await refreshAllData();
-    switchTab('viewBookings');
+    if (!d || !state.user?.uid || state.isSubmitting) return;
+    state.isSubmitting = true;
+    const btn = document.getElementById('confirmBookBtn');
+    btn.disabled = true;
+
+    try {
+      const payMethod = document.querySelector('input[name="payMethod"]:checked').value;
+      const queueNumber = Math.floor(10 + Math.random() * 80);
+      const bookingRef = doc(collection(db, 'bookings'));
+      const lockRef = doc(db, 'booking_locks', `${state.user.uid}_${d.id}`);
+
+      const batch = writeBatch(db);
+      batch.set(lockRef, { patientId: state.user.uid, doctorId: d.id, bookingId: bookingRef.id, createdAt: serverTimestamp() });
+      batch.set(bookingRef, {
+        doctorId: d.id, doctorName: d.name, clinic: d.clinic,
+        patientId: state.user.uid, patientName: state.user.name || 'مريض',
+        day: state.selectedDay, queueNumber, fee: d.fee,
+        paymentMethod: payMethod,
+        paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
+        status: 'pending', rated: false, createdAt: serverTimestamp()
+      });
+      await batch.commit();
+
+      document.getElementById('bookingModal').classList.add('hidden');
+      showToast(`تم إرسال طلب الحجز! انتظر موافقة السكرتير (رقم الدور: ${queueNumber})`);
+      await refreshAllData();
+      switchTab('viewBookings');
+    } catch (err) {
+      showToast('لا يمكن تكرار إرسال الحجز أثناء انتظار الموافقة', 'error');
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+    }
   });
 
-  // إرسال طلب الطبيب
   document.getElementById('docRegForm').addEventListener('submit', async e => {
     e.preventDefault();
+    if (state.isSubmitting) return;
     const photoFile = document.getElementById('docPhotoInput').files[0];
     const licFile = document.getElementById('docLicenseInput').files[0];
-    if (!photoFile || !licFile) { showToast('يرجى إرفاق صورة الدكتور وهوية نقابة الأطباء', 'error'); return; }
-    showToast('جاري تجهيز الصور وإرسال الطلب...');
-    const photoUrl = await compressImageFile(photoFile, 400, 0.75);
-    const licensePhotoUrl = await compressImageFile(licFile, 900, 0.82);
+    if (!photoFile || !licFile) { showToast('يرجى إرفاق صورة الطبيب وهوية نقابة الأطباء', 'error'); return; }
 
-    await setDoc(doc(db, 'doctors', state.user.uid), {
-      userId: state.user.uid,
-      name: document.getElementById('docNameInput').value.trim(),
-      phone: document.getElementById('docPhoneInput').value.trim(),
-      specialty: document.getElementById('docSpecInput').value,
-      clinic: document.getElementById('docClinicInput').value.trim(),
-      gov: document.getElementById('docGovInput').value,
-      district: document.getElementById('docDistrictInput').value.trim(),
-      neighborhood: document.getElementById('docNeighborhoodInput').value.trim(),
-      openTime: document.getElementById('docOpenInput').value.trim(),
-      closeTime: document.getElementById('docCloseInput').value.trim(),
-      fee: parseInt(document.getElementById('docFeeInput').value, 10) || 25000,
-      secretaryEmail: document.getElementById('docSecEmailInput').value.trim().toLowerCase(),
-      secretaryPhone: document.getElementById('docSecPhoneInput').value.trim(),
-      photoUrl, licensePhotoUrl,
-      status: 'pending', isActive: false, isOpenNow: true,
-      ratingAvg: 5.0, ratingCount: 0, createdAt: serverTimestamp()
-    });
-    showToast('تم الدفع! سيتم مراجعة طلبك من قبل الإدارة');
-    await refreshAllData();
+    state.isSubmitting = true;
+    const btn = document.getElementById('docSubmitBtn');
+    btn.disabled = true;
+    try {
+      showToast('جاري تجهيز الصور وإرسال الطلب...');
+      const photoUrl = await compressImageFile(photoFile, 400, 0.75);
+      const licensePhotoUrl = await compressImageFile(licFile, 900, 0.82);
+
+      await setDoc(doc(db, 'doctors', state.user.uid), {
+        userId: state.user.uid,
+        name: document.getElementById('docNameInput').value.trim(),
+        phone: normalizePhone(document.getElementById('docPhoneInput').value),
+        specialty: document.getElementById('docSpecInput').value,
+        clinic: document.getElementById('docClinicInput').value.trim(),
+        gov: document.getElementById('docGovInput').value,
+        district: document.getElementById('docDistrictInput').value.trim(),
+        neighborhood: document.getElementById('docNeighborhoodInput').value.trim(),
+        openTime: document.getElementById('docOpenInput').value.trim(),
+        closeTime: document.getElementById('docCloseInput').value.trim(),
+        fee: parseInt(document.getElementById('docFeeInput').value, 10) || 25000,
+        secretaryEmail: document.getElementById('docSecEmailInput').value.trim().toLowerCase(),
+        secretaryPhone: normalizePhone(document.getElementById('docSecPhoneInput').value),
+        photoUrl, licensePhotoUrl,
+        status: 'pending', isActive: false, isOpenNow: true,
+        ratingAvg: 5.0, ratingCount: 0, createdAt: serverTimestamp()
+      });
+      showToast('تم الدفع عبر سوبر كي؛ سيتم مراجعة طلبك من قبل الإدارة');
+      await refreshAllData();
+    } catch (err) {
+      showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+    }
   });
 
   document.getElementById('docRetryBtn').addEventListener('click', () => {
@@ -684,7 +895,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderDoctorSectionState();
   });
 
-  // التقييم الموثق لمرة واحدة
   document.querySelectorAll('.star-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       state.selectedStars = parseInt(btn.dataset.star, 10);
@@ -696,7 +906,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('closeRateModalBtn').addEventListener('click', () => document.getElementById('ratingModal').classList.add('hidden'));
   document.getElementById('submitRateBtn').addEventListener('click', async () => {
     const b = state.selectedBookingForRate;
-    if (!b) return;
+    if (!b || state.isSubmitting) return;
+    state.isSubmitting = true;
     try {
       await setDoc(doc(db, 'reviews', b.id), {
         bookingId: b.id, doctorId: b.doctorId, patientId: state.user.uid,
@@ -710,12 +921,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         await updateDoc(doc(db, 'doctors', d.id), { ratingAvg: parseFloat(avg.toFixed(1)), ratingCount: cnt });
       }
       document.getElementById('ratingModal').classList.add('hidden');
-      showToast('شكراً لتقييمك! تم حفظه لمرة واحدة لهذه المراجعة');
+      showToast('شكراً لتقييمك! تم حفظه بنجاح');
       await refreshAllData();
-    } catch (err) { showToast('لا يمكن تكرار التقييم: ' + (err.code || err.message), 'error'); }
+    } catch (err) {
+      showToast('لا يمكن تكرار التقييم لهذه المراجعة', 'error');
+    } finally {
+      state.isSubmitting = false;
+    }
   });
 
-  // الإدارة
   document.getElementById('openAdminPanelBtn').addEventListener('click', () => { switchTab('viewAdmin'); renderAdminList(); });
   document.getElementById('backFromAdminBtn').addEventListener('click', () => switchTab('viewAccount'));
   document.querySelectorAll('.atab-btn').forEach(btn => {
@@ -730,6 +944,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     await signOut(auth);
     state.user = null;
+    state.promptedRateIds.clear();
     document.getElementById('mainApp').classList.add('hidden');
     document.getElementById('authScreen').classList.remove('hidden');
     document.getElementById('authStep1').classList.remove('hidden');

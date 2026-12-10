@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b6665" />
-  <title>هلا بيك _ Welcome | حجز العيادات الطبية</title>
+  <title>هلا بيك _ Welcome | منصة حجز العيادات الطبية</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,28 +21,39 @@
         <div class="brand-box">
           <div class="brand-icon">+</div>
           <h1 class="brand-title">هلا بيك _ Welcome</h1>
-          <p class="brand-sub">منصة حجز العيادات والأطباء في العراق</p>
+          <p class="brand-sub">المنصة الطبية لحجز العيادات والأطباء في العراق</p>
         </div>
 
         <div id="authStep1" class="card-box">
           <h2 class="section-title">تسجيل الدخول</h2>
-          <p class="hint-text">سجّل دخولك بحسابك في جوجل (أو بالبريد وكلمة السر)؛ بياناتك وحجوزاتك تبقى محفوظة دائماً.</p>
+          <p class="hint-text">سجّل دخولك عبر حساب Google، أو استخدم رقم الهاتف وكلمة المرور بعد تفعيل حسابك.</p>
           <button id="googleLoginBtn" type="button" class="btn-google">
             <span>G</span>
-            <span>الدخول عبر حساب Google (جيميل)</span>
+            <span>الدخول عبر حساب Google (Gmail)</span>
           </button>
 
-          <div class="divider-or"><span>أو الدخول بالبريد وكلمة السر</span></div>
+          <div class="divider-or"><span>أو الدخول برقم الهاتف وكلمة المرور</span></div>
+          <div class="form-stack">
+            <input id="phoneLoginInput" type="tel" placeholder="رقم الهاتف المسجّل (077...)" dir="ltr" />
+            <input id="passPhoneLoginInput" type="password" placeholder="كلمة المرور" />
+            <button id="phoneLoginBtn" type="button" class="btn-primary">تسجيل الدخول برقم الهاتف</button>
+          </div>
+
+          <div class="divider-or"><span>أو عبر البريد الإلكتروني وكلمة المرور</span></div>
           <div class="form-stack">
             <input id="emailLoginInput" type="email" placeholder="البريد الإلكتروني (Gmail)" dir="ltr" />
-            <input id="passLoginInput" type="password" placeholder="كلمة السر" />
-            <button id="emailLoginBtn" type="button" class="btn-primary">دخول / حساب جديد بالبريد</button>
+            <input id="passLoginInput" type="password" placeholder="كلمة المرور" />
+            <button id="emailLoginBtn" type="button" class="btn-secondary">دخول أو إنشاء حساب بالبريد الإلكتروني</button>
           </div>
         </div>
 
         <div id="authStep2" class="card-box hidden">
-          <h2 class="section-title">إكمال ملفك الشخصي (لأول مرة فقط)</h2>
-          <p class="hint-text">تأكد من كتابة اسمك ورقمك بدقة؛ لا يمكن تعديلهما لاحقاً لحماية الحسابات.</p>
+          <h2 class="section-title">إكمال الملف الشخصي (للمرة الأولى فقط)</h2>
+          <p class="hint-text">يرجى إدخال بياناتك بدقة؛ إذ لا يمكن تعديل الاسم أو رقم الهاتف أو البريد الإلكتروني لاحقاً.</p>
+          <div class="field-group">
+            <label>الصورة الشخصية (اختيارية)</label>
+            <input id="profilePhotoInput" type="file" accept="image/*" />
+          </div>
           <div class="field-group">
             <label>الاسم الكامل *</label>
             <input id="profileNameInput" type="text" placeholder="مثال: علي حسين كاظم" />
@@ -51,8 +62,12 @@
             <label>رقم الهاتف العراقي *</label>
             <input id="profilePhoneInput" type="tel" placeholder="07701234567" dir="ltr" />
           </div>
+          <div id="linkPasswordGroup" class="field-group">
+            <label>تعيين كلمة مرور (للدخول لاحقاً برقم الهاتف) *</label>
+            <input id="profilePasswordInput" type="password" placeholder="6 أحرف على الأقل" />
+          </div>
           <div class="field-group">
-            <label>محافظتك (تفتح تلقائياً عند دخولك) *</label>
+            <label>المحافظة *</label>
             <select id="profileGovSelect"></select>
           </div>
         </div>
@@ -70,19 +85,19 @@
         <header class="top-header">
           <div class="header-row">
             <div>
-              <span class="welcome-mini">أهلاً بك في هلا بيك</span>
+              <span class="welcome-mini">مرحباً بك في منصة هلا بيك</span>
               <h2 id="activeGovTitle" class="gov-title">البصرة</h2>
             </div>
             <button id="openGovModalBtn" type="button" class="btn-gold">تغيير المحافظة</button>
           </div>
-          <input id="searchDoctorInput" type="text" class="search-input" placeholder="ابحث باسم الدكتور، العيادة، أو القضاء..." />
+          <input id="searchDoctorInput" type="text" class="search-input" placeholder="ابحث باسم الطبيب، العيادة، أو القضاء..." />
         </header>
 
         <div id="specialtyChips" class="chips-row"></div>
 
         <div class="list-meta">
-          <span>أطباء <strong id="govLabelCount">البصرة</strong></span>
-          <span class="sort-badge">من الأعلى تقييماً ★</span>
+          <span>أطباء محافظة <strong id="govLabelCount">البصرة</strong></span>
+          <span class="sort-badge">الأعلى تقييماً ★</span>
         </div>
 
         <div id="doctorsList" class="cards-stack"></div>
@@ -91,20 +106,20 @@
       <!-- حجوزاتي -->
       <main id="viewBookings" class="view-panel hidden pad-page">
         <div class="page-head">
-          <h2>حجوزاتي والباصات</h2>
+          <h2>حجوزاتي ومواعيدي</h2>
           <span id="bookingsCountBadge" class="pill-badge">0 حجوزات</span>
         </div>
         <div id="bookingsList" class="cards-stack"></div>
       </main>
 
-      <!-- قسم الطبيب (استمارة / قيد المراجعة / مرفوض / ملف الطبيب المعتمد) -->
+      <!-- قسم الطبيب -->
       <main id="viewDoctorReg" class="view-panel hidden pad-page">
         <!-- حالة 1: استمارة التسجيل -->
         <div id="docFormCard" class="card-box">
           <h2 class="section-title">تسجيل طبيب وعيادة جديدة</h2>
-          <p class="hint-text">املأ البيانات وارفع صورة هوية نقابة الأطباء واضحة ثم أكمل الدفع عبر سوبر كي ليُراجع طلبك من الإدارة.</p>
+          <p class="hint-text">يرجى تعبئة البيانات وإرفاق صورة هوية نقابة الأطباء بوضوح، ثم إتمام الدفع عبر سوبر كي لمراجعة الطلب من قبل الإدارة.</p>
           <form id="docRegForm" class="form-stack">
-            <input id="docNameInput" type="text" placeholder="اسم الدكتور (مثال: د. مهند كريم)" required />
+            <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: د. مهند كريم)" required />
             <input id="docPhoneInput" type="tel" placeholder="رقم التواصل للمرضى (077...)" required />
             <select id="docSpecInput">
               <option value="باطنية">باطنية</option>
@@ -121,21 +136,21 @@
               <input id="docNeighborhoodInput" type="text" placeholder="الحي / الموقع" required />
             </div>
             <div class="grid-3">
-              <input id="docOpenInput" type="text" value="4:00 م" placeholder="وقت الفتح" required />
-              <input id="docCloseInput" type="text" value="9:00 م" placeholder="وقت الإغلاق" required />
-              <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية" required />
+              <input id="docOpenInput" type="text" value="16:00" placeholder="وقت الفتح (مثال 16:00)" required />
+              <input id="docCloseInput" type="text" value="21:00" placeholder="وقت الإغلاق (مثال 21:00)" required />
+              <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية (د.ع)" required />
             </div>
-            <input id="docSecEmailInput" type="email" placeholder="بريد السكرتير (Gmail) للتحكم بالعيادة" dir="ltr" />
+            <input id="docSecEmailInput" type="email" placeholder="البريد الإلكتروني للسكرتير (Gmail)" dir="ltr" />
             <input id="docSecPhoneInput" type="tel" placeholder="رقم هاتف السكرتير (اختياري)" dir="ltr" />
             <div class="field-group">
-              <label>صورة الدكتور الشخصية *</label>
+              <label>صورة الطبيب الشخصية *</label>
               <input id="docPhotoInput" type="file" accept="image/*" required />
             </div>
             <div class="field-group">
-              <label>صورة هوية نقابة الأطباء (واضحة للموافقة) *</label>
+              <label>صورة هوية نقابة الأطباء *</label>
               <input id="docLicenseInput" type="file" accept="image/*" required />
             </div>
-            <button type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وإرسال الطلب</button>
+            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وإرسال الطلب</button>
           </form>
         </div>
 
@@ -143,61 +158,67 @@
         <div id="docPendingCard" class="card-box hidden center-card">
           <div class="status-icon-lg">⏳</div>
           <h2 class="section-title">سيتم مراجعة طلبك من قبل الإدارة</h2>
-          <p class="hint-text">تم استلام بياناتك والدفع عبر سوبر كي بنجاح. بمجرد مطابقة هوية نقابة الأطباء ستظهر عيادتك في محافظتك فوراً.</p>
+          <p class="hint-text">تم استلام بياناتك والدفع عبر سوبر كي بنجاح. فور التحقق من هوية نقابة الأطباء وموافقة الإدارة سيظهر حسابك رسمياً في محافظتك.</p>
         </div>
 
         <!-- حالة 3: مرفوض -->
         <div id="docRejectedCard" class="card-box hidden center-card">
           <div class="status-icon-lg">⚠️</div>
-          <h2 class="section-title">لم تتم الموافقة على الطلب</h2>
+          <h2 class="section-title">تم رفض طلب التسجيل</h2>
           <p id="docRejectReasonText" class="hint-text"></p>
-          <button id="docRetryBtn" type="button" class="btn-primary">تعديل وإعادة رفع هوية النقابة</button>
+          <button id="docRetryBtn" type="button" class="btn-primary">تعديل البيانات وإعادة الإرسال</button>
         </div>
 
-        <!-- حالة 4: ملف الطبيب المعتمد (بعد موافقة الإدارة) -->
+        <!-- حالة 4: ملف الطبيب المعتمد -->
         <div id="docApprovedCard" class="card-box hidden"></div>
       </main>
 
-      <!-- لوحة السكرتير (تظهر فقط لحساب السكرتير أو الدكتور الخاص به) -->
+      <!-- لوحة السكرتير -->
       <main id="viewSecretary" class="view-panel hidden pad-page">
         <div id="secClinicHeader" class="card-box"></div>
-        <h3 class="sub-heading">قائمة المراجعين لليوم</h3>
+        <h3 class="sub-heading">قائمة حجوزات المرضى</h3>
         <div id="secQueueList" class="cards-stack"></div>
       </main>
 
-      <!-- حسابي (وواجهة الإدارة الخاصة بـ bykwelcome@gmail.com) -->
+      <!-- حسابي -->
       <main id="viewAccount" class="view-panel hidden pad-page">
         <div class="card-box">
-          <h2 class="section-title">حسابي الشخصي</h2>
-          <p class="meta-line">الاسم: <strong id="accUserName">-</strong></p>
-          <p class="meta-line">البريد الإلكتروني: <strong id="accUserEmail">-</strong></p>
+          <div class="profile-header-row">
+            <div id="accUserAvatar" class="doc-avatar">م</div>
+            <div>
+              <h2 class="section-title" style="margin:0;">الملف الشخصي</h2>
+              <p class="hint-text" style="margin:0;">البيانات الأساسية ثابتة ولا يمكن تعديلها</p>
+            </div>
+          </div>
+          <p class="meta-line">الاسم الكامل: <strong id="accUserName">-</strong></p>
+          <p class="meta-line">البريد الإلكتروني (Gmail): <strong id="accUserEmail">-</strong></p>
           <p class="meta-line">رقم الهاتف: <strong id="accUserPhone">-</strong></p>
           <p class="meta-line">المحافظة: <strong id="accUserGov">-</strong></p>
         </div>
 
-        <!-- يظهر فقط لـ bykwelcome@gmail.com -->
+        <!-- قسم الإدارة الحصري لبريد bykwelcome@gmail.com -->
         <div id="adminEntryBox" class="card-box hidden admin-box">
           <div class="page-head" style="margin-bottom:6px;">
-            <h2 class="section-title" style="margin:0;">لوحة تحكم الإدارة</h2>
-            <span class="pill-badge">المدير العام</span>
+            <h2 class="section-title" style="margin:0;">إدارة طلبات الأطباء</h2>
+            <span class="pill-badge">حساب الإدارة</span>
           </div>
-          <p class="hint-text">مراجعة طلبات الأطباء وهويات النقابة، حذف المخالفين، ومعالجة طلبات إرجاع المبالغ.</p>
-          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة الإدارة والمراقبة</button>
+          <p class="hint-text">مراجعة طلبات تسجيل الأطباء الجدد، الموافقة أو الرفض، إيقاف الظهور أو الحذف، ومتابعة طلبات الاسترجاع.</p>
+          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة إدارة طلبات الأطباء</button>
         </div>
 
         <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
-      <!-- لوحة الإدارة الكاملة -->
+      <!-- لوحة إدارة طلبات الأطباء -->
       <main id="viewAdmin" class="view-panel hidden pad-page">
         <div class="page-head">
-          <h2>إدارة هلا بيك</h2>
-          <button id="backFromAdminBtn" type="button" class="btn-gold">عودة لحسابي</button>
+          <h2>إدارة طلبات الأطباء</h2>
+          <button id="backFromAdminBtn" type="button" class="btn-gold">عودة إلى حسابي</button>
         </div>
 
         <div class="admin-tabs">
-          <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
-          <button type="button" data-atab="approved" class="atab-btn">المعتمدون</button>
+          <button type="button" data-atab="pending" class="atab-btn active">الطلبات الجديدة</button>
+          <button type="button" data-atab="approved" class="atab-btn">الأطباء المعتمدون</button>
           <button type="button" data-atab="refunds" class="atab-btn">طلبات الإرجاع</button>
         </div>
 
@@ -229,40 +250,40 @@
     <div id="bookingModal" class="modal-backdrop hidden">
       <div class="modal-sheet">
         <div class="modal-head">
-          <h3>تأكيد الحجز وإصدار الباص</h3>
+          <h3>تأكيد طلب الحجز</h3>
           <button id="closeBookModalBtn" type="button" class="close-btn">✕</button>
         </div>
         <div id="bookDocSummary" class="summary-box"></div>
         <div class="field-group">
-          <label>اختر اليوم</label>
+          <label>اختر يوم المراجعة</label>
           <div id="bookDayGrid" class="grid-3">
             <button type="button" data-day="اليوم" class="day-btn active">اليوم</button>
             <button type="button" data-day="غداً" class="day-btn">غداً</button>
             <button type="button" data-day="بعد غد" class="day-btn">بعد غد</button>
           </div>
-          <p id="closedDayHint" class="hint-text hidden" style="color:#be123c; margin-top:6px; margin-bottom:0;">
-            العيادة أغلقت اليوم بعد خروج الطبيب — يمكنك التقديم لحجز غداً أو بعد غد.
+          <p id="closedDayHint" class="hint-text hidden" style="color:#b91c1c; margin-top:6px; margin-bottom:0;">
+            العيادة مغلقة حالياً؛ يمكنك تقديم طلب الحجز ليوم غد أو بعد غد.
           </p>
         </div>
         <div class="pay-options">
           <label class="pay-option">
             <input type="radio" name="payMethod" value="superqi" checked />
-            <span>الدفع عبر سوبر كي (SuperQi)</span>
+            <span>الدفع عبر سوبر كي (Super Qi)</span>
           </label>
           <label class="pay-option">
             <input type="radio" name="payMethod" value="cash_clinic" />
-            <span>الدفع عند السكرتير بالعيادة (نقداً)</span>
+            <span>الدفع نقداً لدى السكرتير في العيادة</span>
           </label>
         </div>
-        <button id="confirmBookBtn" type="button" class="btn-primary">تأكيد الحجز وإصدار رقم الدور</button>
+        <button id="confirmBookBtn" type="button" class="btn-primary">إرسال طلب الحجز</button>
       </div>
     </div>
 
-    <!-- نافذة التقييم لمرة واحدة -->
+    <!-- نافذة تقييم الطبيب بعد اكتمال الموعد -->
     <div id="ratingModal" class="modal-backdrop hidden">
       <div class="modal-sheet" style="text-align:center;">
         <div class="modal-head">
-          <h3>تقييم الطبيب بعد المراجعة</h3>
+          <h3 id="rateModalTitle">كيف تقيّم الدكتور؟</h3>
           <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
         </div>
         <p id="rateDocName" class="hint-text" style="margin:0;"></p>
@@ -273,7 +294,7 @@
           <button type="button" data-star="4" class="star-btn active">★</button>
           <button type="button" data-star="5" class="star-btn active">★</button>
         </div>
-        <button id="submitRateBtn" type="button" class="btn-primary">إرسال التقييم (لمرة واحدة فقط)</button>
+        <button id="submitRateBtn" type="button" class="btn-primary">حسناً</button>
       </div>
     </div>
 
@@ -284,7 +305,7 @@
           <h3>معاينة هوية نقابة الأطباء</h3>
           <button id="closeZoomBtn" type="button" class="close-btn">✕</button>
         </div>
-        <img id="zoomedImgEl" src="" alt="هوية النقابة" style="width:100%; border-radius:12px; max-height:70vh; object-fit:contain;" />
+        <img id="zoomedImgEl" src="" alt="هوية نقابة الأطباء" style="width:100%; border-radius:12px; max-height:70vh; object-fit:contain;" />
       </div>
     </div>
   </div>
