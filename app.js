@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, serverTimestamp
@@ -67,7 +67,7 @@ function showToast(msg, type = 'info') {
   el.className = `toast ${type}`;
   el.textContent = msg;
   document.getElementById('toastContainer').appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  setTimeout(() => el.remove(), 4000);
 }
 
 function populateSelects() {
@@ -76,6 +76,21 @@ function populateSelects() {
   document.getElementById('docGovInput').innerHTML = opts;
   document.getElementById('profileGovSelect').value = 'البصرة';
   document.getElementById('docGovInput').value = 'البصرة';
+}
+
+async function handleSignedInFirebaseUser(fbUser) {
+  try {
+    const userDoc = await getDoc(doc(db, 'users', fbUser.uid));
+    if (userDoc.exists()) {
+      enterMainApp({ uid: fbUser.uid, ...userDoc.data() });
+    } else {
+      document.getElementById('authStep1').classList.add('hidden');
+      document.getElementById('authStep2').classList.remove('hidden');
+      document.getElementById('completeRegBtn').classList.remove('hidden');
+    }
+  } catch (err) {
+    showToast('خطأ في قراءة بيانات الحساب: ' + (err.code || err.message), 'error');
+  }
 }
 
 async function loadDoctorsFromFirebase() {
@@ -87,7 +102,6 @@ async function loadDoctorsFromFirebase() {
         .filter(d => d.isActive !== false);
     }
   } catch (err) {
-    // في حال عدم نشر قواعد Firestore بعد، تبقى البيانات التجريبية ظاهرة
     console.warn('Firestore read fallback:', err.message);
   }
   renderDoctors();
@@ -282,23 +296,37 @@ function switchTab(tabId) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   populateSelects();
 
-  // Google Sign-In
+  // التقاط نتيجة تسجيل الدخول عند العودة من صفحة Google Redirect
+  try {
+    const redir = await getRedirectResult(auth);
+    if (redir?.user) {
+      await handleSignedInFirebaseUser(redir.user);
+    }
+  } catch (err) {
+    showToast('تنبيه الدخول: ' + (err.code || err.message), 'warn');
+  }
+
+  // Google Sign-In مع دعم Popup و Redirect التلقائي للموبايل
   document.getElementById('googleLoginBtn').addEventListener('click', async () => {
     try {
       const res = await signInWithPopup(auth, googleProvider);
-      const userDoc = await getDoc(doc(db, 'users', res.user.uid));
-      if (userDoc.exists()) {
-        enterMainApp({ uid: res.user.uid, ...userDoc.data() });
-      } else {
-        document.getElementById('authStep1').classList.add('hidden');
-        document.getElementById('authStep2').classList.remove('hidden');
-        document.getElementById('completeRegBtn').classList.remove('hidden');
-      }
+      await handleSignedInFirebaseUser(res.user);
     } catch (err) {
-      showToast('لتفعيل دخول جوجل، ارفع الملفات على نطاق Firebase أو GitHub Pages', 'warn');
+      const code = err?.code || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+        } catch (rErr) {
+          showToast('خطأ في التوجيه: ' + (rErr.code || rErr.message), 'error');
+        }
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast('أضف النطاق الحالي في Authorized domains داخل Firebase', 'error');
+      } else {
+        showToast('تعذر الدخول (' + (code || 'تأكد من فتح الرابط من GitHub Pages') + ')', 'warn');
+      }
     }
   });
 
@@ -323,7 +351,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   document.getElementById('searchDoctorInput').addEventListener('input', e => { state.searchQuery = e.target.value; renderDoctors(); });
 
-  // Governorate Modal
   const govModal = document.getElementById('govModal');
   document.getElementById('openGovModalBtn').addEventListener('click', () => {
     document.getElementById('govGrid').innerHTML = GOVERNORATES.map(g =>
@@ -338,7 +365,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('closeGovModalBtn').addEventListener('click', () => govModal.classList.add('hidden'));
 
-  // Booking Modal
   document.getElementById('closeBookModalBtn').addEventListener('click', () => document.getElementById('bookingModal').classList.add('hidden'));
   document.querySelectorAll('.day-btn').forEach(b => b.addEventListener('click', () => {
     state.selectedDay = b.dataset.day;
@@ -371,7 +397,6 @@ document.addEventListener('DOMContentLoaded', () => {
     switchTab('viewBookings');
   });
 
-  // Doctor Registration
   document.getElementById('docRegForm').addEventListener('submit', async e => {
     e.preventDefault();
     const newDoc = {
@@ -404,7 +429,6 @@ document.addEventListener('DOMContentLoaded', () => {
     switchTab('viewHome');
   });
 
-  // Secretary Controls
   document.getElementById('secClinicSelect').addEventListener('change', e => {
     state.secSelectedDocId = e.target.value;
     renderSecretaryQueue();
@@ -426,7 +450,6 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast(docObj.isOpenNow ? 'تم إعادة فتح العيادة' : 'تم إغلاق العيادة مؤقتاً', docObj.isOpenNow ? 'info' : 'warn');
   });
 
-  // Logout
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     try { await signOut(auth); } catch (e) {}
     state.user = null;
@@ -436,10 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   onAuthStateChanged(auth, async user => {
     if (user && !state.user) {
-      try {
-        const snap = await getDoc(doc(db, 'users', user.uid));
-        if (snap.exists()) enterMainApp({ uid: user.uid, ...snap.data() });
-      } catch (e) {}
+      await handleSignedInFirebaseUser(user);
     }
   });
 });
