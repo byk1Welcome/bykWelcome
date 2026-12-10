@@ -6,7 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  query, where, serverTimestamp, writeBatch
+  query, where, serverTimestamp, writeBatch, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -19,6 +19,7 @@ const firebaseConfig = {
 };
 
 const ADMIN_EMAIL = "bykwelcome@gmail.com";
+const CACHE_KEY = "halabik_cached_profile_v1";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -37,8 +38,11 @@ const state = {
   activeGov: 'البصرة',
   activeSpecialty: 'الكل',
   searchQuery: '',
+  pharmSearchQuery: '',
   doctors: [],
+  pharmacies: [],
   myDoctorProfile: null,
+  myPharmacyProfile: null,
   secDoctor: null,
   bookings: [],
   secBookings: [],
@@ -49,7 +53,10 @@ const state = {
   selectedBookingForRate: null,
   selectedStars: 5,
   promptedRateIds: new Set(),
-  isSubmitting: false
+  isSubmitting: false,
+  unsubPatientBookings: null,
+  unsubSecBookings: null,
+  secInitialLoaded: false
 };
 
 function normalizePhone(raw) {
@@ -66,6 +73,33 @@ function showToast(msg, type = 'info') {
 
 function isAdminUser() {
   return (state.user?.email || '').toLowerCase() === ADMIN_EMAIL;
+}
+
+function saveProfileCache(profile) {
+  try {
+    const safe = {
+      uid: profile.uid, name: profile.name, email: profile.email,
+      phone: profile.phone, gov: profile.gov, photoUrl: profile.photoUrl || ''
+    };
+    localStorage.setItem(CACHE_KEY, JSON.stringify(safe));
+  } catch (_) {}
+}
+
+function loadProfileCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+
+function clearProfileCache() {
+  try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
+}
+
+function showScreen(screenId) {
+  document.getElementById('bootLoader').classList.add('hidden');
+  document.getElementById('authScreen').classList.toggle('hidden', screenId !== 'authScreen');
+  document.getElementById('mainApp').classList.toggle('hidden', screenId !== 'mainApp');
 }
 
 function compressImageFile(file, maxWidth = 800, quality = 0.78) {
@@ -94,8 +128,10 @@ function populateSelects() {
   const opts = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
   document.getElementById('profileGovSelect').innerHTML = opts;
   document.getElementById('docGovInput').innerHTML = opts;
+  document.getElementById('pharmGovInput').innerHTML = opts;
   document.getElementById('profileGovSelect').value = 'البصرة';
   document.getElementById('docGovInput').value = 'البصرة';
+  document.getElementById('pharmGovInput').value = 'البصرة';
 }
 
 function getPaymentLabelHtml(b) {
@@ -111,12 +147,38 @@ function getPaymentLabelHtml(b) {
   return `<span class="pay-badge pending">الدفع نقداً في العيادة (لم يُسدّد بعد)</span>`;
 }
 
+function isWithinHours(openStr, closeStr) {
+  const parseMin = s => {
+    const m = (s || '').match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  };
+  const o = parseMin(openStr);
+  const c = parseMin(closeStr);
+  if (o === null || c === null) return true;
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  if (c >= o) return cur >= o && cur <= c;
+  return cur >= o || cur <= c;
+}
+
+function buildMapLink(locStr) {
+  const val = (locStr || '').trim();
+  if (!val) return 'https://maps.google.com';
+  if (val.startsWith('http://') || val.startsWith('https://')) return val;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
+}
+
 async function handleSignedInUser(fbUser) {
   try {
     const snap = await getDoc(doc(db, 'users', fbUser.uid));
     if (snap.exists()) {
-      await enterMainApp({ uid: fbUser.uid, ...snap.data() });
+      const fullProfile = { uid: fbUser.uid, ...snap.data() };
+      saveProfileCache(fullProfile);
+      await enterMainApp(fullProfile);
     } else {
+      clearProfileCache();
+      showScreen('authScreen');
       document.getElementById('authStep1').classList.add('hidden');
       document.getElementById('authStep2').classList.remove('hidden');
       document.getElementById('completeRegBtn').classList.remove('hidden');
@@ -129,11 +191,10 @@ async function handleSignedInUser(fbUser) {
   }
 }
 
-async function enterMainApp(profile) {
+async function enterMainApp(profile, skipFetch = false) {
   state.user = profile;
   state.activeGov = profile.gov || 'البصرة';
-  document.getElementById('authScreen').classList.add('hidden');
-  document.getElementById('mainApp').classList.remove('hidden');
+  showScreen('mainApp');
 
   const avatarEl = document.getElementById('accUserAvatar');
   if (profile.photoUrl) {
@@ -148,21 +209,63 @@ async function enterMainApp(profile) {
   document.getElementById('accUserGov').textContent = state.activeGov;
 
   document.getElementById('adminEntryBox').classList.toggle('hidden', !isAdminUser());
-
   renderSpecialties();
-  await refreshAllData();
+
+  if (!skipFetch) {
+    await refreshAllData();
+    attachRealtimeBookingListeners();
+  }
+}
+
+function attachRealtimeBookingListeners() {
+  if (!state.user?.uid || !auth.currentUser) return;
+
+  if (state.unsubPatientBookings) { state.unsubPatientBookings(); state.unsubPatientBookings = null; }
+  const bQuery = query(collection(db, 'bookings'), where('patientId', '==', state.user.uid));
+  state.unsubPatientBookings = onSnapshot(bQuery, snap => {
+    state.bookings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderDoctors();
+    renderBookings();
+    checkPendingRatingPrompt();
+  });
+
+  if (state.unsubSecBookings) { state.unsubSecBookings(); state.unsubSecBookings = null; }
+  if (state.secDoctor) {
+    state.secInitialLoaded = false;
+    const sbQuery = query(collection(db, 'bookings'), where('doctorId', '==', state.secDoctor.id));
+    state.unsubSecBookings = onSnapshot(sbQuery, snap => {
+      const nextList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (state.secInitialLoaded) {
+        const hasNewPending = nextList.some(
+          nb => nb.status === 'pending' && !state.secBookings.some(ob => ob.id === nb.id)
+        );
+        if (hasNewPending) showToast('وصل حجز جديد إلى العيادة الآن!');
+      }
+      state.secInitialLoaded = true;
+      state.secBookings = nextList;
+      renderSecretaryDashboard();
+    });
+  }
 }
 
 async function refreshAllData() {
+  if (!state.user?.uid) return;
   try {
-    const docSnap = await getDocs(collection(db, 'doctors'));
+    const [docSnap, pharmSnap] = await Promise.all([
+      getDocs(collection(db, 'doctors')),
+      getDocs(collection(db, 'pharmacies'))
+    ]);
+
     const allDocs = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
-
     state.myDoctorProfile = allDocs.find(d => d.userId === state.user.uid) || null;
     renderDoctorSectionState();
 
-    // إظهار قسم السكرتير فقط بعد اعتماد الطبيب رسمياً من الإدارة، وللطبيب أو سكرتيره المعتمد حصراً
+    const allPharms = pharmSnap.docs.map(p => ({ id: p.id, ...p.data() }));
+    state.pharmacies = allPharms;
+    state.myPharmacyProfile = allPharms.find(p => p.userId === state.user.uid) || null;
+    renderPharmacyApplyButton();
+
     const myEmail = (state.user.email || '').toLowerCase();
     const myPhone = normalizePhone(state.user.phone || '');
     state.secDoctor = allDocs.find(d =>
@@ -175,18 +278,6 @@ async function refreshAllData() {
 
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
 
-    const bQuery = query(collection(db, 'bookings'), where('patientId', '==', state.user.uid));
-    const bSnap = await getDocs(bQuery);
-    state.bookings = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-
-    if (state.secDoctor) {
-      const sbQuery = query(collection(db, 'bookings'), where('doctorId', '==', state.secDoctor.id));
-      const sbSnap = await getDocs(sbQuery);
-      state.secBookings = sbSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    } else {
-      state.secBookings = [];
-    }
-
     if (isAdminUser()) {
       const rSnap = await getDocs(collection(db, 'refund_requests'));
       state.refundRequests = rSnap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -196,10 +287,10 @@ async function refreshAllData() {
   }
 
   renderDoctors();
+  renderPharmacies();
   renderBookings();
   renderSecretaryDashboard();
   if (isAdminUser()) renderAdminList();
-  checkPendingRatingPrompt();
 }
 
 function checkPendingRatingPrompt() {
@@ -239,6 +330,7 @@ function renderSpecialties() {
 function renderDoctors() {
   document.getElementById('activeGovTitle').textContent = state.activeGov;
   document.getElementById('govLabelCount').textContent = state.activeGov;
+  document.getElementById('pharmGovLabel').textContent = state.activeGov;
 
   const q = state.searchQuery.trim().toLowerCase();
   const approvedList = state.doctors
@@ -302,6 +394,72 @@ function renderDoctors() {
   el.querySelectorAll('.btn-book:not(:disabled)').forEach(btn => {
     btn.addEventListener('click', () => openBookingModal(btn.dataset.bookId));
   });
+}
+
+function renderPharmacyApplyButton() {
+  const btn = document.getElementById('pharmApplyMiniBtn');
+  const p = state.myPharmacyProfile;
+  if (!p) {
+    btn.textContent = 'أظهر الصيدلية داخل هلا بيك';
+  } else if (p.status === 'pending') {
+    btn.textContent = 'طلبك قيد مراجعة الإدارة';
+  } else if (p.status === 'approved') {
+    btn.textContent = 'الصيدلية السابقة قيد الظهور';
+  } else {
+    btn.textContent = 'تم رفض الطلب • إعادة التقديم';
+  }
+}
+
+function renderPharmacies() {
+  document.getElementById('pharmGovLabel').textContent = state.activeGov;
+  const q = state.pharmSearchQuery.trim().toLowerCase();
+  const list = state.pharmacies
+    .filter(p => p.status === 'approved' && p.isActive === true)
+    .filter(p => p.gov === state.activeGov)
+    .filter(p =>
+      !q ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.district || '').toLowerCase().includes(q) ||
+      (p.neighborhood || '').toLowerCase().includes(q) ||
+      (p.street || '').toLowerCase().includes(q)
+    );
+
+  const el = document.getElementById('pharmaciesList');
+  if (list.length === 0) {
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات معتمدة مطابقة لبحثك في محافظة ${state.activeGov} حالياً.</div>`;
+    return;
+  }
+
+  el.innerHTML = list.map(p => {
+    const isOpen = isWithinHours(p.openTime, p.closeTime);
+    const avatarHtml = p.photoUrl ? `<img src="${p.photoUrl}" alt="${p.name}" />` : '💊';
+    const mapHref = buildMapLink(p.location);
+    return `
+      <article class="doc-card">
+        <div class="doc-top">
+          <div class="doc-avatar">${avatarHtml}</div>
+          <div class="doc-info">
+            <div class="doc-name-row">
+              <h3>${p.name}</h3>
+            </div>
+            <div class="doc-spec">${p.gov} • ${p.district}</div>
+            <span class="status-pill ${isOpen ? 'open' : 'closed'}">
+              ${isOpen ? 'مفتوحة الآن' : 'مغلقة الآن'}
+            </span>
+          </div>
+        </div>
+        <div class="doc-details">
+          <div>📍 الحي: ${p.neighborhood} • أقرب شارع: ${p.street}</div>
+          <div>🕒 ساعات العمل: ${p.openTime} – ${p.closeTime}</div>
+          <div>📞 الهاتف: <span dir="ltr">${p.phone}</span></div>
+        </div>
+        <div class="doc-footer">
+          <span class="hint-text" style="margin:0;">اضغط لعرض الاتجاهات</span>
+          <a href="${mapHref}" target="_blank" rel="noopener noreferrer" class="btn-book">الموقع على الخريطة</a>
+        </div>
+      </article>
+    `;
+  }).join('');
 }
 
 function openBookingModal(docId) {
@@ -383,7 +541,6 @@ function renderBookings() {
           doctorName: b.doctorName, amount: b.fee, status: 'pending', createdAt: serverTimestamp()
         });
         showToast('تم إرسال طلب إرجاع المبلغ إلى الإدارة');
-        await refreshAllData();
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -534,7 +691,6 @@ function renderSecretaryDashboard() {
       try {
         await updateDoc(doc(db, 'bookings', btn.dataset.approveBk), { status: 'approved' });
         showToast('تمت الموافقة على الحجز');
-        await refreshAllData();
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -550,7 +706,6 @@ function renderSecretaryDashboard() {
         batch.delete(doc(db, 'booking_locks', `${b.patientId}_${b.doctorId}`));
         await batch.commit();
         showToast('تم إتمام المراجعة وتحديث حالة الدفع');
-        await refreshAllData();
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -562,7 +717,7 @@ function renderAdminList() {
   if (state.adminTab === 'pending') {
     const list = state.doctors.filter(d => d.status === 'pending');
     if (list.length === 0) {
-      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات تسجيل أطباء جديدة بانتظار المراجعة.</div>`;
+      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات أطباء جديدة بانتظار المراجعة.</div>`;
       return;
     }
     el.innerHTML = list.map(d => `
@@ -570,7 +725,6 @@ function renderAdminList() {
         <strong>${d.name} (${d.specialty})</strong>
         <div class="hint-text" style="margin:0;">${d.clinic} • ${d.gov} - ${d.district} - ${d.neighborhood}</div>
         <div class="hint-text" style="margin:0;">الهاتف: ${d.phone} • السكرتير: ${d.secretaryEmail || '-'}</div>
-        <div class="hint-text" style="margin:0;">الدوام: ${d.openTime} – ${d.closeTime} • الكشفية: ${Number(d.fee).toLocaleString()} د.ع</div>
         <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الأطباء (اضغط للتكبير):</label>
         <img src="${d.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية النقابة" />
         <div class="grid-2">
@@ -599,6 +753,49 @@ function renderAdminList() {
             ${d.isActive ? 'إيقاف الظهور' : 'تفعيل الظهور'}
           </button>
           <button type="button" data-del-id="${d.id}" class="btn-danger-soft del-doc-btn">حذف الطبيب</button>
+        </div>
+      </div>
+    `).join('');
+  } else if (state.adminTab === 'pharm_pending') {
+    const list = state.pharmacies.filter(p => p.status === 'pending');
+    if (list.length === 0) {
+      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات صيدليات جديدة بانتظار المراجعة.</div>`;
+      return;
+    }
+    el.innerHTML = list.map(p => `
+      <div class="doc-card">
+        <strong>${p.name}</strong>
+        <div class="hint-text" style="margin:0;">${p.gov} - ${p.district} - ${p.neighborhood} (${p.street})</div>
+        <div class="hint-text" style="margin:0;">الهاتف: ${p.phone} • الساعات: ${p.openTime} – ${p.closeTime}</div>
+        <a href="${buildMapLink(p.location)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-align:center; text-decoration:none;">معاينة الموقع على الخريطة</a>
+        <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الصيادلة (اضغط للتكبير):</label>
+        <img src="${p.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية الصيادلة" />
+        <div class="grid-2">
+          <button type="button" data-approve-pharm="${p.id}" class="btn-book approve-pharm-btn">موافقة ونشر</button>
+          <button type="button" data-reject-pharm="${p.id}" class="btn-danger-soft reject-pharm-btn">رفض الطلب</button>
+        </div>
+      </div>
+    `).join('');
+  } else if (state.adminTab === 'pharm_approved') {
+    const list = state.pharmacies.filter(p => p.status === 'approved');
+    if (list.length === 0) {
+      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات معتمدة حالياً.</div>`;
+      return;
+    }
+    el.innerHTML = list.map(p => `
+      <div class="doc-card">
+        <div class="doc-name-row">
+          <div>
+            <strong>${p.name}</strong>
+            <div class="hint-text" style="margin:0;">${p.gov} • ${p.district} • ${p.neighborhood}</div>
+          </div>
+          <span class="status-pill ${p.isActive ? 'open' : 'closed'}">${p.isActive ? 'ظاهرة' : 'موقوفة'}</span>
+        </div>
+        <div class="grid-2">
+          <button type="button" data-toggle-pharm="${p.id}" data-cur-active="${p.isActive ? '1' : '0'}" class="${p.isActive ? 'btn-gold' : 'btn-open-soft'} toggle-pharm-btn">
+            ${p.isActive ? 'إيقاف الظهور' : 'تفعيل الظهور'}
+          </button>
+          <button type="button" data-del-pharm="${p.id}" class="btn-danger-soft del-pharm-btn">حذف الصيدلية</button>
         </div>
       </div>
     `).join('');
@@ -654,6 +851,39 @@ function renderAdminList() {
       await refreshAllData();
     });
   });
+
+  el.querySelectorAll('.approve-pharm-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'pharmacies', btn.dataset.approvePharm), { status: 'approved', isActive: true });
+      showToast('تمت الموافقة ونشر الصيدلية في التطبيق');
+      await refreshAllData();
+    });
+  });
+  el.querySelectorAll('.reject-pharm-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'pharmacies', btn.dataset.rejectPharm), {
+        status: 'rejected', isActive: false, rejectionReason: 'يرجى التأكد من وضوح هوية نقابة الصيادلة والموقع الجغرافي'
+      });
+      showToast('تم رفض طلب الصيدلية', 'warn');
+      await refreshAllData();
+    });
+  });
+  el.querySelectorAll('.toggle-pharm-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const nextActive = btn.dataset.curActive !== '1';
+      await updateDoc(doc(db, 'pharmacies', btn.dataset.togglePharm), { isActive: nextActive });
+      showToast(nextActive ? 'تم تفعيل ظهور الصيدلية' : 'تم إيقاف ظهور الصيدلية');
+      await refreshAllData();
+    });
+  });
+  el.querySelectorAll('.del-pharm-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await deleteDoc(doc(db, 'pharmacies', btn.dataset.delPharm));
+      showToast('تم حذف الصيدلية من التطبيق');
+      await refreshAllData();
+    });
+  });
+
   el.querySelectorAll('.ref-done-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(db, 'refund_requests', btn.dataset.refDone), { status: 'approved_refunded' });
@@ -664,7 +894,7 @@ function renderAdminList() {
 }
 
 function switchTab(tabId) {
-  ['viewHome', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewPharmacies', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
@@ -672,6 +902,38 @@ function switchTab(tabId) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   populateSelects();
+
+  // منع قائمة النسخ/السياق على النصوص الثابتة
+  document.addEventListener('contextmenu', e => {
+    if (!e.target.closest('input, textarea, select')) e.preventDefault();
+  });
+
+  // تحديث البيانات عند السحب للأسفل داخل التطبيق دون إعادة تحميل الصفحة أو تسجيل الخروج
+  let touchStartY = 0;
+  let pulling = false;
+  document.addEventListener('touchstart', e => {
+    if (window.scrollY <= 0 && !document.getElementById('mainApp').classList.contains('hidden')) {
+      touchStartY = e.touches[0].clientY;
+      pulling = true;
+    } else {
+      pulling = false;
+    }
+  }, { passive: true });
+  document.addEventListener('touchend', async e => {
+    if (!pulling) return;
+    pulling = false;
+    const diff = e.changedTouches[0].clientY - touchStartY;
+    if (diff > 85 && window.scrollY <= 0) {
+      showToast('جاري تحديث البيانات...');
+      await refreshAllData();
+    }
+  }, { passive: true });
+
+  // استعادة فورية من الذاكرة المحلية لتجنب وميض شاشة التسجيل عند فتح التطبيق
+  const cached = loadProfileCache();
+  if (cached && cached.uid) {
+    await enterMainApp(cached, true);
+  }
 
   try {
     const redir = await getRedirectResult(auth);
@@ -692,7 +954,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // الدخول برقم الهاتف وكلمة المرور (يربط بالبريد الأصلي دون إنشاء حساب جديد)
   document.getElementById('phoneLoginBtn').addEventListener('click', async () => {
     const phone = normalizePhone(document.getElementById('phoneLoginInput').value);
     const pass = document.getElementById('passPhoneLoginInput').value;
@@ -776,7 +1037,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       await batch.commit();
 
-      await enterMainApp({ uid: u.uid, ...profile });
+      const fullProfile = { uid: u.uid, ...profile };
+      saveProfileCache(fullProfile);
+      await enterMainApp(fullProfile);
       showToast('تم التسجيل وحفظ ملفك الشخصي بنجاح');
     } catch (err) {
       showToast('تعذر إتمام التسجيل: ' + (err.code || err.message), 'error');
@@ -788,9 +1051,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   document.getElementById('searchDoctorInput').addEventListener('input', e => { state.searchQuery = e.target.value; renderDoctors(); });
+  document.getElementById('searchPharmacyInput').addEventListener('input', e => { state.pharmSearchQuery = e.target.value; renderPharmacies(); });
 
   const govModal = document.getElementById('govModal');
-  document.getElementById('openGovModalBtn').addEventListener('click', () => {
+  const openGovPicker = () => {
     document.getElementById('govGrid').innerHTML = GOVERNORATES.map(g =>
       `<button type="button" data-gov="${g}" class="gov-pick-btn ${g === state.activeGov ? 'active' : ''}">${g}</button>`
     ).join('');
@@ -798,10 +1062,87 @@ document.addEventListener('DOMContentLoaded', async () => {
       state.activeGov = b.dataset.gov;
       govModal.classList.add('hidden');
       renderDoctors();
+      renderPharmacies();
     }));
     govModal.classList.remove('hidden');
-  });
+  };
+  document.getElementById('openGovModalBtn').addEventListener('click', openGovPicker);
+  document.getElementById('pharmChangeGovBtn').addEventListener('click', openGovPicker);
   document.getElementById('closeGovModalBtn').addEventListener('click', () => govModal.classList.add('hidden'));
+
+  // التقديم لإظهار الصيدلية داخل هلا بيك
+  document.getElementById('pharmApplyMiniBtn').addEventListener('click', () => {
+    const p = state.myPharmacyProfile;
+    if (p && p.status === 'pending') {
+      showToast('طلب تسجيل صيدليتك قيد مراجعة الإدارة حالياً', 'warn');
+      return;
+    }
+    if (p && p.status === 'approved') {
+      showToast('الصيدلية السابقة قيد الظهور في التطبيق؛ لا يمكن تكرار الطلب', 'warn');
+      return;
+    }
+    document.getElementById('pharmacyModal').classList.remove('hidden');
+  });
+  document.getElementById('closePharmModalBtn').addEventListener('click', () => document.getElementById('pharmacyModal').classList.add('hidden'));
+
+  document.getElementById('detectPharmGpsBtn').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showToast('المتصفح لا يدعم تحديد الموقع التلقائي؛ الصق رابط خرائط Google يدوياً', 'warn');
+      return;
+    }
+    showToast('جاري تحديد موقع الصيدلية...');
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const coords = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
+        document.getElementById('pharmLocationInput').value = `https://www.google.com/maps?q=${coords}`;
+        showToast('تم تحديد الموقع الجغرافي بنجاح');
+      },
+      () => showToast('تعذر الوصول للموقع؛ يرجى تفعيل GPS أو لصق رابط الخريطة', 'warn'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+
+  document.getElementById('pharmRegForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (state.isSubmitting) return;
+    const licFile = document.getElementById('pharmLicenseInput').files[0];
+    if (!licFile) { showToast('يرجى إرفاق صورة هوية نقابة الصيادلة', 'error'); return; }
+
+    state.isSubmitting = true;
+    const btn = document.getElementById('pharmSubmitBtn');
+    btn.disabled = true;
+    try {
+      showToast('جاري رفع المستمسكات وإرسال الطلب...');
+      const licensePhotoUrl = await compressImageFile(licFile, 900, 0.82);
+      let photoUrl = '';
+      const photoFile = document.getElementById('pharmPhotoInput').files[0];
+      if (photoFile) photoUrl = await compressImageFile(photoFile, 450, 0.75);
+
+      await setDoc(doc(db, 'pharmacies', state.user.uid), {
+        userId: state.user.uid,
+        name: document.getElementById('pharmNameInput').value.trim(),
+        phone: normalizePhone(document.getElementById('pharmPhoneInput').value),
+        gov: document.getElementById('pharmGovInput').value,
+        district: document.getElementById('pharmDistrictInput').value.trim(),
+        neighborhood: document.getElementById('pharmNeighborhoodInput').value.trim(),
+        street: document.getElementById('pharmStreetInput').value.trim(),
+        openTime: document.getElementById('pharmOpenInput').value.trim(),
+        closeTime: document.getElementById('pharmCloseInput').value.trim(),
+        location: document.getElementById('pharmLocationInput').value.trim(),
+        photoUrl, licensePhotoUrl,
+        paymentMethod: 'superqi', paymentFee: 25000,
+        status: 'pending', isActive: false, createdAt: serverTimestamp()
+      });
+      document.getElementById('pharmacyModal').classList.add('hidden');
+      showToast('تم إرسال طلب الصيدلية ودفع الاشتراك بنجاح؛ بانتظار موافقة الإدارة');
+      await refreshAllData();
+    } catch (err) {
+      showToast('تعذر إرسال طلب الصيدلية: ' + (err.code || err.message), 'error');
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+    }
+  });
 
   document.getElementById('closeBookModalBtn').addEventListener('click', () => document.getElementById('bookingModal').classList.add('hidden'));
   document.querySelectorAll('.day-btn').forEach(b => b.addEventListener('click', () => {
@@ -837,7 +1178,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       document.getElementById('bookingModal').classList.add('hidden');
       showToast(`تم إرسال طلب الحجز! انتظر موافقة السكرتير (رقم الدور: ${queueNumber})`);
-      await refreshAllData();
       switchTab('viewBookings');
     } catch (err) {
       showToast('لا يمكن تكرار إرسال الحجز أثناء انتظار الموافقة', 'error');
@@ -924,7 +1264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       showToast('شكراً لتقييمك! تم حفظه بنجاح');
       await refreshAllData();
     } catch (err) {
-      showToast('لا يمكن تكرار التقييم لهذه المراجعة', 'error');
+      showToast('تعذر حفظ التقييم: ' + (err.code || err.message), 'error');
     } finally {
       state.isSubmitting = false;
     }
@@ -942,17 +1282,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('closeZoomBtn').addEventListener('click', () => document.getElementById('imageZoomModal').classList.add('hidden'));
 
   document.getElementById('logoutBtn').addEventListener('click', async () => {
+    if (state.unsubPatientBookings) { state.unsubPatientBookings(); state.unsubPatientBookings = null; }
+    if (state.unsubSecBookings) { state.unsubSecBookings(); state.unsubSecBookings = null; }
+    clearProfileCache();
     await signOut(auth);
     state.user = null;
     state.promptedRateIds.clear();
-    document.getElementById('mainApp').classList.add('hidden');
-    document.getElementById('authScreen').classList.remove('hidden');
+    showScreen('authScreen');
     document.getElementById('authStep1').classList.remove('hidden');
     document.getElementById('authStep2').classList.add('hidden');
     document.getElementById('completeRegBtn').classList.add('hidden');
   });
 
   onAuthStateChanged(auth, async user => {
-    if (user && !state.user) await handleSignedInUser(user);
+    if (user) {
+      await handleSignedInUser(user);
+    } else {
+      clearProfileCache();
+      showScreen('authScreen');
+    }
   });
 });

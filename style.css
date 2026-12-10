@@ -1,4 +1,18 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  overscroll-behavior-y: contain;
+}
+html, body, .app-shell, .app-shell * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input, textarea, select {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
 body {
   font-family: 'Cairo', sans-serif;
   background: #edf3f3;
@@ -18,6 +32,10 @@ body {
   position: relative;
 }
 .hidden { display: none !important; }
+.boot-loader {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px; background: #fff; text-align: center;
+}
 .toast-container {
   position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
   width: 90%; max-width: 390px; z-index: 99; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
@@ -37,7 +55,7 @@ body {
 .brand-icon {
   width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 18px;
   background: #effaf9; border: 1px solid #d7f2ef; color: #0E7C7B;
-  font-size: 34px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  font-size: 34px; font-weight: 800; display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .brand-title { font-size: 22px; font-weight: 800; color: #084f4e; }
 .brand-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
@@ -87,6 +105,11 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
   padding: 7px 12px; border-radius: 10px; border: none; background: #fef7e0;
   color: #084f4e; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
 }
+.btn-mini-apply {
+  padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.45);
+  background: rgba(255,255,255,0.16); color: #fff; font-family: 'Cairo', sans-serif;
+  font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
 .btn-danger-soft {
   padding: 9px 12px; border-radius: 12px; border: 1px solid #fca5a5; background: #fee2e2;
   color: #b91c1c; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
@@ -103,7 +126,7 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
   background: #0b6665; color: #fff; padding: 18px 16px 16px;
   border-bottom-left-radius: 24px; border-bottom-right-radius: 24px;
 }
-.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; }
 .welcome-mini { font-size: 11px; color: #d7f2ef; display: block; }
 .gov-title { font-size: 19px; font-weight: 800; }
 .search-input { background: #fff; border: none; color: #1e293b; }
@@ -145,7 +168,6 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .rate-tag { background: #fef7e0; color: #b5850c; padding: 2px 8px; border-radius: 8px; font-size: 11px; font-weight: 800; }
 .doc-spec { font-size: 12px; font-weight: 700; color: #0E7C7B; margin-top: 2px; }
 
-/* تمييز حالة العيادة بالألوان: أخضر للمفتوحة وأحمر للمغلقة */
 .status-pill { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
 .status-pill.open { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
 .status-pill.closed { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
@@ -161,7 +183,7 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .fee-val { font-size: 14px; font-weight: 800; color: #0f172a; }
 .btn-book {
   padding: 9px 16px; border-radius: 12px; border: none; background: #0b6665;
-  color: #fff; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer;
+  color: #fff; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 800; cursor: pointer; text-decoration: none;
 }
 .btn-book.tomorrow { background: #b91c1c; }
 .btn-book.waiting { background: #f59e0b; color: #fff; cursor: not-allowed; }
@@ -178,9 +200,10 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .meta-line { font-size: 13px; color: #475569; margin-top: 8px; padding-bottom: 6px; border-bottom: 1px dashed #e2e8f0; }
 
 /* Admin Tabs & License Thumb */
-.admin-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+.admin-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px; scrollbar-width: none; }
+.admin-tabs::-webkit-scrollbar { display: none; }
 .atab-btn {
-  padding: 9px 6px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff;
+  flex-shrink: 0; padding: 8px 12px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff;
   font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 800; color: #475569; cursor: pointer;
 }
 .atab-btn.active { background: #0b6665; color: #fff; border-color: #0b6665; }

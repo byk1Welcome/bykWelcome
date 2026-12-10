@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b6665" />
-  <title>هلا بيك _ Welcome | منصة حجز العيادات الطبية</title>
+  <title>هلا بيك _ Welcome | منصة حجز العيادات والصيدليات</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-512.png" />
@@ -17,13 +17,20 @@
   <div id="appShell" class="app-shell">
     <div id="toastContainer" class="toast-container"></div>
 
+    <!-- شاشة التحميل السريعة لاستعادة الجلسة دون وميض واجهة التسجيل -->
+    <section id="bootLoader" class="boot-loader">
+      <div class="brand-icon"><img src="icon-192.png" alt="هلا بيك" style="width:100%; height:100%; object-fit:cover; border-radius:18px;" /></div>
+      <h2 class="brand-title">هلا بيك _ Welcome</h2>
+      <p class="hint-text" style="margin:6px 0 0;">جاري استعادة جلستك...</p>
+    </section>
+
     <!-- شاشة تسجيل الدخول والإعداد الأولي -->
-    <section id="authScreen" class="auth-screen">
+    <section id="authScreen" class="auth-screen hidden">
       <div class="auth-top">
         <div class="brand-box">
           <div class="brand-icon"><img src="icon-192.png" alt="هلا بيك" style="width:100%; height:100%; object-fit:cover; border-radius:18px;" /></div>
           <h1 class="brand-title">هلا بيك _ Welcome</h1>
-          <p class="brand-sub">المنصة الطبية لحجز العيادات والأطباء في العراق</p>
+          <p class="brand-sub">المنصة الطبية لحجز العيادات والصيدليات في العراق</p>
         </div>
 
         <div id="authStep1" class="card-box">
@@ -105,6 +112,27 @@
         <div id="doctorsList" class="cards-stack"></div>
       </main>
 
+      <!-- قسم الصيدليات -->
+      <main id="viewPharmacies" class="view-panel hidden">
+        <header class="top-header">
+          <div class="header-row">
+            <div>
+              <span class="welcome-mini">صيدليات محافظة <strong id="pharmGovLabel">البصرة</strong></span>
+              <h2 class="gov-title" style="font-size:17px;">دليل الصيدليات القريبة</h2>
+            </div>
+            <button id="pharmApplyMiniBtn" type="button" class="btn-mini-apply">أظهر الصيدلية داخل هلا بيك</button>
+          </div>
+          <input id="searchPharmacyInput" type="text" class="search-input" placeholder="ابحث باسم الصيدلية، الحي، أو أقرب شارع (مثلاً: حي الزهور)..." />
+        </header>
+
+        <div class="list-meta" style="padding-top:12px;">
+          <span>الصيدليات المعتمدة</span>
+          <button id="pharmChangeGovBtn" type="button" class="btn-gold" style="padding:4px 10px; font-size:11px;">تغيير المحافظة</button>
+        </div>
+
+        <div id="pharmaciesList" class="cards-stack"></div>
+      </main>
+
       <!-- حجوزاتي -->
       <main id="viewBookings" class="view-panel hidden pad-page">
         <div class="page-head">
@@ -138,8 +166,8 @@
               <input id="docNeighborhoodInput" type="text" placeholder="الحي / الموقع" required />
             </div>
             <div class="grid-3">
-              <input id="docOpenInput" type="text" value="16:00" placeholder="وقت الفتح (مثال 16:00)" required />
-              <input id="docCloseInput" type="text" value="21:00" placeholder="وقت الإغلاق (مثال 21:00)" required />
+              <input id="docOpenInput" type="text" value="16:00" placeholder="وقت الفتح (16:00)" required />
+              <input id="docCloseInput" type="text" value="21:00" placeholder="وقت الإغلاق (21:00)" required />
               <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية (د.ع)" required />
             </div>
             <input id="docSecEmailInput" type="email" placeholder="البريد الإلكتروني للسكرتير (Gmail)" dir="ltr" />
@@ -178,7 +206,7 @@
       <!-- لوحة السكرتير -->
       <main id="viewSecretary" class="view-panel hidden pad-page">
         <div id="secClinicHeader" class="card-box"></div>
-        <h3 class="sub-heading">قائمة حجوزات المرضى</h3>
+        <h3 class="sub-heading">قائمة حجوزات المرضى (تحديث فوري)</h3>
         <div id="secQueueList" class="cards-stack"></div>
       </main>
 
@@ -204,24 +232,26 @@
             <h2 class="section-title" style="margin:0;">إدارة طلبات الأطباء</h2>
             <span class="pill-badge">حساب الإدارة</span>
           </div>
-          <p class="hint-text">مراجعة طلبات تسجيل الأطباء الجدد، الموافقة أو الرفض، إيقاف الظهور أو الحذف، ومتابعة طلبات الاسترجاع.</p>
-          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة إدارة طلبات الأطباء</button>
+          <p class="hint-text">مراجعة طلبات الأطباء والصيدليات الجديدة، الموافقة أو الرفض، إيقاف الظهور أو الحذف، ومتابعة طلبات الاسترجاع.</p>
+          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة إدارة طلبات الأطباء والصيدليات</button>
         </div>
 
         <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
-      <!-- لوحة إدارة طلبات الأطباء -->
+      <!-- لوحة إدارة طلبات الأطباء والصيدليات -->
       <main id="viewAdmin" class="view-panel hidden pad-page">
         <div class="page-head">
-          <h2>إدارة طلبات الأطباء</h2>
+          <h2>إدارة الطلبات</h2>
           <button id="backFromAdminBtn" type="button" class="btn-gold">عودة إلى حسابي</button>
         </div>
 
         <div class="admin-tabs">
-          <button type="button" data-atab="pending" class="atab-btn active">الطلبات الجديدة</button>
-          <button type="button" data-atab="approved" class="atab-btn">الأطباء المعتمدون</button>
-          <button type="button" data-atab="refunds" class="atab-btn">طلبات الإرجاع</button>
+          <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
+          <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
+          <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
+          <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
+          <button type="button" data-atab="refunds" class="atab-btn">الاسترجاع</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -230,6 +260,7 @@
       <!-- شريط التنقل السفلي -->
       <nav id="bottomNav" class="bottom-nav">
         <button data-tab="viewHome" class="nav-btn active"><span>🏠</span><span>الرئيسية</span></button>
+        <button data-tab="viewPharmacies" class="nav-btn"><span>💊</span><span>الصيدليات</span></button>
         <button data-tab="viewBookings" class="nav-btn"><span>🎫</span><span>حجوزاتي</span></button>
         <button id="navDoctorTab" data-tab="viewDoctorReg" class="nav-btn"><span>🩺</span><span id="navDoctorLabel">تسجيل طبيب</span></button>
         <button id="navSecretaryTab" data-tab="viewSecretary" class="nav-btn hidden"><span>📋</span><span>السكرتير</span></button>
@@ -245,6 +276,47 @@
           <button id="closeGovModalBtn" type="button" class="close-btn">✕</button>
         </div>
         <div id="govGrid" class="gov-grid"></div>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل الصيدلية -->
+    <div id="pharmacyModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>أظهر الصيدلية داخل هلا بيك</h3>
+          <button id="closePharmModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p class="hint-text" style="margin:0;">أدخل بيانات الصيدلية وأرفق هوية نقابة الصيادلة، ثم أكمل اشتراك 25,000 د.ع عبر سوبر كي لمراجعة الإدارة.</p>
+        <form id="pharmRegForm" class="form-stack">
+          <input id="pharmNameInput" type="text" placeholder="اسم الصيدلية *" required />
+          <input id="pharmPhoneInput" type="tel" placeholder="رقم هاتف الصيدلية للتواصل *" dir="ltr" required />
+          <select id="pharmGovInput"></select>
+          <div class="grid-2">
+            <input id="pharmDistrictInput" type="text" placeholder="القضاء أو الناحية *" required />
+            <input id="pharmNeighborhoodInput" type="text" placeholder="الحي والمنطقة *" required />
+          </div>
+          <input id="pharmStreetInput" type="text" placeholder="أقرب شارع أو معلم معروف *" required />
+          <div class="grid-2">
+            <input id="pharmOpenInput" type="text" value="08:00" placeholder="وقت الفتح (08:00)" required />
+            <input id="pharmCloseInput" type="text" value="23:00" placeholder="وقت الإغلاق (23:00)" required />
+          </div>
+          <div class="field-group" style="margin-bottom:0;">
+            <label>الموقع الجغرافي الدقيق على الخريطة *</label>
+            <div class="grid-2">
+              <input id="pharmLocationInput" type="text" placeholder="رابط الخريطة أو الإحداثيات" dir="ltr" required />
+              <button id="detectPharmGpsBtn" type="button" class="btn-gold">تحديد موقعي (GPS)</button>
+            </div>
+          </div>
+          <div class="field-group" style="margin-bottom:0;">
+            <label>صورة الصيدلية (اختيارية)</label>
+            <input id="pharmPhotoInput" type="file" accept="image/*" />
+          </div>
+          <div class="field-group" style="margin-bottom:0;">
+            <label>صورة هوية نقابة الصيادلة / المستمسك *</label>
+            <input id="pharmLicenseInput" type="file" accept="image/*" required />
+          </div>
+          <button id="pharmSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب</button>
+        </form>
       </div>
     </div>
 
@@ -300,14 +372,14 @@
       </div>
     </div>
 
-    <!-- نافذة تكبير صورة هوية النقابة للإدارة -->
+    <!-- نافذة تكبير صورة الهوية للإدارة -->
     <div id="imageZoomModal" class="modal-backdrop hidden" style="align-items:center; padding:16px;">
       <div class="card-box" style="width:100%; max-width:420px; text-align:center;">
         <div class="modal-head" style="margin-bottom:10px;">
-          <h3>معاينة هوية نقابة الأطباء</h3>
+          <h3>معاينة المستمسك / الهوية</h3>
           <button id="closeZoomBtn" type="button" class="close-btn">✕</button>
         </div>
-        <img id="zoomedImgEl" src="" alt="هوية نقابة الأطباء" style="width:100%; border-radius:12px; max-height:70vh; object-fit:contain;" />
+        <img id="zoomedImgEl" src="" alt="معاينة الهوية" style="width:100%; border-radius:12px; max-height:70vh; object-fit:contain;" />
       </div>
     </div>
   </div>
