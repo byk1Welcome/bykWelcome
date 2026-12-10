@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b6665" />
+  <title>هلا بيك _ Welcome | حجز العيادات الطبية</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- شاشة تسجيل الدخول والإعداد الأولي -->
+    <section id="authScreen" class="auth-screen">
+      <div class="auth-top">
+        <div class="brand-box">
+          <div class="brand-icon">+</div>
+          <h1 class="brand-title">هلا بيك _ Welcome</h1>
+          <p class="brand-sub">منصة حجز العيادات والأطباء في العراق</p>
+        </div>
+
+        <div id="authStep1" class="card-box">
+          <h2 class="section-title">تسجيل الدخول السريع</h2>
+          <p class="hint-text">سجّل بحسابك في جوجل مجاناً للوصول الفوري إلى أطباء محافظتك.</p>
+          <button id="googleLoginBtn" type="button" class="btn-google">
+            <span>G</span>
+            <span>الدخول عبر حساب Google (جيميل)</span>
+          </button>
+          <button id="demoEnterBtn" type="button" class="btn-outline" style="margin-top:10px;">
+            معاينة سريعة بدون تسجيل (للتجربة)
+          </button>
+        </div>
+
+        <div id="authStep2" class="card-box hidden">
+          <h2 class="section-title">إكمال بياناتك لأول مرة</h2>
+          <div class="field-group">
+            <label>رقم الهاتف (للتواصل وتأكيد الباص)</label>
+            <input id="profilePhoneInput" type="tel" placeholder="0770 123 4567" dir="ltr" />
+          </div>
+          <div class="field-group">
+            <label>محافظتك (تفتح تلقائياً عند دخولك)</label>
+            <select id="profileGovSelect"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-bottom">
+        <button id="completeRegBtn" type="button" class="btn-primary hidden">تم التسجيل</button>
+      </div>
+    </section>
+
+    <!-- التطبيق الرئيسي -->
+    <div id="mainApp" class="main-app hidden">
+      <!-- الرئيسية -->
+      <main id="viewHome" class="view-panel">
+        <header class="top-header">
+          <div class="header-row">
+            <div>
+              <span class="welcome-mini">أهلاً بك في هلا بيك</span>
+              <h2 id="activeGovTitle" class="gov-title">البصرة</h2>
+            </div>
+            <button id="openGovModalBtn" type="button" class="btn-gold">تغيير المحافظة</button>
+          </div>
+          <input id="searchDoctorInput" type="text" class="search-input" placeholder="ابحث باسم الدكتور، العيادة، أو القضاء..." />
+        </header>
+
+        <div id="specialtyChips" class="chips-row"></div>
+
+        <div class="list-meta">
+          <span>أطباء <strong id="govLabelCount">البصرة</strong></span>
+          <span class="sort-badge">من الأعلى تقييماً ★</span>
+        </div>
+
+        <div id="doctorsList" class="cards-stack"></div>
+      </main>
+
+      <!-- حجوزاتي -->
+      <main id="viewBookings" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>حجوزاتي والباصات</h2>
+          <span id="bookingsCountBadge" class="pill-badge">0 حجوزات</span>
+        </div>
+        <div id="bookingsList" class="cards-stack"></div>
+      </main>
+
+      <!-- تسجيل طبيب -->
+      <main id="viewDoctorReg" class="view-panel hidden pad-page">
+        <div class="card-box">
+          <h2 class="section-title">تسجيل طبيب وعيادة جديدة</h2>
+          <p class="hint-text">املأ البيانات وارفع هوية نقابة الأطباء ثم أكمل الدفع عبر سوبر كي ليظهر حسابك في محافظتك.</p>
+          <form id="docRegForm" class="form-stack">
+            <input id="docNameInput" type="text" placeholder="اسم الدكتور (مثال: د. مهند كريم)" required />
+            <input id="docPhoneInput" type="tel" placeholder="رقم التواصل (077...)" required />
+            <select id="docSpecInput">
+              <option value="باطنية">باطنية</option>
+              <option value="أطفال">أطفال</option>
+              <option value="أسنان">أسنان</option>
+              <option value="جلدية">جلدية</option>
+              <option value="قلبية">قلبية</option>
+              <option value="عيون">عيون</option>
+            </select>
+            <input id="docClinicInput" type="text" placeholder="اسم العيادة" required />
+            <select id="docGovInput"></select>
+            <div class="grid-2">
+              <input id="docDistrictInput" type="text" placeholder="القضاء" required />
+              <input id="docNeighborhoodInput" type="text" placeholder="الحي / الموقع" required />
+            </div>
+            <div class="grid-3">
+              <input id="docOpenInput" type="text" value="4:00 م" placeholder="وقت الفتح" required />
+              <input id="docCloseInput" type="text" value="9:00 م" placeholder="وقت الإغلاق" required />
+              <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية" required />
+            </div>
+            <input id="docSecPhoneInput" type="tel" placeholder="رقم السكرتير (اختياري)" />
+            <div class="field-group">
+              <label>صورة هوية نقابة الأطباء *</label>
+              <input id="docLicenseInput" type="file" accept="image/*" required />
+            </div>
+            <button type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وتفعيل العيادة</button>
+          </form>
+        </div>
+      </main>
+
+      <!-- لوحة السكرتير -->
+      <main id="viewSecretary" class="view-panel hidden pad-page">
+        <div class="card-box">
+          <div class="page-head">
+            <h2>لوحة السكرتير</h2>
+            <select id="secClinicSelect" class="mini-select"></select>
+          </div>
+          <div class="status-toggle-box">
+            <div>
+              <strong>حالة العيادة اليوم</strong>
+              <p id="secStatusSub" class="hint-text">مفتوحة وتستقبل الحجوزات</p>
+            </div>
+            <button id="toggleClinicOpenBtn" type="button" class="btn-danger-soft">إغلاق العيادة مؤقتاً</button>
+          </div>
+        </div>
+        <h3 class="sub-heading">قائمة المراجعين لليوم</h3>
+        <div id="secQueueList" class="cards-stack"></div>
+      </main>
+
+      <!-- حسابي -->
+      <main id="viewAccount" class="view-panel hidden pad-page">
+        <div class="card-box">
+          <h2 id="accUserName" class="section-title">مستخدم هلا بيك</h2>
+          <p id="accUserEmail" class="hint-text"></p>
+          <p class="meta-line">رقم الهاتف: <strong id="accUserPhone">-</strong></p>
+          <p class="meta-line">المحافظة الافتراضية: <strong id="accUserGov">البصرة</strong></p>
+        </div>
+        <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
+      </main>
+
+      <!-- شريط التنقل السفلي -->
+      <nav class="bottom-nav">
+        <button data-tab="viewHome" class="nav-btn active"><span>🏠</span><span>الرئيسية</span></button>
+        <button data-tab="viewBookings" class="nav-btn"><span>🎫</span><span>حجوزاتي</span></button>
+        <button data-tab="viewDoctorReg" class="nav-btn"><span>🩺</span><span>تسجيل طبيب</span></button>
+        <button data-tab="viewSecretary" class="nav-btn"><span>📋</span><span>السكرتير</span></button>
+        <button data-tab="viewAccount" class="nav-btn"><span>👤</span><span>حسابي</span></button>
+      </nav>
+    </div>
+
+    <!-- نافذة اختيار المحافظة -->
+    <div id="govModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>اختر المحافظة</h3>
+          <button id="closeGovModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="govGrid" class="gov-grid"></div>
+      </div>
+    </div>
+
+    <!-- نافذة الحجز -->
+    <div id="bookingModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تأكيد الحجز وإصدار الباص</h3>
+          <button id="closeBookModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="bookDocSummary" class="summary-box"></div>
+        <div class="field-group">
+          <label>اختر اليوم</label>
+          <div class="grid-3">
+            <button type="button" data-day="اليوم" class="day-btn active">اليوم</button>
+            <button type="button" data-day="غداً" class="day-btn">غداً</button>
+            <button type="button" data-day="بعد غد" class="day-btn">بعد غد</button>
+          </div>
+        </div>
+        <div class="pay-options">
+          <label class="pay-option">
+            <input type="radio" name="payMethod" value="superqi" checked />
+            <span>الدفع عبر سوبر كي (SuperQi)</span>
+          </label>
+          <label class="pay-option">
+            <input type="radio" name="payMethod" value="cash_clinic" />
+            <span>الدفع عند السكرتير بالعيادة (نقداً)</span>
+          </label>
+        </div>
+        <button id="confirmBookBtn" type="button" class="btn-primary">تأكيد الحجز وإصدار رقم الدور</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "هلا بيك _ Welcome",
+  "short_name": "هلا بيك",
+  "description": "منصة حجز العيادات والأطباء في العراق",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6fafa",
+  "theme_color": "#0b6665",
+  "lang": "ar",
+  "dir": "rtl"
+}
