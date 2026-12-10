@@ -25,25 +25,34 @@
         </div>
 
         <div id="authStep1" class="card-box">
-          <h2 class="section-title">تسجيل الدخول السريع</h2>
-          <p class="hint-text">سجّل بحسابك في جوجل مجاناً للوصول الفوري إلى أطباء محافظتك.</p>
+          <h2 class="section-title">تسجيل الدخول</h2>
+          <p class="hint-text">سجّل دخولك بحسابك في جوجل (أو بالبريد وكلمة السر)؛ بياناتك وحجوزاتك تبقى محفوظة دائماً.</p>
           <button id="googleLoginBtn" type="button" class="btn-google">
             <span>G</span>
             <span>الدخول عبر حساب Google (جيميل)</span>
           </button>
-          <button id="demoEnterBtn" type="button" class="btn-outline" style="margin-top:10px;">
-            معاينة سريعة بدون تسجيل (للتجربة)
-          </button>
+
+          <div class="divider-or"><span>أو الدخول بالبريد وكلمة السر</span></div>
+          <div class="form-stack">
+            <input id="emailLoginInput" type="email" placeholder="البريد الإلكتروني (Gmail)" dir="ltr" />
+            <input id="passLoginInput" type="password" placeholder="كلمة السر" />
+            <button id="emailLoginBtn" type="button" class="btn-primary">دخول / حساب جديد بالبريد</button>
+          </div>
         </div>
 
         <div id="authStep2" class="card-box hidden">
-          <h2 class="section-title">إكمال بياناتك لأول مرة</h2>
+          <h2 class="section-title">إكمال ملفك الشخصي (لأول مرة فقط)</h2>
+          <p class="hint-text">تأكد من كتابة اسمك ورقمك بدقة؛ لا يمكن تعديلهما لاحقاً لحماية الحسابات.</p>
           <div class="field-group">
-            <label>رقم الهاتف (للتواصل وتأكيد الباص)</label>
-            <input id="profilePhoneInput" type="tel" placeholder="0770 123 4567" dir="ltr" />
+            <label>الاسم الكامل *</label>
+            <input id="profileNameInput" type="text" placeholder="مثال: علي حسين كاظم" />
           </div>
           <div class="field-group">
-            <label>محافظتك (تفتح تلقائياً عند دخولك)</label>
+            <label>رقم الهاتف العراقي *</label>
+            <input id="profilePhoneInput" type="tel" placeholder="07701234567" dir="ltr" />
+          </div>
+          <div class="field-group">
+            <label>محافظتك (تفتح تلقائياً عند دخولك) *</label>
             <select id="profileGovSelect"></select>
           </div>
         </div>
@@ -88,14 +97,15 @@
         <div id="bookingsList" class="cards-stack"></div>
       </main>
 
-      <!-- تسجيل طبيب -->
+      <!-- قسم الطبيب (استمارة / قيد المراجعة / مرفوض / ملف الطبيب المعتمد) -->
       <main id="viewDoctorReg" class="view-panel hidden pad-page">
-        <div class="card-box">
+        <!-- حالة 1: استمارة التسجيل -->
+        <div id="docFormCard" class="card-box">
           <h2 class="section-title">تسجيل طبيب وعيادة جديدة</h2>
-          <p class="hint-text">املأ البيانات وارفع هوية نقابة الأطباء ثم أكمل الدفع عبر سوبر كي ليظهر حسابك في محافظتك.</p>
+          <p class="hint-text">املأ البيانات وارفع صورة هوية نقابة الأطباء واضحة ثم أكمل الدفع عبر سوبر كي ليُراجع طلبك من الإدارة.</p>
           <form id="docRegForm" class="form-stack">
             <input id="docNameInput" type="text" placeholder="اسم الدكتور (مثال: د. مهند كريم)" required />
-            <input id="docPhoneInput" type="tel" placeholder="رقم التواصل (077...)" required />
+            <input id="docPhoneInput" type="tel" placeholder="رقم التواصل للمرضى (077...)" required />
             <select id="docSpecInput">
               <option value="باطنية">باطنية</option>
               <option value="أطفال">أطفال</option>
@@ -115,52 +125,91 @@
               <input id="docCloseInput" type="text" value="9:00 م" placeholder="وقت الإغلاق" required />
               <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية" required />
             </div>
-            <input id="docSecPhoneInput" type="tel" placeholder="رقم السكرتير (اختياري)" />
+            <input id="docSecEmailInput" type="email" placeholder="بريد السكرتير (Gmail) للتحكم بالعيادة" dir="ltr" />
+            <input id="docSecPhoneInput" type="tel" placeholder="رقم هاتف السكرتير (اختياري)" dir="ltr" />
             <div class="field-group">
-              <label>صورة هوية نقابة الأطباء *</label>
+              <label>صورة الدكتور الشخصية *</label>
+              <input id="docPhotoInput" type="file" accept="image/*" required />
+            </div>
+            <div class="field-group">
+              <label>صورة هوية نقابة الأطباء (واضحة للموافقة) *</label>
               <input id="docLicenseInput" type="file" accept="image/*" required />
             </div>
-            <button type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وتفعيل العيادة</button>
+            <button type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وإرسال الطلب</button>
           </form>
         </div>
+
+        <!-- حالة 2: قيد المراجعة -->
+        <div id="docPendingCard" class="card-box hidden center-card">
+          <div class="status-icon-lg">⏳</div>
+          <h2 class="section-title">سيتم مراجعة طلبك من قبل الإدارة</h2>
+          <p class="hint-text">تم استلام بياناتك والدفع عبر سوبر كي بنجاح. بمجرد مطابقة هوية نقابة الأطباء ستظهر عيادتك في محافظتك فوراً.</p>
+        </div>
+
+        <!-- حالة 3: مرفوض -->
+        <div id="docRejectedCard" class="card-box hidden center-card">
+          <div class="status-icon-lg">⚠️</div>
+          <h2 class="section-title">لم تتم الموافقة على الطلب</h2>
+          <p id="docRejectReasonText" class="hint-text"></p>
+          <button id="docRetryBtn" type="button" class="btn-primary">تعديل وإعادة رفع هوية النقابة</button>
+        </div>
+
+        <!-- حالة 4: ملف الطبيب المعتمد (بعد موافقة الإدارة) -->
+        <div id="docApprovedCard" class="card-box hidden"></div>
       </main>
 
-      <!-- لوحة السكرتير -->
+      <!-- لوحة السكرتير (تظهر فقط لحساب السكرتير أو الدكتور الخاص به) -->
       <main id="viewSecretary" class="view-panel hidden pad-page">
-        <div class="card-box">
-          <div class="page-head">
-            <h2>لوحة السكرتير</h2>
-            <select id="secClinicSelect" class="mini-select"></select>
-          </div>
-          <div class="status-toggle-box">
-            <div>
-              <strong>حالة العيادة اليوم</strong>
-              <p id="secStatusSub" class="hint-text">مفتوحة وتستقبل الحجوزات</p>
-            </div>
-            <button id="toggleClinicOpenBtn" type="button" class="btn-danger-soft">إغلاق العيادة مؤقتاً</button>
-          </div>
-        </div>
+        <div id="secClinicHeader" class="card-box"></div>
         <h3 class="sub-heading">قائمة المراجعين لليوم</h3>
         <div id="secQueueList" class="cards-stack"></div>
       </main>
 
-      <!-- حسابي -->
+      <!-- حسابي (وواجهة الإدارة الخاصة بـ bykwelcome@gmail.com) -->
       <main id="viewAccount" class="view-panel hidden pad-page">
         <div class="card-box">
-          <h2 id="accUserName" class="section-title">مستخدم هلا بيك</h2>
-          <p id="accUserEmail" class="hint-text"></p>
+          <h2 class="section-title">حسابي الشخصي</h2>
+          <p class="meta-line">الاسم: <strong id="accUserName">-</strong></p>
+          <p class="meta-line">البريد الإلكتروني: <strong id="accUserEmail">-</strong></p>
           <p class="meta-line">رقم الهاتف: <strong id="accUserPhone">-</strong></p>
-          <p class="meta-line">المحافظة الافتراضية: <strong id="accUserGov">البصرة</strong></p>
+          <p class="meta-line">المحافظة: <strong id="accUserGov">-</strong></p>
         </div>
+
+        <!-- يظهر فقط لـ bykwelcome@gmail.com -->
+        <div id="adminEntryBox" class="card-box hidden admin-box">
+          <div class="page-head" style="margin-bottom:6px;">
+            <h2 class="section-title" style="margin:0;">لوحة تحكم الإدارة</h2>
+            <span class="pill-badge">المدير العام</span>
+          </div>
+          <p class="hint-text">مراجعة طلبات الأطباء وهويات النقابة، حذف المخالفين، ومعالجة طلبات إرجاع المبالغ.</p>
+          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة الإدارة والمراقبة</button>
+        </div>
+
         <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
+      <!-- لوحة الإدارة الكاملة -->
+      <main id="viewAdmin" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>إدارة هلا بيك</h2>
+          <button id="backFromAdminBtn" type="button" class="btn-gold">عودة لحسابي</button>
+        </div>
+
+        <div class="admin-tabs">
+          <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
+          <button type="button" data-atab="approved" class="atab-btn">المعتمدون</button>
+          <button type="button" data-atab="refunds" class="atab-btn">طلبات الإرجاع</button>
+        </div>
+
+        <div id="adminContentList" class="cards-stack"></div>
+      </main>
+
       <!-- شريط التنقل السفلي -->
-      <nav class="bottom-nav">
+      <nav id="bottomNav" class="bottom-nav">
         <button data-tab="viewHome" class="nav-btn active"><span>🏠</span><span>الرئيسية</span></button>
         <button data-tab="viewBookings" class="nav-btn"><span>🎫</span><span>حجوزاتي</span></button>
-        <button data-tab="viewDoctorReg" class="nav-btn"><span>🩺</span><span>تسجيل طبيب</span></button>
-        <button data-tab="viewSecretary" class="nav-btn"><span>📋</span><span>السكرتير</span></button>
+        <button id="navDoctorTab" data-tab="viewDoctorReg" class="nav-btn"><span>🩺</span><span id="navDoctorLabel">تسجيل طبيب</span></button>
+        <button id="navSecretaryTab" data-tab="viewSecretary" class="nav-btn hidden"><span>📋</span><span>السكرتير</span></button>
         <button data-tab="viewAccount" class="nav-btn"><span>👤</span><span>حسابي</span></button>
       </nav>
     </div>
@@ -186,11 +235,14 @@
         <div id="bookDocSummary" class="summary-box"></div>
         <div class="field-group">
           <label>اختر اليوم</label>
-          <div class="grid-3">
+          <div id="bookDayGrid" class="grid-3">
             <button type="button" data-day="اليوم" class="day-btn active">اليوم</button>
             <button type="button" data-day="غداً" class="day-btn">غداً</button>
             <button type="button" data-day="بعد غد" class="day-btn">بعد غد</button>
           </div>
+          <p id="closedDayHint" class="hint-text hidden" style="color:#be123c; margin-top:6px; margin-bottom:0;">
+            العيادة أغلقت اليوم بعد خروج الطبيب — يمكنك التقديم لحجز غداً أو بعد غد.
+          </p>
         </div>
         <div class="pay-options">
           <label class="pay-option">
@@ -203,6 +255,36 @@
           </label>
         </div>
         <button id="confirmBookBtn" type="button" class="btn-primary">تأكيد الحجز وإصدار رقم الدور</button>
+      </div>
+    </div>
+
+    <!-- نافذة التقييم لمرة واحدة -->
+    <div id="ratingModal" class="modal-backdrop hidden">
+      <div class="modal-sheet" style="text-align:center;">
+        <div class="modal-head">
+          <h3>تقييم الطبيب بعد المراجعة</h3>
+          <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p id="rateDocName" class="hint-text" style="margin:0;"></p>
+        <div class="stars-row">
+          <button type="button" data-star="1" class="star-btn active">★</button>
+          <button type="button" data-star="2" class="star-btn active">★</button>
+          <button type="button" data-star="3" class="star-btn active">★</button>
+          <button type="button" data-star="4" class="star-btn active">★</button>
+          <button type="button" data-star="5" class="star-btn active">★</button>
+        </div>
+        <button id="submitRateBtn" type="button" class="btn-primary">إرسال التقييم (لمرة واحدة فقط)</button>
+      </div>
+    </div>
+
+    <!-- نافذة تكبير صورة هوية النقابة للإدارة -->
+    <div id="imageZoomModal" class="modal-backdrop hidden" style="align-items:center; padding:16px;">
+      <div class="card-box" style="width:100%; max-width:420px; text-align:center;">
+        <div class="modal-head" style="margin-bottom:10px;">
+          <h3>معاينة هوية نقابة الأطباء</h3>
+          <button id="closeZoomBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <img id="zoomedImgEl" src="" alt="هوية النقابة" style="width:100%; border-radius:12px; max-height:70vh; object-fit:contain;" />
       </div>
     </div>
   </div>
