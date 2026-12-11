@@ -149,19 +149,42 @@ function getPaymentLabelHtml(b) {
   return `<span class="pay-badge pending">الدفع نقداً في العيادة (لم يُسدّد بعد)</span>`;
 }
 
+function parseTimeMinutes(str, isClose = false) {
+  const s = (str || '').trim().toLowerCase();
+  if (!s) return null;
+  if (s.includes('منتصف الليل') || s.includes('ليلا') || s.includes('ليلاً')) {
+    return isClose ? 1440 : 0;
+  }
+  const m = s.match(/(\d{1,2})(?::(\d{1,2}))?/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = m[2] ? parseInt(m[2], 10) : 0;
+
+  const isAM = s.includes('ص') || s.includes('صباح') || s.includes('am');
+  const isPM = s.includes('م') || s.includes('مساء') || s.includes('ظهر') || s.includes('عصر') || s.includes('pm');
+
+  if (isAM) {
+    if (h === 12) return isClose ? 1440 : 0;
+    return h * 60 + min;
+  }
+  if (isPM) {
+    if (h < 12) h += 12;
+    return h * 60 + min;
+  }
+  // بدون علامة ص/م: دعم 00:00 أو 24:00 لمنتصف الليل عند الإغلاق
+  if (isClose && (h === 0 || h === 24) && min === 0) return 1440;
+  return h * 60 + min;
+}
+
 function isWithinHours(openStr, closeStr) {
-  const parseMin = s => {
-    const m = (s || '').match(/(\d{1,2}):(\d{2})/);
-    if (!m) return null;
-    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-  };
-  const o = parseMin(openStr);
-  const c = parseMin(closeStr);
+  const o = parseTimeMinutes(openStr, false);
+  let c = parseTimeMinutes(closeStr, true);
   if (o === null || c === null) return true;
+  if (c === 0) c = 1440;
   const now = new Date();
   const cur = now.getHours() * 60 + now.getMinutes();
-  if (c >= o) return cur >= o && cur <= c;
-  return cur >= o || cur <= c;
+  if (c >= o) return cur >= o && cur < c;
+  return cur >= o || cur < c;
 }
 
 function parseLatLng(locStr) {
@@ -183,14 +206,14 @@ function parseLatLng(locStr) {
 function buildMapLink(pharmOrLoc) {
   if (pharmOrLoc && typeof pharmOrLoc === 'object') {
     if (typeof pharmOrLoc.lat === 'number' && typeof pharmOrLoc.lng === 'number') {
-      return `https://www.google.com/maps/search/?api=1&query=${pharmOrLoc.lat},${pharmOrLoc.lng}`;
+      return `https://www.google.com/maps/place/${pharmOrLoc.lat},${pharmOrLoc.lng}/@${pharmOrLoc.lat},${pharmOrLoc.lng},17z`;
     }
     pharmOrLoc = pharmOrLoc.location;
   }
   const val = (pharmOrLoc || '').trim();
   const coords = parseLatLng(val);
   if (coords) {
-    return `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
+    return `https://www.google.com/maps/place/${coords.lat},${coords.lng}/@${coords.lat},${coords.lng},17z`;
   }
   if (!val) return 'https://maps.google.com';
   if (val.startsWith('http://') || val.startsWith('https://')) return val;
@@ -498,7 +521,6 @@ function renderPharmacies() {
         <div class="doc-details">
           <div>📍 الحي: ${p.neighborhood} • أقرب شارع: ${p.street}</div>
           <div>🕒 ساعات العمل: ${p.openTime} – ${p.closeTime}</div>
-          <div>📞 الهاتف: <span dir="ltr">${p.phone}</span></div>
         </div>
         <div class="doc-footer">
           <span class="hint-text" style="margin:0;">اضغط لعرض الاتجاهات</span>
@@ -561,7 +583,7 @@ function renderBookings() {
     return `
       <div class="doc-card">
         <div class="doc-name-row">
-          <strong>رقم الدور #${b.queueNumber}</strong>
+          <strong>${b.queueNumber ? `رقم الدور #${b.queueNumber}` : 'بانتظار تحديد رقم الدور'}</strong>
           <span class="status-pill ${statusClass}">${statusText}</span>
         </div>
         <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day})</div>
@@ -676,7 +698,6 @@ function renderSecretaryDashboard() {
     <div class="status-toggle-box">
       <div>
         <strong>حالة العيادة الحالية</strong>
-        <p class="hint-text" style="margin:0;">${isClosed ? 'مغلقة (تظهر باللون الأحمر للمرضى)' : 'مفتوحة وتستقبل الحجوزات (باللون الأخضر)'}</p>
       </div>
       <button id="secToggleCloseBtn" type="button" class="${isClosed ? 'btn-open-soft' : 'btn-danger-soft'}">
         ${isClosed ? 'فتح العيادة' : 'إغلاق العيادة'}
@@ -713,7 +734,12 @@ function renderSecretaryDashboard() {
   qEl.innerHTML = state.secBookings.map(b => {
     let actionHtml = '';
     if (b.status === 'pending') {
-      actionHtml = `<button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة على الحجز</button>`;
+      actionHtml = `
+        <div class="sec-approve-row">
+          <input type="number" min="1" placeholder="رقم الدور" data-qinput="${b.id}" class="sec-queue-input" />
+          <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
+        </div>
+      `;
     } else if (b.status === 'approved') {
       actionHtml = `<button type="button" data-complete-bk="${b.id}" class="btn-book sec-complete-btn">إتمام المراجعة</button>`;
     } else {
@@ -724,7 +750,7 @@ function renderSecretaryDashboard() {
       <div class="doc-card">
         <div class="doc-footer">
           <div>
-            <strong>دور #${b.queueNumber} • ${b.patientName || 'مريض'} (${b.day})</strong>
+            <strong>${b.queueNumber ? `دور #${b.queueNumber}` : 'طلب جديد'} • ${b.patientName || 'مريض'} (${b.day})</strong>
             <div>${getPaymentLabelHtml(b)}</div>
           </div>
           ${actionHtml}
@@ -735,9 +761,16 @@ function renderSecretaryDashboard() {
 
   qEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
+      const bkId = btn.dataset.approveBk;
+      const inputEl = qEl.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
+      const qNum = parseInt(inputEl?.value || '', 10);
+      if (!qNum || qNum < 1) {
+        showToast('يرجى إدخال رقم الدور للمراجع قبل الموافقة', 'error');
+        return;
+      }
       try {
-        await updateDoc(doc(db, 'bookings', btn.dataset.approveBk), { status: 'approved' });
-        showToast('تمت الموافقة على الحجز');
+        await updateDoc(doc(db, 'bookings', bkId), { status: 'approved', queueNumber: qNum });
+        showToast(`تمت الموافقة وتحديد رقم الدور (#${qNum})`);
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -1129,6 +1162,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('closePharmModalBtn').addEventListener('click', () => document.getElementById('pharmacyModal').classList.add('hidden'));
 
+  const updateCoordsPreview = coords => {
+    const prev = document.getElementById('pharmCoordsPreview');
+    if (coords) {
+      prev.textContent = `✓ تم تثبيت إحداثيات الصيدلية: ${coords.lat}, ${coords.lng}`;
+      prev.classList.remove('hidden');
+    } else {
+      prev.classList.add('hidden');
+    }
+  };
+  document.getElementById('pharmLocationInput').addEventListener('input', e => {
+    state.tempPharmCoords = parseLatLng(e.target.value);
+    updateCoordsPreview(state.tempPharmCoords);
+  });
+
+  document.getElementById('openAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.remove('hidden'));
+  document.getElementById('closeAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.add('hidden'));
+
   document.getElementById('detectPharmGpsBtn').addEventListener('click', () => {
     if (!navigator.geolocation) {
       showToast('المتصفح لا يدعم تحديد الموقع التلقائي؛ الصق رابط خرائط Google يدوياً', 'warn');
@@ -1140,7 +1190,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const lat = parseFloat(pos.coords.latitude.toFixed(6));
         const lng = parseFloat(pos.coords.longitude.toFixed(6));
         state.tempPharmCoords = { lat, lng };
-        document.getElementById('pharmLocationInput').value = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+        document.getElementById('pharmLocationInput').value = `https://www.google.com/maps/place/${lat},${lng}/@${lat},${lng},17z`;
+        updateCoordsPreview(state.tempPharmCoords);
         showToast('تم حفظ إحداثيات موقع الصيدلية بنجاح');
       },
       () => showToast('تعذر الوصول للموقع؛ يرجى تفعيل GPS أو لصق رابط الخريطة', 'warn'),
@@ -1208,7 +1259,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const payMethod = document.querySelector('input[name="payMethod"]:checked').value;
-      const queueNumber = Math.floor(10 + Math.random() * 80);
       const bookingRef = doc(collection(db, 'bookings'));
       const lockRef = doc(db, 'booking_locks', `${state.user.uid}_${d.id}`);
 
@@ -1217,7 +1267,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       batch.set(bookingRef, {
         doctorId: d.id, doctorName: d.name, clinic: d.clinic,
         patientId: state.user.uid, patientName: state.user.name || 'مريض',
-        day: state.selectedDay, queueNumber, fee: d.fee,
+        day: state.selectedDay, queueNumber: null, fee: d.fee,
         paymentMethod: payMethod,
         paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
         status: 'pending', rated: false, createdAt: serverTimestamp()
@@ -1225,7 +1275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await batch.commit();
 
       document.getElementById('bookingModal').classList.add('hidden');
-      showToast(`تم إرسال طلب الحجز! انتظر موافقة السكرتير (رقم الدور: ${queueNumber})`);
+      showToast('تم إرسال طلب الحجز! انتظر موافقة السكرتير');
       switchTab('viewBookings');
     } catch (err) {
       showToast('لا يمكن تكرار إرسال الحجز أثناء انتظار الموافقة', 'error');
