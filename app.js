@@ -39,6 +39,8 @@ const state = {
   activeSpecialty: 'الكل',
   searchQuery: '',
   pharmSearchQuery: '',
+  pharmStatusFilter: 'all',
+  tempPharmCoords: null,
   doctors: [],
   pharmacies: [],
   myDoctorProfile: null,
@@ -162,8 +164,34 @@ function isWithinHours(openStr, closeStr) {
   return cur >= o || cur <= c;
 }
 
-function buildMapLink(locStr) {
-  const val = (locStr || '').trim();
+function parseLatLng(locStr) {
+  const s = (locStr || '').trim();
+  if (!s) return null;
+  const patterns = [
+    /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
+    /[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/
+  ];
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+  }
+  return null;
+}
+
+function buildMapLink(pharmOrLoc) {
+  if (pharmOrLoc && typeof pharmOrLoc === 'object') {
+    if (typeof pharmOrLoc.lat === 'number' && typeof pharmOrLoc.lng === 'number') {
+      return `https://www.google.com/maps/search/?api=1&query=${pharmOrLoc.lat},${pharmOrLoc.lng}`;
+    }
+    pharmOrLoc = pharmOrLoc.location;
+  }
+  const val = (pharmOrLoc || '').trim();
+  const coords = parseLatLng(val);
+  if (coords) {
+    return `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
+  }
   if (!val) return 'https://maps.google.com';
   if (val.startsWith('http://') || val.startsWith('https://')) return val;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
@@ -210,6 +238,7 @@ async function enterMainApp(profile, skipFetch = false) {
 
   document.getElementById('adminEntryBox').classList.toggle('hidden', !isAdminUser());
   renderSpecialties();
+  renderPharmacyFilterChips();
 
   if (!skipFetch) {
     await refreshAllData();
@@ -322,6 +351,7 @@ function renderSpecialties() {
     btn.addEventListener('click', () => {
       state.activeSpecialty = btn.dataset.spec;
       renderSpecialties();
+  renderPharmacyFilterChips();
       renderDoctors();
     });
   });
@@ -398,16 +428,27 @@ function renderDoctors() {
 
 function renderPharmacyApplyButton() {
   const btn = document.getElementById('pharmApplyMiniBtn');
-  const p = state.myPharmacyProfile;
-  if (!p) {
-    btn.textContent = 'أظهر الصيدلية داخل هلا بيك';
-  } else if (p.status === 'pending') {
-    btn.textContent = 'طلبك قيد مراجعة الإدارة';
-  } else if (p.status === 'approved') {
-    btn.textContent = 'الصيدلية السابقة قيد الظهور';
-  } else {
-    btn.textContent = 'تم رفض الطلب • إعادة التقديم';
-  }
+  btn.textContent = 'أظهر الصيدلية داخل هلا بيك';
+}
+
+function renderPharmacyFilterChips() {
+  const box = document.getElementById('pharmFilterChips');
+  if (!box) return;
+  const opts = [
+    { id: 'all', label: 'الكل' },
+    { id: 'open', label: 'مفتوح' },
+    { id: 'closed', label: 'مغلقة' }
+  ];
+  box.innerHTML = opts.map(o =>
+    `<button type="button" data-pfilter="${o.id}" class="spec-chip ${state.pharmStatusFilter === o.id ? 'active' : ''}">${o.label}</button>`
+  ).join('');
+  box.querySelectorAll('.spec-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.pharmStatusFilter = btn.dataset.pfilter;
+      renderPharmacyFilterChips();
+      renderPharmacies();
+    });
+  });
 }
 
 function renderPharmacies() {
@@ -416,6 +457,12 @@ function renderPharmacies() {
   const list = state.pharmacies
     .filter(p => p.status === 'approved' && p.isActive === true)
     .filter(p => p.gov === state.activeGov)
+    .filter(p => {
+      const openNow = isWithinHours(p.openTime, p.closeTime);
+      if (state.pharmStatusFilter === 'open') return openNow;
+      if (state.pharmStatusFilter === 'closed') return !openNow;
+      return true;
+    })
     .filter(p =>
       !q ||
       (p.name || '').toLowerCase().includes(q) ||
@@ -426,14 +473,14 @@ function renderPharmacies() {
 
   const el = document.getElementById('pharmaciesList');
   if (list.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات معتمدة مطابقة لبحثك في محافظة ${state.activeGov} حالياً.</div>`;
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات مطابقة لبحثك في محافظة ${state.activeGov} حالياً.</div>`;
     return;
   }
 
   el.innerHTML = list.map(p => {
     const isOpen = isWithinHours(p.openTime, p.closeTime);
     const avatarHtml = p.photoUrl ? `<img src="${p.photoUrl}" alt="${p.name}" />` : '💊';
-    const mapHref = buildMapLink(p.location);
+    const mapHref = buildMapLink(p);
     return `
       <article class="doc-card">
         <div class="doc-top">
@@ -767,7 +814,7 @@ function renderAdminList() {
         <strong>${p.name}</strong>
         <div class="hint-text" style="margin:0;">${p.gov} - ${p.district} - ${p.neighborhood} (${p.street})</div>
         <div class="hint-text" style="margin:0;">الهاتف: ${p.phone} • الساعات: ${p.openTime} – ${p.closeTime}</div>
-        <a href="${buildMapLink(p.location)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-align:center; text-decoration:none;">معاينة الموقع على الخريطة</a>
+        <a href="${buildMapLink(p)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-align:center; text-decoration:none;">معاينة الموقع على الخريطة</a>
         <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الصيادلة (اضغط للتكبير):</label>
         <img src="${p.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية الصيادلة" />
         <div class="grid-2">
@@ -1073,14 +1120,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   // التقديم لإظهار الصيدلية داخل هلا بيك
   document.getElementById('pharmApplyMiniBtn').addEventListener('click', () => {
     const p = state.myPharmacyProfile;
-    if (p && p.status === 'pending') {
-      showToast('طلب تسجيل صيدليتك قيد مراجعة الإدارة حالياً', 'warn');
+    if (p && (p.status === 'pending' || p.status === 'approved')) {
+      showToast('لديك صيدلية مسبقاً', 'warn');
       return;
     }
-    if (p && p.status === 'approved') {
-      showToast('الصيدلية السابقة قيد الظهور في التطبيق؛ لا يمكن تكرار الطلب', 'warn');
-      return;
-    }
+    state.tempPharmCoords = null;
     document.getElementById('pharmacyModal').classList.remove('hidden');
   });
   document.getElementById('closePharmModalBtn').addEventListener('click', () => document.getElementById('pharmacyModal').classList.add('hidden'));
@@ -1093,9 +1137,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     showToast('جاري تحديد موقع الصيدلية...');
     navigator.geolocation.getCurrentPosition(
       pos => {
-        const coords = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
-        document.getElementById('pharmLocationInput').value = `https://www.google.com/maps?q=${coords}`;
-        showToast('تم تحديد الموقع الجغرافي بنجاح');
+        const lat = parseFloat(pos.coords.latitude.toFixed(6));
+        const lng = parseFloat(pos.coords.longitude.toFixed(6));
+        state.tempPharmCoords = { lat, lng };
+        document.getElementById('pharmLocationInput').value = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+        showToast('تم حفظ إحداثيات موقع الصيدلية بنجاح');
       },
       () => showToast('تعذر الوصول للموقع؛ يرجى تفعيل GPS أو لصق رابط الخريطة', 'warn'),
       { enableHighAccuracy: true, timeout: 10000 }
@@ -1129,6 +1175,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         openTime: document.getElementById('pharmOpenInput').value.trim(),
         closeTime: document.getElementById('pharmCloseInput').value.trim(),
         location: document.getElementById('pharmLocationInput').value.trim(),
+        lat: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lat ?? null,
+        lng: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lng ?? null,
         photoUrl, licensePhotoUrl,
         paymentMethod: 'superqi', paymentFee: 25000,
         status: 'pending', isActive: false, createdAt: serverTimestamp()
