@@ -267,3 +267,16 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
   font-family: 'Cairo', sans-serif; font-size: 13px; font-weight: 800; text-decoration: none;
   box-shadow: 0 4px 12px rgba(37, 211, 102, 0.25);
 }
+
+.btn-circle-about {
+  width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.65);
+  background: rgba(255,255,255,0.16); color: #fff; font-family: 'Cairo', sans-serif;
+  font-size: 9px; font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; padding: 4px; flex-shrink: 0;
+}
+.sec-approve-row {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
+.sec-queue-input {
+  width: 72px !important; padding: 7px 6px !important; text-align: center; font-size: 12px !important; font-weight: 800;
+}
