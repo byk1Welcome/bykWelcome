@@ -127,6 +127,8 @@
           <input id="searchPharmacyInput" type="text" class="search-input" placeholder="ابحث باسم الصيدلية، الحي، أو أقرب شارع (مثلاً: حي الزهور)..." />
         </header>
 
+        <div id="pharmOwnerControlBox" class="card-box hidden" style="margin:12px 16px 0;"></div>
+
         <div class="pharm-toolbar">
           <div id="pharmFilterChips" class="chips-row" style="padding:0;"></div>
         </div>
@@ -181,7 +183,7 @@
               <label>صورة هوية نقابة الأطباء *</label>
               <input id="docLicenseInput" type="file" accept="image/*" required />
             </div>
-            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (SuperQi) وإرسال الطلب</button>
+            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع 25,000 د.ع وإرسال الطلب</button>
           </form>
         </div>
 
@@ -356,29 +358,12 @@
       </div>
     </div>
 
-    <!-- نافذة تقييم الطبيب بعد اكتمال الموعد -->
-    <div id="ratingModal" class="modal-backdrop hidden">
-      <div class="modal-sheet" style="text-align:center;">
-        <div class="modal-head">
-          <h3 id="rateModalTitle">كيف تقيّم الدكتور؟</h3>
-          <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
-        </div>
-        <p id="rateDocName" class="hint-text" style="margin:0;"></p>
-        <div class="stars-row">
-          <button type="button" data-star="1" class="star-btn active">★</button>
-          <button type="button" data-star="2" class="star-btn active">★</button>
-          <button type="button" data-star="3" class="star-btn active">★</button>
-          <button type="button" data-star="4" class="star-btn active">★</button>
-          <button type="button" data-star="5" class="star-btn active">★</button>
-        </div>
-        <button id="submitRateBtn" type="button" class="btn-primary">حسناً</button>
-      </div>
-    </div>
-
-    <!-- نافذة الإعلان بملء الشاشة (صورة فقط + زر إغلاق) -->
+    <!-- نافذة الإعلان العمودي (حجم 60% من الشاشة + زر إغلاق) -->
     <div id="adFullscreenModal" class="ad-fullscreen-backdrop hidden">
-      <button id="closeAdFullscreenBtn" type="button" class="ad-close-x" aria-label="إغلاق الإعلان">✕</button>
-      <img id="adFullscreenImg" src="" alt="" class="ad-fullscreen-img" />
+      <div class="ad-card-wrap">
+        <button id="closeAdFullscreenBtn" type="button" class="ad-close-x" aria-label="إغلاق الإعلان">✕</button>
+        <img id="adFullscreenImg" src="" alt="" class="ad-fullscreen-img" />
+      </div>
     </div>
 
     <!-- نافذة حول هلا بيك -->
