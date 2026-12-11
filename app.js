@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js";
 import {
   getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
   signInWithPopup, signInWithRedirect, getRedirectResult,
@@ -58,7 +59,10 @@ const state = {
   isSubmitting: false,
   unsubPatientBookings: null,
   unsubSecBookings: null,
-  secInitialLoaded: false
+  secInitialLoaded: false,
+  currentAd: null,
+  adShownThisSession: false,
+  pushConfig: { vapidKey: '', webhookUrl: '' }
 };
 
 function normalizePhone(raw) {
@@ -303,10 +307,14 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap] = await Promise.all([
+    const [docSnap, pharmSnap, adSnap, pushSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
-      getDocs(collection(db, 'pharmacies'))
+      getDocs(collection(db, 'pharmacies')),
+      getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
+      getDoc(doc(db, 'app_config', 'push')).catch(() => null)
     ]);
+    state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
+    state.pushConfig = pushSnap && pushSnap.exists() ? pushSnap.data() : { vapidKey: '', webhookUrl: '' };
 
     const allDocs = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
@@ -343,6 +351,54 @@ async function refreshAllData() {
   renderBookings();
   renderSecretaryDashboard();
   if (isAdminUser()) renderAdminList();
+  checkFullscreenAd();
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && state.pushConfig?.vapidKey) {
+    registerPushToken(true);
+  }
+}
+
+function checkFullscreenAd() {
+  if (state.adShownThisSession) return;
+  const ad = state.currentAd;
+  if (!ad || !ad.active || !ad.imageUrl || !ad.adId) return;
+  const dismissedLocal = localStorage.getItem('halabik_dismissed_ad');
+  if (dismissedLocal === ad.adId || state.user?.dismissedAdId === ad.adId) return;
+  state.adShownThisSession = true;
+  document.getElementById('adFullscreenImg').src = ad.imageUrl;
+  document.getElementById('adFullscreenModal').classList.remove('hidden');
+}
+
+async function registerPushToken(silent = false) {
+  try {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      if (!silent) showToast('جهازك لا يدعم إشعارات الويب', 'warn');
+      return;
+    }
+    const vapidKey = (state.pushConfig?.vapidKey || '').trim();
+    if (!vapidKey) {
+      if (!silent) showToast('الإشعارات بانتظار إكمال الإعداد من الإدارة', 'warn');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      if (!silent) showToast('لم يتم تفعيل الإشعارات بناءً على اختيارك', 'warn');
+      return;
+    }
+    const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+    const messaging = getMessaging(app);
+    const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: swReg });
+    if (token && state.user?.uid) {
+      let role = 'patient';
+      if (state.myDoctorProfile?.status === 'approved') role = 'doctor';
+      else if (state.myPharmacyProfile?.status === 'approved') role = 'pharmacy';
+      await setDoc(doc(db, 'fcm_tokens', state.user.uid), {
+        uid: state.user.uid, token, role, updatedAt: serverTimestamp()
+      });
+      if (!silent) showToast('تم تفعيل إشعارات الهاتف بنجاح');
+    }
+  } catch (err) {
+    if (!silent) showToast('تعذر تفعيل الإشعارات: ' + (err.code || err.message), 'warn');
+  }
 }
 
 function checkPendingRatingPrompt() {
@@ -475,11 +531,12 @@ function renderPharmacyFilterChips() {
 }
 
 function renderPharmacies() {
-  document.getElementById('pharmGovLabel').textContent = state.activeGov;
+  const userGov = state.user?.gov || state.activeGov;
+  document.getElementById('pharmGovLabel').textContent = userGov;
   const q = state.pharmSearchQuery.trim().toLowerCase();
   const list = state.pharmacies
     .filter(p => p.status === 'approved' && p.isActive === true)
-    .filter(p => p.gov === state.activeGov)
+    .filter(p => p.gov === userGov)
     .filter(p => {
       const openNow = isWithinHours(p.openTime, p.closeTime);
       if (state.pharmStatusFilter === 'open') return openNow;
@@ -496,7 +553,7 @@ function renderPharmacies() {
 
   const el = document.getElementById('pharmaciesList');
   if (list.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات مطابقة لبحثك في محافظة ${state.activeGov} حالياً.</div>`;
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد صيدليات مطابقة لبحثك في محافظة ${userGov} حالياً.</div>`;
     return;
   }
 
@@ -879,6 +936,131 @@ function renderAdminList() {
         </div>
       </div>
     `).join('');
+  } else if (state.adminTab === 'ads') {
+    const ad = state.currentAd;
+    el.innerHTML = `
+      <div class="card-box">
+        <h3 class="section-title">نشر إعلان مصوّر بملء الشاشة</h3>
+        <p class="hint-text">ارفع صورة طولية (عمودية) واحدة فقط بدون نصوص؛ تظهر للمستخدم مرة واحدة حتى يغلقها بعلامة (✕).</p>
+        <div class="field-group">
+          <label>اختر صورة الإعلان (بالطول) *</label>
+          <input id="adminAdFileInput" type="file" accept="image/*" />
+        </div>
+        <button id="publishAdBtn" type="button" class="btn-primary">نشر الإعلان الآن</button>
+      </div>
+      ${ad && ad.active && ad.imageUrl ? `
+        <div class="card-box">
+          <strong style="display:block; margin-bottom:8px;">الإعلان النشط حالياً:</strong>
+          <img src="${ad.imageUrl}" style="width:100%; max-height:280px; object-fit:contain; border-radius:12px; margin-bottom:10px; background:#000;" />
+          <button id="deleteCurrentAdBtn" type="button" class="btn-danger-soft full-w">حذف الإعلان الحالي</button>
+        </div>
+      ` : `<div class="card-box" style="text-align:center;">لا يوجد إعلان نشط حالياً.</div>`}
+    `;
+
+    document.getElementById('publishAdBtn').addEventListener('click', async () => {
+      const file = document.getElementById('adminAdFileInput').files[0];
+      if (!file) { showToast('يرجى اختيار صورة الإعلان أولاً', 'error'); return; }
+      const imgCheck = new Image();
+      const reader = new FileReader();
+      reader.onload = ev => {
+        imgCheck.onload = async () => {
+          if (imgCheck.width > imgCheck.height) {
+            showToast('يجب أن تكون صورة الإعلان بالطول (عمودية) وليست بالعرض', 'error');
+            return;
+          }
+          try {
+            showToast('جاري تجهيز ونشر الإعلان...');
+            const imageUrl = await compressImageFile(file, 720, 0.82);
+            await setDoc(doc(db, 'app_ads', 'current'), {
+              adId: String(Date.now()), imageUrl, active: true, updatedAt: serverTimestamp()
+            });
+            showToast('تم نشر الإعلان بنجاح');
+            await refreshAllData();
+          } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+        };
+        imgCheck.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const delAdBtn = document.getElementById('deleteCurrentAdBtn');
+    if (delAdBtn) {
+      delAdBtn.addEventListener('click', async () => {
+        await setDoc(doc(db, 'app_ads', 'current'), { adId: '', imageUrl: '', active: false, updatedAt: serverTimestamp() });
+        showToast('تم حذف الإعلان الحالي');
+        await refreshAllData();
+      });
+    }
+  } else if (state.adminTab === 'push') {
+    const cfg = state.pushConfig || {};
+    el.innerHTML = `
+      <div class="card-box">
+        <h3 class="section-title">إرسال إشعار خارج التطبيق</h3>
+        <p class="hint-text">يصل الإشعار إلى لوحة إشعارات هواتف المستخدمين الذين فعّلوا الإشعارات.</p>
+        <div class="form-stack">
+          <input id="pushTitleInput" type="text" placeholder="عنوان الإشعار (مثال: تنبيه صيانة)" />
+          <input id="pushBodyInput" type="text" placeholder="نص الإشعار..." />
+          <select id="pushTargetSelect">
+            <option value="all">جميع المستخدمين</option>
+            <option value="patient">المرضى فقط</option>
+            <option value="doctor">الأطباء فقط</option>
+            <option value="pharmacy">الصيدليات فقط</option>
+          </select>
+          <button id="sendPushNowBtn" type="button" class="btn-primary">إرسال الإشعار للجميع</button>
+        </div>
+      </div>
+      <div class="card-box">
+        <h3 class="section-title">إعدادات الربط المجاني (Google Apps Script)</h3>
+        <div class="form-stack">
+          <input id="pushVapidInput" type="text" value="${cfg.vapidKey || ''}" placeholder="مفتاح VAPID Key من Firebase" dir="ltr" />
+          <input id="pushWebhookInput" type="url" value="${cfg.webhookUrl || ''}" placeholder="رابط Google Apps Script Web App" dir="ltr" />
+          <button id="savePushCfgBtn" type="button" class="btn-secondary">حفظ إعدادات الإشعارات</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('savePushCfgBtn').addEventListener('click', async () => {
+      try {
+        await setDoc(doc(db, 'app_config', 'push'), {
+          vapidKey: document.getElementById('pushVapidInput').value.trim(),
+          webhookUrl: document.getElementById('pushWebhookInput').value.trim()
+        });
+        showToast('تم حفظ إعدادات الإشعارات بنجاح');
+        await refreshAllData();
+      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+    });
+
+    document.getElementById('sendPushNowBtn').addEventListener('click', async () => {
+      const title = document.getElementById('pushTitleInput').value.trim();
+      const body = document.getElementById('pushBodyInput').value.trim();
+      const target = document.getElementById('pushTargetSelect').value;
+      const webhookUrl = (state.pushConfig?.webhookUrl || '').trim();
+      if (!title || !body) { showToast('يرجى كتابة عنوان الإشعار ونصه', 'error'); return; }
+      if (!webhookUrl) { showToast('يرجى إدخال وحفظ رابط Google Apps Script أولاً', 'warn'); return; }
+
+      try {
+        showToast('جاري جمع الأجهزة المستهدفة وإرسال الإشعار...');
+        const tSnap = await getDocs(collection(db, 'fcm_tokens'));
+        const tokens = tSnap.docs
+          .map(d => d.data())
+          .filter(x => target === 'all' || x.role === target)
+          .map(x => x.token)
+          .filter(Boolean);
+
+        if (tokens.length === 0) {
+          showToast('لا توجد أجهزة مفعّلة للإشعارات ضمن هذه الفئة حالياً', 'warn');
+          return;
+        }
+        await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ title, body, tokens })
+        });
+        showToast(`تم إرسال الإشعار إلى ${tokens.length} جهاز بنجاح`);
+      } catch (err) {
+        showToast('تعذر إرسال الإشعار: ' + (err.message || err), 'error');
+      }
+    });
   } else {
     if (state.refundRequests.length === 0) {
       el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات إرجاع مبالغ حالياً.</div>`;
@@ -1147,7 +1329,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     govModal.classList.remove('hidden');
   };
   document.getElementById('openGovModalBtn').addEventListener('click', openGovPicker);
-  document.getElementById('pharmChangeGovBtn').addEventListener('click', openGovPicker);
   document.getElementById('closeGovModalBtn').addEventListener('click', () => govModal.classList.add('hidden'));
 
   // التقديم لإظهار الصيدلية داخل هلا بيك
@@ -1178,6 +1359,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('openAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.remove('hidden'));
   document.getElementById('closeAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.add('hidden'));
+  document.getElementById('enablePushBtn').addEventListener('click', () => registerPushToken(false));
+  document.getElementById('closeAdFullscreenBtn').addEventListener('click', async () => {
+    document.getElementById('adFullscreenModal').classList.add('hidden');
+    const adId = state.currentAd?.adId;
+    if (adId) {
+      localStorage.setItem('halabik_dismissed_ad', adId);
+      if (state.user) state.user.dismissedAdId = adId;
+      if (state.user?.uid) {
+        await updateDoc(doc(db, 'users', state.user.uid), { dismissedAdId: adId }).catch(() => {});
+      }
+    }
+  });
 
   document.getElementById('detectPharmGpsBtn').addEventListener('click', () => {
     if (!navigator.geolocation) {
