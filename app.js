@@ -1,5 +1,4 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js";
 import {
   getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
   signInWithPopup, signInWithRedirect, getRedirectResult,
@@ -61,8 +60,7 @@ const state = {
   unsubSecBookings: null,
   secInitialLoaded: false,
   currentAd: null,
-  adShownThisSession: false,
-  pushConfig: { vapidKey: '', webhookUrl: '' }
+  adShownThisSession: false
 };
 
 function normalizePhone(raw) {
@@ -307,14 +305,12 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, adSnap, pushSnap] = await Promise.all([
+    const [docSnap, pharmSnap, adSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
-      getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
-      getDoc(doc(db, 'app_config', 'push')).catch(() => null)
+      getDoc(doc(db, 'app_ads', 'current')).catch(() => null)
     ]);
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
-    state.pushConfig = pushSnap && pushSnap.exists() ? pushSnap.data() : { vapidKey: '', webhookUrl: '' };
 
     const allDocs = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
@@ -352,9 +348,6 @@ async function refreshAllData() {
   renderSecretaryDashboard();
   if (isAdminUser()) renderAdminList();
   checkFullscreenAd();
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && state.pushConfig?.vapidKey) {
-    registerPushToken(true);
-  }
 }
 
 function checkFullscreenAd() {
@@ -366,39 +359,6 @@ function checkFullscreenAd() {
   state.adShownThisSession = true;
   document.getElementById('adFullscreenImg').src = ad.imageUrl;
   document.getElementById('adFullscreenModal').classList.remove('hidden');
-}
-
-async function registerPushToken(silent = false) {
-  try {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-      if (!silent) showToast('جهازك لا يدعم إشعارات الويب', 'warn');
-      return;
-    }
-    const vapidKey = (state.pushConfig?.vapidKey || '').trim();
-    if (!vapidKey) {
-      if (!silent) showToast('الإشعارات بانتظار إكمال الإعداد من الإدارة', 'warn');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') {
-      if (!silent) showToast('لم يتم تفعيل الإشعارات بناءً على اختيارك', 'warn');
-      return;
-    }
-    const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-    const messaging = getMessaging(app);
-    const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: swReg });
-    if (token && state.user?.uid) {
-      let role = 'patient';
-      if (state.myDoctorProfile?.status === 'approved') role = 'doctor';
-      else if (state.myPharmacyProfile?.status === 'approved') role = 'pharmacy';
-      await setDoc(doc(db, 'fcm_tokens', state.user.uid), {
-        uid: state.user.uid, token, role, updatedAt: serverTimestamp()
-      });
-      if (!silent) showToast('تم تفعيل إشعارات الهاتف بنجاح');
-    }
-  } catch (err) {
-    if (!silent) showToast('تعذر تفعيل الإشعارات: ' + (err.code || err.message), 'warn');
-  }
 }
 
 function checkPendingRatingPrompt() {
@@ -991,76 +951,6 @@ function renderAdminList() {
         await refreshAllData();
       });
     }
-  } else if (state.adminTab === 'push') {
-    const cfg = state.pushConfig || {};
-    el.innerHTML = `
-      <div class="card-box">
-        <h3 class="section-title">إرسال إشعار خارج التطبيق</h3>
-        <p class="hint-text">يصل الإشعار إلى لوحة إشعارات هواتف المستخدمين الذين فعّلوا الإشعارات.</p>
-        <div class="form-stack">
-          <input id="pushTitleInput" type="text" placeholder="عنوان الإشعار (مثال: تنبيه صيانة)" />
-          <input id="pushBodyInput" type="text" placeholder="نص الإشعار..." />
-          <select id="pushTargetSelect">
-            <option value="all">جميع المستخدمين</option>
-            <option value="patient">المرضى فقط</option>
-            <option value="doctor">الأطباء فقط</option>
-            <option value="pharmacy">الصيدليات فقط</option>
-          </select>
-          <button id="sendPushNowBtn" type="button" class="btn-primary">إرسال الإشعار للجميع</button>
-        </div>
-      </div>
-      <div class="card-box">
-        <h3 class="section-title">إعدادات الربط المجاني (Google Apps Script)</h3>
-        <div class="form-stack">
-          <input id="pushVapidInput" type="text" value="${cfg.vapidKey || ''}" placeholder="مفتاح VAPID Key من Firebase" dir="ltr" />
-          <input id="pushWebhookInput" type="url" value="${cfg.webhookUrl || ''}" placeholder="رابط Google Apps Script Web App" dir="ltr" />
-          <button id="savePushCfgBtn" type="button" class="btn-secondary">حفظ إعدادات الإشعارات</button>
-        </div>
-      </div>
-    `;
-
-    document.getElementById('savePushCfgBtn').addEventListener('click', async () => {
-      try {
-        await setDoc(doc(db, 'app_config', 'push'), {
-          vapidKey: document.getElementById('pushVapidInput').value.trim(),
-          webhookUrl: document.getElementById('pushWebhookInput').value.trim()
-        });
-        showToast('تم حفظ إعدادات الإشعارات بنجاح');
-        await refreshAllData();
-      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-    });
-
-    document.getElementById('sendPushNowBtn').addEventListener('click', async () => {
-      const title = document.getElementById('pushTitleInput').value.trim();
-      const body = document.getElementById('pushBodyInput').value.trim();
-      const target = document.getElementById('pushTargetSelect').value;
-      const webhookUrl = (state.pushConfig?.webhookUrl || '').trim();
-      if (!title || !body) { showToast('يرجى كتابة عنوان الإشعار ونصه', 'error'); return; }
-      if (!webhookUrl) { showToast('يرجى إدخال وحفظ رابط Google Apps Script أولاً', 'warn'); return; }
-
-      try {
-        showToast('جاري جمع الأجهزة المستهدفة وإرسال الإشعار...');
-        const tSnap = await getDocs(collection(db, 'fcm_tokens'));
-        const tokens = tSnap.docs
-          .map(d => d.data())
-          .filter(x => target === 'all' || x.role === target)
-          .map(x => x.token)
-          .filter(Boolean);
-
-        if (tokens.length === 0) {
-          showToast('لا توجد أجهزة مفعّلة للإشعارات ضمن هذه الفئة حالياً', 'warn');
-          return;
-        }
-        await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ title, body, tokens })
-        });
-        showToast(`تم إرسال الإشعار إلى ${tokens.length} جهاز بنجاح`);
-      } catch (err) {
-        showToast('تعذر إرسال الإشعار: ' + (err.message || err), 'error');
-      }
-    });
   } else {
     if (state.refundRequests.length === 0) {
       el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات إرجاع مبالغ حالياً.</div>`;
@@ -1359,7 +1249,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('openAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.remove('hidden'));
   document.getElementById('closeAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.add('hidden'));
-  document.getElementById('enablePushBtn').addEventListener('click', () => registerPushToken(false));
   document.getElementById('closeAdFullscreenBtn').addEventListener('click', async () => {
     document.getElementById('adFullscreenModal').classList.add('hidden');
     const adId = state.currentAd?.adId;
