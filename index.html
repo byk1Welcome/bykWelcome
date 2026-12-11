@@ -129,7 +129,6 @@
 
         <div class="pharm-toolbar">
           <div id="pharmFilterChips" class="chips-row" style="padding:0;"></div>
-          <button id="pharmChangeGovBtn" type="button" class="btn-gold" style="padding:6px 10px; font-size:11px; flex-shrink:0;">تغيير المحافظة</button>
         </div>
 
         <div id="pharmaciesList" class="cards-stack"></div>
@@ -253,6 +252,7 @@
           <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
+          <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
           <button type="button" data-atab="refunds" class="atab-btn">الاسترجاع</button>
         </div>
 
@@ -373,6 +373,12 @@
         </div>
         <button id="submitRateBtn" type="button" class="btn-primary">حسناً</button>
       </div>
+    </div>
+
+    <!-- نافذة الإعلان بملء الشاشة (صورة فقط + زر إغلاق) -->
+    <div id="adFullscreenModal" class="ad-fullscreen-backdrop hidden">
+      <button id="closeAdFullscreenBtn" type="button" class="ad-close-x" aria-label="إغلاق الإعلان">✕</button>
+      <img id="adFullscreenImg" src="" alt="" class="ad-fullscreen-img" />
     </div>
 
     <!-- نافذة حول هلا بيك -->
