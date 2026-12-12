@@ -356,3 +356,43 @@ input:focus, select:focus { border-color: #0E7C7B; background: #fff; }
 .time-meta {
   font-size: 11px; color: #475569; line-height: 1.6;
 }
+
+.doc-card.vip-card {
+  border: 2px solid #d4af37;
+  background: linear-gradient(180deg, #fffdf5 0%, #ffffff 45%);
+  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.22);
+}
+.vip-card .doc-top {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #fff;
+  margin: -14px -14px 4px -14px;
+  padding: 12px 14px;
+  border-top-left-radius: 14px;
+  border-top-right-radius: 14px;
+  border-bottom: 2px solid #d4af37;
+}
+.vip-card .doc-info h3 { color: #fef08a; }
+.vip-card .doc-spec { color: #cbd5e1; }
+.vip-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  background: linear-gradient(135deg, #d4af37, #f59e0b);
+  color: #0f172a; font-size: 10px; font-weight: 900;
+  padding: 2px 8px; border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(212, 175, 55, 0.4);
+}
+.vip-badge-inline {
+  background: #0f172a; color: #facc15; font-size: 10px; font-weight: 900;
+  padding: 1px 7px; border-radius: 999px; margin-right: 4px;
+}
+.vip-option { border-color: #d4af37; background: #fffdf5; }
+.sec-subtabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+}
+.sec-subtab-btn {
+  padding: 10px; border-radius: 12px; border: 1.5px solid #cbd5e1;
+  background: #fff; color: #475569; font-family: 'Cairo', sans-serif;
+  font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.sec-subtab-btn.active {
+  background: #0b6665; color: #fff; border-color: #0b6665;
+}

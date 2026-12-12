@@ -183,6 +183,25 @@
               <label>صورة هوية نقابة الأطباء *</label>
               <input id="docLicenseInput" type="file" accept="image/*" required />
             </div>
+            <div class="field-group">
+              <label>اختر باقة التسجيل *</label>
+              <div class="pay-options">
+                <label class="pay-option">
+                  <input type="radio" name="docPlan" value="standard" checked />
+                  <div>
+                    <div>التسجيل الاعتيادي — 25,000 د.ع</div>
+                    <span class="hint-text" style="margin:0;">ظهور اعتيادي ضمن قائمة أطباء محافظتك</span>
+                  </div>
+                </label>
+                <label class="pay-option vip-option">
+                  <input type="radio" name="docPlan" value="vip" />
+                  <div>
+                    <div>التسجيل المميز VIP — 50,000 د.ع شهرياً <span class="vip-badge-inline">VIP</span></div>
+                    <span class="hint-text" style="margin:0;">ظهور ترويجي مميز في مقدمة قائمة الأطباء</span>
+                  </div>
+                </label>
+              </div>
+            </div>
             <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع 25,000 د.ع وإرسال الطلب</button>
           </form>
         </div>
@@ -252,6 +271,7 @@
         <div class="admin-tabs">
           <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
           <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
+          <button type="button" data-atab="vip" class="atab-btn">اشتراكات VIP</button>
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
@@ -343,6 +363,10 @@
           <p id="closedDayHint" class="hint-text hidden" style="color:#b91c1c; margin-top:6px; margin-bottom:0;">
             العيادة مغلقة حالياً؛ يمكنك تقديم طلب الحجز ليوم غد أو بعد غد.
           </p>
+        </div>
+        <div class="field-group">
+          <label>الاسم الحقيقي للمريض (الاسم الثلاثي) *</label>
+          <input id="bookPatientFullName" type="text" placeholder="مثال: محمد جاسم محمد" required />
         </div>
         <div class="pay-options">
           <label class="pay-option">
