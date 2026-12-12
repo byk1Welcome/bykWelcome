@@ -66,6 +66,15 @@ function normalizePhone(raw) {
   return (raw || '').replace(/\s+/g, '').trim();
 }
 
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function formatDateTime(ts) {
   if (!ts) return '—';
   const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
@@ -346,8 +355,12 @@ function attachRealtimeBookingListeners() {
     state.unsubSecBookings = onSnapshot(sbQuery, snap => {
       const nextList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       if (state.secInitialLoaded) {
+        const todayStr = getLocalDateStr(0);
+        const clinicOpen = state.secDoctor?.isOpenNow !== false;
         const hasNewPending = nextList.some(
-          nb => nb.status === 'pending' && !state.secBookings.some(ob => ob.id === nb.id)
+          nb => nb.status === 'pending' &&
+          (!nb.targetDate || (nb.targetDate <= todayStr && clinicOpen)) &&
+          !state.secBookings.some(ob => ob.id === nb.id)
         );
         if (hasNewPending) showToast('وصل حجز جديد إلى العيادة الآن!');
       }
@@ -717,7 +730,7 @@ function renderBookings() {
       if (currentQ === 0) remaining = Math.max(0, b.queueNumber - 1);
       else if (b.queueNumber > currentQ) remaining = Math.max(0, b.queueNumber - currentQ - 1);
 
-      let bannerTitle = remaining > 0 ? formatRemainingText(remaining) : (b.queueNumber === currentQ ? 'حان موعد باصك الآن!' : 'باصك قريب جداً');
+      let bannerTitle = remaining > 0 ? formatRemainingText(remaining) : (b.queueNumber === currentQ ? 'حان موعد باصك الآن!' : 'باصك هو التالي للدخول — استعد');
       let queueStateLabel = 'بانتظار الوصول';
       if (b.queueStatus === 'called' || b.queueNumber === currentQ) {
         bannerTitle = 'تم استدعاؤك للدخول إلى العيادة';
@@ -763,7 +776,7 @@ function renderBookings() {
           <strong>${b.queueNumber ? `رقم الباص #${b.queueNumber}` : 'بانتظار تحديد رقم الباص'}</strong>
           <span class="status-pill ${statusClass}">${statusText}</span>
         </div>
-        <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day})</div>
+        <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day}${b.targetDate ? ` • ${b.targetDate}` : ''})</div>
         ${b.patientFullName ? `<div class="hint-text" style="margin:0;">اسم المراجع: <strong>${b.patientFullName}</strong></div>` : ''}
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta">
@@ -981,7 +994,13 @@ function renderSecretaryDashboard() {
   });
 
   const qEl = document.getElementById('secQueueList');
-  const currentList = state.secBookings.filter(b => b.status === 'pending' || b.status === 'approved');
+  const todayStr = getLocalDateStr(0);
+  const clinicOpenNow = !isClosed;
+  const currentList = state.secBookings.filter(b => {
+    if (b.status === 'approved') return !b.targetDate || b.targetDate <= todayStr;
+    if (b.status === 'pending') return !b.targetDate || (b.targetDate <= todayStr && clinicOpenNow);
+    return false;
+  });
   const pastList = state.secBookings.filter(b => b.status === 'completed' || b.status === 'no_show' || b.status === 'clinic_closed');
   const displayList = state.secTab === 'past' ? pastList : currentList;
 
@@ -1789,6 +1808,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const payMethod = document.querySelector('input[name="payMethod"]:checked').value;
+      const offsetDays = state.selectedDay === 'غداً' ? 1 : (state.selectedDay === 'بعد غد' ? 2 : 0);
+      const targetDate = getLocalDateStr(offsetDays);
       const bookingRef = doc(collection(db, 'bookings'));
       const lockRef = doc(db, 'booking_locks', `${state.user.uid}_${d.id}`);
 
@@ -1797,7 +1818,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       batch.set(bookingRef, {
         doctorId: d.id, doctorName: d.name, clinic: d.clinic,
         patientId: state.user.uid, patientName: state.user.name || 'مريض', patientFullName: fullName,
-        day: state.selectedDay, queueNumber: null, fee: d.fee,
+        day: state.selectedDay, targetDate, queueNumber: null, fee: d.fee,
         paymentMethod: payMethod,
         paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
         status: 'pending', createdAt: serverTimestamp()
