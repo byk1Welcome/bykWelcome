@@ -50,6 +50,7 @@ const state = {
   secBookings: [],
   refundRequests: [],
   adminTab: 'pending',
+  secTab: 'current',
   selectedDocForBook: null,
   selectedDay: 'اليوم',
   isSubmitting: false,
@@ -77,6 +78,28 @@ function formatDateTime(ts) {
   const period = hours >= 12 ? 'مساءً' : 'صباحاً';
   hours = hours % 12 || 12;
   return `${day}/${month}/${year} — ${String(hours).padStart(2, '0')}:${mins} ${period}`;
+}
+
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+  const n = new Date(ts).getTime();
+  return isNaN(n) ? 0 : n;
+}
+
+function isVipActive(d) {
+  if (!d || d.isVip !== true) return false;
+  if (!d.vipExpiresAt) return true;
+  return toMillis(d.vipExpiresAt) > Date.now();
+}
+
+function formatRemainingText(remaining) {
+  if (remaining <= 0) return 'دورك قريب جداً';
+  if (remaining === 1) return 'باقي أمامك مراجع واحد';
+  if (remaining === 2) return 'باقي أمامك مراجعان';
+  if (remaining <= 10) return `باقي أمامك ${remaining} مراجعين`;
+  return `باقي أمامك ${remaining} مراجعاً`;
 }
 
 function showToast(msg, type = 'info') {
@@ -427,8 +450,17 @@ function renderDoctors() {
     return;
   }
 
+  const vipList = approvedList.filter(d => isVipActive(d));
+  const regularList = approvedList.filter(d => !isVipActive(d));
+  let orderedList = regularList;
+  if (vipList.length > 0) {
+    const slotIdx = Math.floor(Date.now() / 12000) % vipList.length;
+    const rotatedVip = [...vipList.slice(slotIdx), ...vipList.slice(0, slotIdx)];
+    orderedList = [...rotatedVip, ...regularList];
+  }
+
   const adminFlag = isAdminUser();
-  el.innerHTML = approvedList.map(d => {
+  el.innerHTML = orderedList.map(d => {
     const initials = (d.name || 'ط').replace('د.', '').trim().slice(0, 2);
     const avatarHtml = d.photoUrl ? `<img src="${d.photoUrl}" alt="${d.name}" />` : initials;
     const isClosed = d.isOpenNow === false;
@@ -452,13 +484,15 @@ function renderDoctors() {
       btnText = 'حجز ليوم غد';
     }
 
+    const vipFlag = isVipActive(d);
     return `
-      <article class="doc-card">
+      <article class="doc-card ${vipFlag ? 'vip-card' : ''}">
         <div class="doc-top">
           <div class="doc-avatar">${avatarHtml}</div>
           <div class="doc-info">
             <div class="doc-name-row">
               <h3>${d.name}</h3>
+              ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
             </div>
             <div class="doc-spec">${d.specialty} • ${d.clinic}</div>
             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
@@ -654,6 +688,8 @@ function openBookingModal(docId) {
     ${docObj.clinic} • ${docObj.gov} - ${docObj.neighborhood}<br/>
     الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong>
   `;
+  const fnInput = document.getElementById('bookPatientFullName');
+  if (fnInput) fnInput.value = '';
   document.getElementById('bookingModal').classList.remove('hidden');
 }
 
@@ -681,13 +717,13 @@ function renderBookings() {
       if (currentQ === 0) remaining = Math.max(0, b.queueNumber - 1);
       else if (b.queueNumber > currentQ) remaining = Math.max(0, b.queueNumber - currentQ - 1);
 
-      let bannerTitle = remaining > 0 ? `باقي أمامك ${remaining} مرضى` : (b.queueNumber === currentQ ? 'حان دورك الآن!' : 'دورك قريب جداً');
+      let bannerTitle = remaining > 0 ? formatRemainingText(remaining) : (b.queueNumber === currentQ ? 'حان موعد باصك الآن!' : 'باصك قريب جداً');
       let queueStateLabel = 'بانتظار الوصول';
       if (b.queueStatus === 'called' || b.queueNumber === currentQ) {
         bannerTitle = 'تم استدعاؤك للدخول إلى العيادة';
         queueStateLabel = 'تم الاستدعاء للدخول';
       } else if (b.queueStatus === 'postponed') {
-        bannerTitle = 'تم تأجيل دورك مؤقتاً';
+        bannerTitle = 'تم تأجيل الباص مؤقتاً';
         queueStateLabel = 'مؤجل مؤقتاً';
       }
 
@@ -699,11 +735,11 @@ function renderBookings() {
           </div>
           <div class="live-queue-boxes">
             <div class="lq-box">
-              <span>رقم دوري</span>
+              <span>رقم الباص</span>
               <strong>${b.queueNumber}</strong>
             </div>
             <div class="lq-box">
-              <span>الدور الحالي</span>
+              <span>الباص الحالي</span>
               <strong>${currentQ}</strong>
             </div>
           </div>
@@ -714,7 +750,7 @@ function renderBookings() {
           ${docObj?.isDelayed ? `<div style="background:#7f1d1d; color:#fee2e2; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: الطبيب متأخر عن موعده</div>` : ''}
           ${docObj?.isPaused ? `<div style="background:#78350f; color:#fef3c7; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: تم إيقاف استقبال الحجوزات الجديدة مؤقتاً</div>` : ''}
           <div class="lq-footer">
-            <span style="color:#94a3b8;">حالة دورك</span>
+            <span style="color:#94a3b8;">حالة الباص</span>
             <strong>${queueStateLabel}</strong>
           </div>
         </div>
@@ -724,10 +760,11 @@ function renderBookings() {
     return `
       <div class="doc-card">
         <div class="doc-name-row">
-          <strong>${b.queueNumber ? `رقم الدور #${b.queueNumber}` : 'بانتظار تحديد رقم الدور'}</strong>
+          <strong>${b.queueNumber ? `رقم الباص #${b.queueNumber}` : 'بانتظار تحديد رقم الباص'}</strong>
           <span class="status-pill ${statusClass}">${statusText}</span>
         </div>
         <div><strong>${b.doctorName}</strong> — ${b.clinic} (${b.day})</div>
+        ${b.patientFullName ? `<div class="hint-text" style="margin:0;">اسم المراجع: <strong>${b.patientFullName}</strong></div>` : ''}
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta">
           <div>📅 وقت إرسال الطلب: ${formatDateTime(b.createdAt)}</div>
@@ -801,7 +838,27 @@ function renderDoctorSectionState() {
       <div class="meta-line">الكشفية: <strong>${Number(d.fee).toLocaleString()} د.ع</strong></div>
       <div class="meta-line">بريد السكرتير: <strong>${d.secretaryEmail || 'غير محدد'}</strong></div>
       <div class="meta-line">هاتف السكرتير: <strong>${d.secretaryPhone || 'غير محدد'}</strong></div>
+      <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? `الاشتراك المميز VIP (ينتهي في ${formatDateTime(d.vipExpiresAt)})` : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
+      ${!isVipActive(d) && d.vipStatus !== 'pending' ? `
+        <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w" style="margin-top:12px;">
+          الاشتراك في الباقة المميزة VIP (50,000 د.ع شهرياً)
+        </button>
+      ` : ''}
     `;
+    const reqVipBtn = document.getElementById('requestVipUpgradeBtn');
+    if (reqVipBtn) {
+      reqVipBtn.addEventListener('click', async () => {
+        try {
+          await updateDoc(doc(db, 'doctors', d.id), {
+            vipStatus: 'pending',
+            vipFee: 50000,
+            vipRequestedAt: serverTimestamp()
+          });
+          showToast('تم إرسال طلب الاشتراك المميز VIP بمبلغ 50,000 د.ع للإدارة');
+          await refreshAllData();
+        } catch (err) { showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error'); }
+      });
+    }
   }
 }
 
@@ -822,7 +879,7 @@ function renderSecretaryDashboard() {
       <h2 class="section-title" style="margin:0;">${d.name} — ${d.clinic}</h2>
       <span class="status-pill ${isClosed ? 'closed' : 'open'}">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
     </div>
-    <p class="hint-text" style="margin-bottom:10px;">إدارة العيادة المباشرة (${d.gov}) • الدور الحالي: <strong>${d.currentQueueNumber || 0}</strong></p>
+    <p class="hint-text" style="margin-bottom:10px;">إدارة العيادة المباشرة (${d.gov}) • الباص الحالي: <strong>${d.currentQueueNumber || 0}</strong></p>
 
     <div class="grid-3" style="margin-bottom:8px;">
       <div>
@@ -905,7 +962,7 @@ function renderSecretaryDashboard() {
         batch.update(doc(db, 'bookings', nextApproved.id), { queueStatus: 'called' });
       }
       await batch.commit();
-      showToast(`تم استدعاء الدور رقم #${nextQ}`);
+      showToast(`تم استدعاء الباص رقم #${nextQ}`);
     } catch (err) { showToast('تعذر الاستدعاء: ' + (err.code || err.message), 'error'); }
   });
 
@@ -924,17 +981,41 @@ function renderSecretaryDashboard() {
   });
 
   const qEl = document.getElementById('secQueueList');
-  if (state.secBookings.length === 0) {
-    qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات لعيادتك حالياً.</div>`;
+  const currentList = state.secBookings.filter(b => b.status === 'pending' || b.status === 'approved');
+  const pastList = state.secBookings.filter(b => b.status === 'completed' || b.status === 'no_show' || b.status === 'clinic_closed');
+  const displayList = state.secTab === 'past' ? pastList : currentList;
+
+  const tabsHtml = `
+    <div class="sec-subtabs">
+      <button type="button" data-sectab="current" class="sec-subtab-btn ${state.secTab === 'current' ? 'active' : ''}">
+        الحجوزات الحالية (${currentList.length})
+      </button>
+      <button type="button" data-sectab="past" class="sec-subtab-btn ${state.secTab === 'past' ? 'active' : ''}">
+        الحجوزات السابقة (${pastList.length})
+      </button>
+    </div>
+  `;
+
+  if (displayList.length === 0) {
+    qEl.innerHTML = tabsHtml + `<div class="card-box" style="text-align:center;">${state.secTab === 'past' ? 'لا توجد حجوزات سابقة مكتملة حتى الآن.' : 'لا توجد حجوزات حالية لعيادتك.'}</div>`;
+    qEl.querySelectorAll('.sec-subtab-btn').forEach(tb => {
+      tb.addEventListener('click', () => { state.secTab = tb.dataset.sectab; renderSecretaryDashboard(); });
+    });
     return;
   }
 
-  qEl.innerHTML = state.secBookings.map(b => {
+  qEl.innerHTML = tabsHtml + displayList.map(b => {
+    let stateBadge = '';
+    if (b.status === 'pending') stateBadge = `<span class="status-pill pending">بانتظار الموافقة</span>`;
+    else if (b.status === 'approved') stateBadge = `<span class="status-pill open">تمت الموافقة</span>`;
+    else if (b.status === 'no_show') stateBadge = `<span class="status-pill closed">لم يحضر</span>`;
+    else stateBadge = `<span class="status-pill open">مكتمل ✓</span>`;
+
     let actionHtml = '';
     if (b.status === 'pending') {
       actionHtml = `
         <div class="sec-approve-row" style="margin-top:8px;">
-          <input type="number" min="1" placeholder="رقم الدور" data-qinput="${b.id}" class="sec-queue-input" />
+          <input type="number" min="1" placeholder="رقم الباص" data-qinput="${b.id}" class="sec-queue-input" />
           <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
         </div>
       `;
@@ -942,22 +1023,26 @@ function renderSecretaryDashboard() {
       actionHtml = `
         <div class="sec-controls-grid" style="margin-top:8px;">
           <button type="button" data-enter-bk="${b.id}" class="btn-book sec-enter-btn" style="grid-column:span 2;">المريض دخل إلى الطبيب</button>
-          <button type="button" data-postpone-bk="${b.id}" class="btn-warn-soft sec-postpone-btn">تأجيل الدور</button>
+          <button type="button" data-postpone-bk="${b.id}" class="btn-warn-soft sec-postpone-btn">تأجيل الباص</button>
           <button type="button" data-noshow-bk="${b.id}" class="btn-danger-soft sec-noshow-btn">المريض لم يحضر</button>
         </div>
       `;
     } else if (b.status === 'no_show') {
       actionHtml = `<span class="status-pill closed">المريض لم يحضر</span>`;
     } else {
-      actionHtml = `<span class="status-pill open">تم الدخول إلى الطبيب ✓</span>`;
+      actionHtml = `<span class="status-pill open">تم الدخول إلى الطبيب وإكمال المراجعة ✓</span>`;
     }
 
+    const displayPatient = b.patientFullName || b.patientName || 'مراجع';
     return `
       <div class="doc-card">
         <div class="doc-name-row">
-          <strong>${b.queueNumber ? `دور #${b.queueNumber}` : 'طلب جديد'} • ${b.patientName || 'مريض'} (${b.day})</strong>
-          ${b.queueStatus === 'postponed' && b.status === 'approved' ? `<span class="status-pill pending">مؤجل</span>` : ''}
-          ${b.queueStatus === 'called' && b.status === 'approved' ? `<span class="status-pill open">تم الاستدعاء</span>` : ''}
+          <strong>${b.queueNumber ? `باص #${b.queueNumber}` : 'طلب جديد'} • ${displayPatient} (${b.day})</strong>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            ${stateBadge}
+            ${b.queueStatus === 'postponed' && b.status === 'approved' ? `<span class="status-pill pending">مؤجل</span>` : ''}
+            ${b.queueStatus === 'called' && b.status === 'approved' ? `<span class="status-pill open">تم الاستدعاء</span>` : ''}
+          </div>
         </div>
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta">
@@ -969,6 +1054,10 @@ function renderSecretaryDashboard() {
     `;
   }).join('');
 
+  qEl.querySelectorAll('.sec-subtab-btn').forEach(tb => {
+    tb.addEventListener('click', () => { state.secTab = tb.dataset.sectab; renderSecretaryDashboard(); });
+  });
+
   qEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const bkId = btn.dataset.approveBk;
@@ -976,7 +1065,7 @@ function renderSecretaryDashboard() {
       const inputEl = qEl.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
       const qNum = parseInt(inputEl?.value || '', 10);
       if (!qNum || qNum < 1) {
-        showToast('يرجى إدخال رقم الدور للمراجع قبل الموافقة', 'error');
+        showToast('يرجى إدخال رقم الباص للمراجع قبل الموافقة', 'error');
         return;
       }
       try {
@@ -993,7 +1082,7 @@ function renderSecretaryDashboard() {
           batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
         }
         await batch.commit();
-        showToast(`تمت الموافقة وتحديد رقم الدور (#${qNum})`);
+        showToast(`تمت الموافقة وتحديد رقم الباص (#${qNum})`);
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -1026,7 +1115,7 @@ function renderSecretaryDashboard() {
       if (!b) return;
       try {
         await updateDoc(doc(db, 'bookings', b.id), { queueStatus: 'postponed' });
-        showToast('تم تأجيل الدور للمراجع', 'warn');
+        showToast('تم تأجيل الباص للمراجع', 'warn');
       } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
     });
   });
@@ -1068,6 +1157,69 @@ function renderAdminList() {
         </div>
       </div>
     `).join('');
+  } else if (state.adminTab === 'vip') {
+    const activeVips = state.doctors.filter(d => isVipActive(d));
+    const vipRequests = state.doctors.filter(d => d.vipStatus === 'pending');
+    const vipAll = state.doctors.filter(d => d.isVip || d.vipStatus === 'pending' || (d.vipHistory && d.vipHistory.length > 0));
+
+    let vipHtml = `
+      <div class="seat-counter-box">
+        <div class="seat-counter-title"><span>⭐</span><span>عدد الأطباء المشتركين حالياً في VIP</span></div>
+        <div class="seat-counter-num">${activeVips.length}</div>
+      </div>
+    `;
+
+    if (vipRequests.length > 0) {
+      vipHtml += `<h3 class="section-title" style="margin:4px 0;">طلبات اشتراك VIP الجديدة</h3>`;
+      vipHtml += vipRequests.map(d => `
+        <div class="doc-card vip-card">
+          <div class="doc-name-row">
+            <strong>${d.name} (${d.specialty})</strong>
+            <span class="vip-badge">طلب VIP جديد</span>
+          </div>
+          <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • قيمة الاشتراك: <strong>50,000 د.ع شهرياً</strong></div>
+          <div class="grid-2">
+            <button type="button" data-vip-approve="${d.id}" class="btn-book vip-approve-btn">تفعيل VIP (30 يوماً)</button>
+            <button type="button" data-vip-reject="${d.id}" class="btn-danger-soft vip-reject-btn">رفض الطلب</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    vipHtml += `<h3 class="section-title" style="margin:8px 0 4px;">سجل وإدارة اشتراكات VIP</h3>`;
+    if (vipAll.length === 0) {
+      vipHtml += `<div class="card-box" style="text-align:center;">لا توجد اشتراكات VIP مسجلة حتى الآن.</div>`;
+    } else {
+      vipHtml += vipAll.map(d => {
+        const activeNow = isVipActive(d);
+        const hist = Array.isArray(d.vipHistory) ? d.vipHistory : [];
+        return `
+          <div class="doc-card ${activeNow ? 'vip-card' : ''}">
+            <div class="doc-name-row">
+              <strong>${d.name} (${d.specialty})</strong>
+              <span class="status-pill ${activeNow ? 'open' : 'closed'}">${activeNow ? 'VIP نشط' : 'منتهي / متوقف'}</span>
+            </div>
+            <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الاشتراك: <strong>50,000 د.ع</strong></div>
+            <div class="time-meta">
+              <div>📅 بداية الاشتراك: ${formatDateTime(d.vipStartAt)}</div>
+              <div>⏳ انتهاء الاشتراك: ${formatDateTime(d.vipExpiresAt)}</div>
+              <div>🔁 عدد التجديدات: <strong>${hist.length}</strong></div>
+            </div>
+            ${hist.length > 0 ? `
+              <div class="summary-box" style="padding:8px; font-size:11px;">
+                <strong>سجل التجديدات:</strong><br/>
+                ${hist.map(h => `• ${h.type || 'تجديد'} — ${Number(h.amount || 50000).toLocaleString()} د.ع (${formatDateTime(h.date)})`).join('<br/>')}
+              </div>
+            ` : ''}
+            <div class="grid-2">
+              <button type="button" data-vip-renew="${d.id}" class="btn-book vip-renew-btn">${activeNow ? 'تجديد 30 يوماً' : 'تفعيل VIP (30 يوماً)'}</button>
+              ${activeNow ? `<button type="button" data-vip-stop="${d.id}" class="btn-danger-soft vip-stop-btn">إيقاف VIP</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    el.innerHTML = vipHtml;
   } else if (state.adminTab === 'approved') {
     const list = state.doctors.filter(d => d.status === 'approved');
     if (list.length === 0) {
@@ -1212,8 +1364,59 @@ function renderAdminList() {
   });
   el.querySelectorAll('.approve-doc-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      await updateDoc(doc(db, 'doctors', btn.dataset.approveId), { status: 'approved', isActive: true });
+      const docId = btn.dataset.approveId;
+      const d = state.doctors.find(x => x.id === docId);
+      const updates = { status: 'approved', isActive: true };
+      if (d?.planType === 'vip') {
+        const now = new Date();
+        const exp = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        updates.isVip = true;
+        updates.vipStatus = 'active';
+        updates.vipFee = 50000;
+        updates.vipStartAt = now.toISOString();
+        updates.vipExpiresAt = exp.toISOString();
+        updates.vipHistory = [{ date: now.toISOString(), amount: 50000, type: 'اشتراك جديد' }];
+      }
+      await updateDoc(doc(db, 'doctors', docId), updates);
       showToast('تمت الموافقة ونشر الطبيب في محافظته');
+      await refreshAllData();
+    });
+  });
+
+  el.querySelectorAll('.vip-approve-btn, .vip-renew-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const docId = btn.dataset.vipApprove || btn.dataset.vipRenew;
+      const d = state.doctors.find(x => x.id === docId);
+      const now = new Date();
+      const baseMs = isVipActive(d) ? toMillis(d.vipExpiresAt) : now.getTime();
+      const exp = new Date(baseMs + 30 * 24 * 60 * 60 * 1000);
+      const prevHist = Array.isArray(d?.vipHistory) ? d.vipHistory : [];
+      const newEntry = { date: now.toISOString(), amount: 50000, type: prevHist.length ? 'تجديد اشتراك' : 'تفعيل اشتراك' };
+      await updateDoc(doc(db, 'doctors', docId), {
+        isVip: true,
+        vipStatus: 'active',
+        vipFee: 50000,
+        vipStartAt: isVipActive(d) && d.vipStartAt ? d.vipStartAt : now.toISOString(),
+        vipExpiresAt: exp.toISOString(),
+        vipHistory: [...prevHist, newEntry]
+      });
+      showToast('تم تفعيل الاشتراك المميز VIP لمدة 30 يوماً');
+      await refreshAllData();
+    });
+  });
+
+  el.querySelectorAll('.vip-reject-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'doctors', btn.dataset.vipReject), { vipStatus: 'rejected', isVip: false });
+      showToast('تم رفض طلب الاشتراك المميز', 'warn');
+      await refreshAllData();
+    });
+  });
+
+  el.querySelectorAll('.vip-stop-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'doctors', btn.dataset.vipStop), { isVip: false, vipStatus: 'stopped' });
+      showToast('تم إيقاف الاشتراك المميز واستبعاد الطبيب من التناوب', 'warn');
       await refreshAllData();
     });
   });
@@ -1573,6 +1776,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('confirmBookBtn').addEventListener('click', async () => {
     const d = state.selectedDocForBook;
     if (!d || !state.user?.uid || state.isSubmitting) return;
+    const fullName = (document.getElementById('bookPatientFullName')?.value || '').trim();
+    const nameParts = fullName.split(/\s+/).filter(Boolean);
+    if (nameParts.length < 3) {
+      showToast('يرجى كتابة الاسم الثلاثي الحقيقي للمريض قبل إرسال الحجز', 'error');
+      document.getElementById('bookPatientFullName')?.focus();
+      return;
+    }
     state.isSubmitting = true;
     const btn = document.getElementById('confirmBookBtn');
     btn.disabled = true;
@@ -1586,7 +1796,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       batch.set(lockRef, { patientId: state.user.uid, doctorId: d.id, bookingId: bookingRef.id, createdAt: serverTimestamp() });
       batch.set(bookingRef, {
         doctorId: d.id, doctorName: d.name, clinic: d.clinic,
-        patientId: state.user.uid, patientName: state.user.name || 'مريض',
+        patientId: state.user.uid, patientName: state.user.name || 'مريض', patientFullName: fullName,
         day: state.selectedDay, queueNumber: null, fee: d.fee,
         paymentMethod: payMethod,
         paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
@@ -1620,8 +1830,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       const photoUrl = await compressImageFile(photoFile, 400, 0.75);
       const licensePhotoUrl = await compressImageFile(licFile, 900, 0.82);
 
+      const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
+      const regFee = planType === 'vip' ? 50000 : 25000;
       await setDoc(doc(db, 'doctors', state.user.uid), {
         userId: state.user.uid,
+        planType,
+        registrationFee: regFee,
+        vipStatus: planType === 'vip' ? 'pending' : 'none',
+        isVip: false,
         name: document.getElementById('docNameInput').value.trim(),
         phone: normalizePhone(document.getElementById('docPhoneInput').value),
         specialty: document.getElementById('docSpecInput').value,
@@ -1676,6 +1892,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('authStep2').classList.add('hidden');
     document.getElementById('completeRegBtn').classList.add('hidden');
   });
+
+  document.querySelectorAll('input[name="docPlan"]').forEach(r => {
+    r.addEventListener('change', () => {
+      const btn = document.getElementById('docSubmitBtn');
+      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع 50,000 د.ع وإرسال الطلب' : 'الدفع 25,000 د.ع وإرسال الطلب';
+    });
+  });
+
+  setInterval(() => {
+    const homeEl = document.getElementById('viewHome');
+    if (state.user && homeEl && !homeEl.classList.contains('hidden')) {
+      renderDoctors();
+    }
+  }, 12000);
 
   onAuthStateChanged(auth, async user => {
     if (user) {
