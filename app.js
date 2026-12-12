@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
   getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
   signInWithPopup, signInWithRedirect, getRedirectResult,
@@ -22,6 +23,10 @@ const ADMIN_EMAIL = "bykwelcome@gmail.com";
 const CACHE_KEY = "halabik_cached_profile_v1";
 
 const app = initializeApp(firebaseConfig);
+initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider("6LfUKkYuAAAAANdYoIvLViOywiSrnQRxeNgNDjdz"),
+  isTokenAutoRefreshEnabled: true
+});
 const auth = getAuth(app);
 const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
