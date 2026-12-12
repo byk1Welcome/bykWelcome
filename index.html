@@ -173,8 +173,6 @@
               <input id="docCloseInput" type="text" value="21:00" placeholder="وقت الإغلاق (21:00)" required />
               <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية (د.ع)" required />
             </div>
-            <input id="docSecEmailInput" type="email" placeholder="البريد الإلكتروني للسكرتير (Gmail)" dir="ltr" />
-            <input id="docSecPhoneInput" type="tel" placeholder="رقم هاتف السكرتير (اختياري)" dir="ltr" />
             <div class="field-group">
               <label>صورة الطبيب الشخصية *</label>
               <input id="docPhotoInput" type="file" accept="image/*" required />
@@ -202,7 +200,13 @@
                 </label>
               </div>
             </div>
-            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع 25,000 د.ع وإرسال الطلب</button>
+            <div id="docVipGpsBox" class="field-group hidden" style="background:#fffdf5; border:1.5px solid #d4af37; border-radius:14px; padding:12px;">
+              <label>الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لمشتركي VIP) *</label>
+              <button id="detectDocGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
+              <input id="docLocationInput" type="text" placeholder="أو الصق إحداثيات/رابط خرائط Google (مثال: 30.5085, 47.7804)" dir="ltr" />
+              <p id="docCoordsPreview" class="hint-text hidden" style="margin:6px 0 0; color:#15803d; font-weight:700;"></p>
+            </div>
+            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب</button>
           </form>
         </div>
 
@@ -275,7 +279,6 @@
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
-          <button type="button" data-atab="refunds" class="atab-btn">الاسترجاع</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
