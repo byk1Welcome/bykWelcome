@@ -430,10 +430,23 @@ function checkFullscreenAd() {
   document.getElementById('adFullscreenModal').classList.remove('hidden');
 }
 
+const SPEC_ICONS = {
+  'الكل': '⊞',
+  'باطنية': '🩺',
+  'أطفال': '👶',
+  'أسنان': '🦷',
+  'جلدية': '✨',
+  'قلبية': '❤️',
+  'عيون': '👁️'
+};
+
 function renderSpecialties() {
   const box = document.getElementById('specialtyChips');
   box.innerHTML = SPECIALTIES.map(s =>
-    `<button type="button" data-spec="${s}" class="spec-chip ${s === state.activeSpecialty ? 'active' : ''}">${s}</button>`
+    `<button type="button" data-spec="${s}" class="spec-chip ${s === state.activeSpecialty ? 'active' : ''}">
+      <span class="spec-ico">${SPEC_ICONS[s] || '🏥'}</span>
+      <span>${s}</span>
+    </button>`
   ).join('');
   box.querySelectorAll('.spec-chip').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -459,7 +472,31 @@ function renderDoctors() {
 
   const el = document.getElementById('doctorsList');
   if (approvedList.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${state.activeGov} حالياً.</div>`;
+    el.innerHTML = `
+      <div class="empty-lux-card">
+        <div>لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${state.activeGov} حالياً.</div>
+      </div>
+      <div class="empty-lux-wave" aria-hidden="true">
+        <svg viewBox="0 0 360 150" width="100%" height="140" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="luxEm" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#033534"/>
+              <stop offset="100%" stop-color="#0d7a78"/>
+            </linearGradient>
+            <linearGradient id="luxGd" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#b5891b"/>
+              <stop offset="50%" stop-color="#fae084"/>
+              <stop offset="100%" stop-color="#d4af37"/>
+            </linearGradient>
+          </defs>
+          <path d="M0,105 C95,60 220,145 360,80 L360,150 L0,150 Z" fill="url(#luxEm)"/>
+          <path d="M0,105 C95,60 220,145 360,80" fill="none" stroke="url(#luxGd)" stroke-width="4"/>
+          <path d="M180,32 C164,14 134,20 134,46 C134,70 180,96 180,96 C180,96 226,70 226,46 C226,20 196,14 180,32 Z" fill="#fffef9" stroke="url(#luxGd)" stroke-width="4"/>
+          <rect x="174" y="42" width="12" height="30" rx="3" fill="#095e5c"/>
+          <rect x="165" y="51" width="30" height="12" rx="3" fill="#095e5c"/>
+        </svg>
+      </div>
+    `;
     return;
   }
 
