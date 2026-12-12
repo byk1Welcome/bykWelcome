@@ -523,3 +523,9 @@ body {
   border: 1px solid rgba(212, 175, 55, 0.35);
   background: linear-gradient(180deg, rgba(250,247,238,0.4) 0%, rgba(11,102,101,0.08) 100%);
 }
+
+.spec-chip .spec-ico {
+  width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;
+}
+.spec-chip .spec-ico svg { width: 22px; height: 22px; display: block; }
+.nav-ico { display: flex; align-items: center; justify-content: center; height: 22px; }
