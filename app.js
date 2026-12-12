@@ -41,6 +41,7 @@ const state = {
   pharmSearchQuery: '',
   pharmStatusFilter: 'all',
   tempPharmCoords: null,
+  tempDocCoords: null,
   doctors: [],
   pharmacies: [],
   myDoctorProfile: null,
@@ -48,7 +49,6 @@ const state = {
   secDoctor: null,
   bookings: [],
   secBookings: [],
-  refundRequests: [],
   adminTab: 'pending',
   secTab: 'current',
   selectedDocForBook: null,
@@ -323,15 +323,7 @@ function attachRealtimeBookingListeners() {
     const allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
     state.myDoctorProfile = allDocs.find(d => d.userId === state.user.uid) || null;
-    const myEmail = (state.user.email || '').toLowerCase();
-    const myPhone = normalizePhone(state.user.phone || '');
-    state.secDoctor = allDocs.find(d =>
-      d.status === 'approved' && (
-        d.userId === state.user.uid ||
-        (d.secretaryEmail && d.secretaryEmail.toLowerCase() === myEmail) ||
-        (d.secretaryPhone && myPhone && normalizePhone(d.secretaryPhone) === myPhone)
-      )
-    ) || null;
+    state.secDoctor = allDocs.find(d => d.status === 'approved' && d.userId === state.user.uid) || null;
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
     renderDoctorSectionState();
     renderDoctors();
@@ -391,22 +383,10 @@ async function refreshAllData() {
     state.myPharmacyProfile = allPharms.find(p => p.userId === state.user.uid) || null;
     renderPharmacyApplyButton();
 
-    const myEmail = (state.user.email || '').toLowerCase();
-    const myPhone = normalizePhone(state.user.phone || '');
-    state.secDoctor = allDocs.find(d =>
-      d.status === 'approved' && (
-        d.userId === state.user.uid ||
-        (d.secretaryEmail && d.secretaryEmail.toLowerCase() === myEmail) ||
-        (d.secretaryPhone && myPhone && normalizePhone(d.secretaryPhone) === myPhone)
-      )
-    ) || null;
+    state.secDoctor = allDocs.find(d => d.status === 'approved' && d.userId === state.user.uid) || null;
 
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
 
-    if (isAdminUser()) {
-      const rSnap = await getDocs(collection(db, 'refund_requests'));
-      state.refundRequests = rSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    }
   } catch (err) {
     showToast('تعذر تحديث البيانات: ' + (err.code || err.message), 'warn');
   }
@@ -557,6 +537,7 @@ function renderDoctors() {
         <div class="doc-details">
           <div>🕒 أوقات الدوام: ${d.openTime} – ${d.closeTime}</div>
           <div>📍 العنوان: ${d.gov} - ${d.district} - ${d.neighborhood}</div>
+          ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;"><a href="${buildMapLink(d)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="display:inline-block; text-decoration:none; font-size:11px; padding:5px 10px;">📍 الموقع على الخريطة</a></div>` : ''}
         </div>
         <div class="doc-footer">
           <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
@@ -753,59 +734,12 @@ function renderBookings() {
 
   el.innerHTML = state.bookings.map(b => {
     const docObj = state.doctors.find(d => d.id === b.doctorId);
-    const currentQ = Number(docObj?.currentQueueNumber || 0);
     let statusClass = 'open';
-    let statusText = 'الحجز مؤكد';
+    let statusText = 'تمت الموافقة على الحجز ورقم الباص';
     if (b.status === 'pending') { statusClass = 'pending'; statusText = 'انتظر موافقة السكرتير'; }
     else if (b.status === 'completed') { statusClass = 'open'; statusText = 'تم الدخول إلى الطبيب'; }
     else if (b.status === 'no_show') { statusClass = 'closed'; statusText = 'لم يحضر المراجع'; }
     else if (b.status === 'clinic_closed') { statusClass = 'closed'; statusText = 'العيادة مغلقة'; }
-
-    let liveTrackerHtml = '';
-    if (b.status === 'approved' && b.queueNumber) {
-      let remaining = 0;
-      if (currentQ === 0) remaining = Math.max(0, b.queueNumber - 1);
-      else if (b.queueNumber > currentQ) remaining = Math.max(0, b.queueNumber - currentQ - 1);
-
-      let bannerTitle = remaining > 0 ? formatRemainingText(remaining) : (b.queueNumber === currentQ ? 'حان موعد باصك الآن!' : 'باصك هو التالي للدخول — استعد');
-      let queueStateLabel = 'بانتظار الوصول';
-      if (b.queueStatus === 'called' || b.queueNumber === currentQ) {
-        bannerTitle = 'تم استدعاؤك للدخول إلى العيادة';
-        queueStateLabel = 'تم الاستدعاء للدخول';
-      } else if (b.queueStatus === 'postponed') {
-        bannerTitle = 'تم تأجيل الباص مؤقتاً';
-        queueStateLabel = 'مؤجل مؤقتاً';
-      }
-
-      liveTrackerHtml = `
-        <div class="live-queue-card">
-          <div class="live-queue-top">
-            <strong style="font-size:14px;">حجزي في عيادة الطبيب</strong>
-            <span class="status-pill open">${statusText}</span>
-          </div>
-          <div class="live-queue-boxes">
-            <div class="lq-box">
-              <span>رقم الباص</span>
-              <strong>${b.queueNumber}</strong>
-            </div>
-            <div class="lq-box">
-              <span>الباص الحالي</span>
-              <strong>${currentQ}</strong>
-            </div>
-          </div>
-          <div class="lq-banner">
-            <strong>${bannerTitle}</strong>
-            <span>يتحدث العدد تلقائياً حسب حركة العيادة.</span>
-          </div>
-          ${docObj?.isDelayed ? `<div style="background:#7f1d1d; color:#fee2e2; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: الطبيب متأخر عن موعده</div>` : ''}
-          ${docObj?.isPaused ? `<div style="background:#78350f; color:#fef3c7; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: تم إيقاف استقبال الحجوزات الجديدة مؤقتاً</div>` : ''}
-          <div class="lq-footer">
-            <span style="color:#94a3b8;">حالة الباص</span>
-            <strong>${queueStateLabel}</strong>
-          </div>
-        </div>
-      `;
-    }
 
     return `
       <div class="doc-card">
@@ -820,28 +754,11 @@ function renderBookings() {
           <div>📅 وقت إرسال الطلب: ${formatDateTime(b.createdAt)}</div>
           ${b.approvedAt ? `<div>✅ وقت الموافقة: ${formatDateTime(b.approvedAt)}</div>` : ''}
         </div>
-        ${liveTrackerHtml}
-        ${b.status === 'clinic_closed' && (b.paymentMethod === 'superqi' || b.paymentStatus === 'paid') && b.paymentStatus !== 'refund_requested' ? `
-          <button type="button" data-refund-id="${b.id}" class="btn-gold refund-btn">طلب إرجاع المبلغ</button>
-        ` : ''}
+        ${b.status === 'approved' && docObj?.isDelayed ? `<div style="background:#fee2e2; color:#b91c1c; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: الطبيب متأخر عن موعده</div>` : ''}
+        ${b.status === 'approved' && docObj?.isPaused ? `<div style="background:#fef3c7; color:#b45309; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:700;">تنبيه: تم إيقاف استقبال الحجوزات الجديدة مؤقتاً</div>` : ''}
       </div>
     `;
   }).join('');
-
-  el.querySelectorAll('.refund-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const b = state.bookings.find(x => x.id === btn.dataset.refundId);
-      if (!b) return;
-      try {
-        await updateDoc(doc(db, 'bookings', b.id), { paymentStatus: 'refund_requested' });
-        await addDoc(collection(db, 'refund_requests'), {
-          bookingId: b.id, patientId: state.user.uid, patientPhone: state.user.phone || '-',
-          doctorName: b.doctorName, amount: b.fee, status: 'pending', createdAt: serverTimestamp()
-        });
-        showToast('تم إرسال طلب إرجاع المبلغ إلى الإدارة');
-      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-    });
-  });
 }
 
 function renderDoctorSectionState() {
@@ -886,22 +803,46 @@ function renderDoctorSectionState() {
       <div class="meta-line">العنوان: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
       <div class="meta-line">أوقات الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
       <div class="meta-line">الكشفية: <strong>${Number(d.fee).toLocaleString()} د.ع</strong></div>
-      <div class="meta-line">بريد السكرتير: <strong>${d.secretaryEmail || 'غير محدد'}</strong></div>
-      <div class="meta-line">هاتف السكرتير: <strong>${d.secretaryPhone || 'غير محدد'}</strong></div>
       <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? `الاشتراك المميز VIP (ينتهي في ${formatDateTime(d.vipExpiresAt)})` : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
       ${!isVipActive(d) && d.vipStatus !== 'pending' ? `
-        <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w" style="margin-top:12px;">
-          الاشتراك في الباقة المميزة VIP (50,000 د.ع شهرياً)
-        </button>
+        <div style="margin-top:12px; padding:12px; border:1.5px solid #d4af37; border-radius:14px; background:#fffdf5;">
+          <label style="display:block; font-size:12px; font-weight:800; color:#084f4e; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
+          <button id="upgradeDetectGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
+          <input id="upgradeVipLocInput" type="text" value="${d.location || (d.lat && d.lng ? `${d.lat}, ${d.lng}` : '')}" placeholder="أو الصق إحداثيات/رابط خرائط Google" dir="ltr" style="margin-bottom:8px;" />
+          <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w">
+            الدفع عبر سوبر كي (50,000 د.ع) وطلب الاشتراك المميز VIP
+          </button>
+        </div>
       ` : ''}
     `;
+    const upGpsBtn = document.getElementById('upgradeDetectGpsBtn');
+    if (upGpsBtn) {
+      upGpsBtn.addEventListener('click', () => {
+        if (!navigator.geolocation) { showToast('المتصفح لا يدعم تحديد الموقع تلقائياً', 'error'); return; }
+        showToast('جاري تحديد موقع العيادة عبر GPS...');
+        navigator.geolocation.getCurrentPosition(pos => {
+          const val = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+          document.getElementById('upgradeVipLocInput').value = val;
+          showToast('تم تحديد موقع العيادة بنجاح');
+        }, () => showToast('تعذر الوصول للموقع؛ تأكد من تفعيل GPS', 'warn'), { enableHighAccuracy: true, timeout: 12000 });
+      });
+    }
     const reqVipBtn = document.getElementById('requestVipUpgradeBtn');
     if (reqVipBtn) {
       reqVipBtn.addEventListener('click', async () => {
+        const locRaw = document.getElementById('upgradeVipLocInput')?.value.trim() || '';
+        const coords = parseLatLng(locRaw);
+        if (!coords) {
+          showToast('يرجى تحديد الموقع الجغرافي الدقيق للعيادة (GPS) أولاً', 'error');
+          return;
+        }
         try {
           await updateDoc(doc(db, 'doctors', d.id), {
             vipStatus: 'pending',
             vipFee: 50000,
+            location: locRaw,
+            lat: coords.lat,
+            lng: coords.lng,
             vipRequestedAt: serverTimestamp()
           });
           showToast('تم إرسال طلب الاشتراك المميز VIP بمبلغ 50,000 د.ع للإدارة');
@@ -929,7 +870,7 @@ function renderSecretaryDashboard() {
       <h2 class="section-title" style="margin:0;">${d.name} — ${d.clinic}</h2>
       <span class="status-pill ${isClosed ? 'closed' : 'open'}">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
     </div>
-    <p class="hint-text" style="margin-bottom:10px;">إدارة العيادة المباشرة (${d.gov}) • الباص الحالي: <strong>${d.currentQueueNumber || 0}</strong></p>
+    <p class="hint-text" style="margin-bottom:10px;">إدارة العيادة المباشرة (${d.gov})</p>
 
     <div class="grid-3" style="margin-bottom:8px;">
       <div>
@@ -957,7 +898,6 @@ function renderSecretaryDashboard() {
     </div>
 
     <div class="sec-controls-grid">
-      <button id="secNextPatientBtn" type="button" class="btn-primary" style="grid-column:span 2; padding:10px; font-size:12px;">📢 استدعاء المريض التالي</button>
       <button id="secPauseBtn" type="button" class="btn-warn-soft ${isPaused ? 'active' : ''}">
         ${isPaused ? 'استئناف استقبال الحجوزات' : 'إيقاف استقبال الحجوزات مؤقتاً'}
       </button>
@@ -997,23 +937,6 @@ function renderSecretaryDashboard() {
         showToast('تم إغلاق العيادة وحفظ إحصائية الفترة الحالية', 'warn');
       }
     } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
-  });
-
-  document.getElementById('secNextPatientBtn').addEventListener('click', async () => {
-    try {
-      const curQ = Number(d.currentQueueNumber || 0);
-      const nextApproved = state.secBookings
-        .filter(b => b.status === 'approved' && Number(b.queueNumber || 0) > curQ)
-        .sort((a, b) => Number(a.queueNumber) - Number(b.queueNumber))[0];
-      const nextQ = nextApproved ? Number(nextApproved.queueNumber) : curQ + 1;
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'doctors', d.id), { currentQueueNumber: nextQ });
-      if (nextApproved) {
-        batch.update(doc(db, 'bookings', nextApproved.id), { queueStatus: 'called' });
-      }
-      await batch.commit();
-      showToast(`تم استدعاء الباص رقم #${nextQ}`);
-    } catch (err) { showToast('تعذر الاستدعاء: ' + (err.code || err.message), 'error'); }
   });
 
   document.getElementById('secPauseBtn').addEventListener('click', async () => {
@@ -1204,7 +1127,7 @@ function renderAdminList() {
       <div class="doc-card">
         <strong>${d.name} (${d.specialty})</strong>
         <div class="hint-text" style="margin:0;">${d.clinic} • ${d.gov} - ${d.district} - ${d.neighborhood}</div>
-        <div class="hint-text" style="margin:0;">الهاتف: ${d.phone} • السكرتير: ${d.secretaryEmail || '-'}</div>
+        <div class="hint-text" style="margin:0;">الهاتف: ${d.phone}</div>
         <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الأطباء (اضغط للتكبير):</label>
         <img src="${d.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية النقابة" />
         <div class="grid-2">
@@ -1397,19 +1320,6 @@ function renderAdminList() {
         await refreshAllData();
       });
     }
-  } else {
-    if (state.refundRequests.length === 0) {
-      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات إرجاع مبالغ حالياً.</div>`;
-      return;
-    }
-    el.innerHTML = state.refundRequests.map(r => `
-      <div class="doc-card">
-        <strong>طلب إرجاع: ${Number(r.amount).toLocaleString()} د.ع</strong>
-        <div class="hint-text" style="margin:0;">هاتف المريض: ${r.patientPhone} • العيادة: ${r.doctorName || '-'}</div>
-        <div class="hint-text" style="margin:0;">الحالة: ${r.status === 'approved_refunded' ? 'تم الإرجاع ✓' : 'قيد المراجعة'}</div>
-        ${r.status === 'pending' ? `<button type="button" data-ref-done="${r.id}" class="btn-book ref-done-btn">تأكيد إرجاع المبلغ</button>` : ''}
-      </div>
-    `).join('');
   }
 
   el.querySelectorAll('.zoom-trigger').forEach(img => {
@@ -1533,13 +1443,6 @@ function renderAdminList() {
     });
   });
 
-  el.querySelectorAll('.ref-done-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      await updateDoc(doc(db, 'refund_requests', btn.dataset.refDone), { status: 'approved_refunded' });
-      showToast('تم تأكيد إرجاع المبلغ للمريض');
-      await refreshAllData();
-    });
-  });
 }
 
 function switchTab(tabId) {
@@ -1890,6 +1793,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
       const regFee = planType === 'vip' ? 50000 : 25000;
+      const docLocRaw = (document.getElementById('docLocationInput')?.value || '').trim();
+      const docCoords = state.tempDocCoords || parseLatLng(docLocRaw);
+      if (planType === 'vip' && !docCoords) {
+        showToast('يرجى تحديد الموقع الجغرافي الدقيق للعيادة (GPS) للاشتراك المميز VIP', 'error');
+        state.isSubmitting = false;
+        btn.disabled = false;
+        return;
+      }
       await setDoc(doc(db, 'doctors', state.user.uid), {
         userId: state.user.uid,
         planType,
@@ -1906,8 +1817,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         openTime: document.getElementById('docOpenInput').value.trim(),
         closeTime: document.getElementById('docCloseInput').value.trim(),
         fee: parseInt(document.getElementById('docFeeInput').value, 10) || 25000,
-        secretaryEmail: document.getElementById('docSecEmailInput').value.trim().toLowerCase(),
-        secretaryPhone: normalizePhone(document.getElementById('docSecPhoneInput').value),
+        location: docLocRaw,
+        lat: docCoords?.lat ?? null,
+        lng: docCoords?.lng ?? null,
         photoUrl, licensePhotoUrl,
         status: 'pending', isActive: false, isOpenNow: true,
         approvedCount: 0, currentQueueNumber: 0, isPaused: false, isDelayed: false, currentSessionId: String(Date.now()), createdAt: serverTimestamp()
@@ -1951,10 +1863,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('completeRegBtn').classList.add('hidden');
   });
 
+  const updateDocCoordsPreview = coords => {
+    const prev = document.getElementById('docCoordsPreview');
+    if (!prev) return;
+    if (coords) {
+      prev.textContent = `✓ تم التقاط الإحداثيات الدقيقة: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
+      prev.classList.remove('hidden');
+    } else {
+      prev.classList.add('hidden');
+    }
+  };
+  document.getElementById('docLocationInput')?.addEventListener('input', e => {
+    state.tempDocCoords = parseLatLng(e.target.value);
+    updateDocCoordsPreview(state.tempDocCoords);
+  });
+  document.getElementById('detectDocGpsBtn')?.addEventListener('click', () => {
+    if (!navigator.geolocation) { showToast('المتصفح لا يدعم تحديد الموقع تلقائياً', 'error'); return; }
+    showToast('جاري تحديد موقع العيادة عبر GPS...');
+    navigator.geolocation.getCurrentPosition(pos => {
+      state.tempDocCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      document.getElementById('docLocationInput').value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+      updateDocCoordsPreview(state.tempDocCoords);
+      showToast('تم تحديد موقع العيادة بنجاح');
+    }, () => showToast('تعذر الوصول للموقع؛ تأكد من تفعيل GPS', 'warn'), { enableHighAccuracy: true, timeout: 12000 });
+  });
+
   document.querySelectorAll('input[name="docPlan"]').forEach(r => {
     r.addEventListener('change', () => {
       const btn = document.getElementById('docSubmitBtn');
-      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع 50,000 د.ع وإرسال الطلب' : 'الدفع 25,000 د.ع وإرسال الطلب';
+      const gpsBox = document.getElementById('docVipGpsBox');
+      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (50,000 د.ع) وإرسال الطلب' : 'الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب';
+      if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
     });
   });
 
