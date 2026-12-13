@@ -66,9 +66,55 @@ const state = {
   unsubPatientBookings: null,
   unsubSecBookings: null,
   secInitialLoaded: false,
+  hospitals: [],
+  secArchiveTab: 'current',
+  tempHospCoords: null,
   currentAd: null,
   adShownThisSession: false
 };
+
+const ASSISTANT_QA = [
+  {
+    q: '1. كيفية استخدام التطبيق؟',
+    a: 'يمكنك تصفح الأطباء والصيدليات والمستشفيات داخل محافظتك من خلال شريط التنقل السفلي. اختر التخصص الطبي أو ابحث بالاسم أو القضاء، ثم اضغط على «حجز» لإرسال طلب الحجز للعيادة، وتابع حالة حجزك ورقم الباص من قسم «حجوزاتي».'
+  },
+  {
+    q: '2. كيفية التسجيل كسكرتير لدى طبيب داخل العيادة؟',
+    a: 'افتح تبويب «حسابي»، ثم اضغط على «تسجيل سكرتير والربط بالباركود». أدخل اسمك الحقيقي الثلاثي ورقم هاتفك وباركود التفعيل المكوّن من 7 أرقام الذي يرسله لك الطبيب من حسابه، وبعد موافقة الإدارة يتفعّل قسم «السكرتير» في حسابك مباشرة.'
+  },
+  {
+    q: '3. كيفية التواصل مع إدارة التطبيق للتسجيل كمروّج ميداني داخل الشارع مقابل راتب شهري؟',
+    a: 'للتقديم والعمل كمروّج ميداني للتطبيق مقابل راتب شهري، تواصل مباشرة مع إدارة التطبيق عبر واتساب على الرقم (07853985944) أو عبر زر «تواصل مع إدارة التطبيق عبر واتساب» الموجود في أعلى هذه النافذة.'
+  },
+  {
+    q: '4. كيفية تسجيل العيادة داخل التطبيق وإظهار الطبيب المختص عند البحث من قبل المراجعين؟',
+    a: 'اضغط على تبويب «تسجيل طبيب» من شريط التنقل السفلي، وأكمل بيانات الطبيب والعيادة وأوقات الدوام والكشفية مع إرفاق صورة الطبيب وصورة هوية نقابة الأطباء، ثم اختر الباقة الاعتيادية أو باقة VIP وأرسل الطلب. بعد موافقة الإدارة وربط السكرتير بالباركود يصبح الحجز متاحاً للمراجعين.'
+  },
+  {
+    q: '5. كيفية الحجز (حجز الباص) وما المعلومات الإضافية المطلوبة؟',
+    a: 'اضغط على زر «حجز» في بطاقة الطبيب، واختر يوم المراجعة (اليوم أو غداً أو بعد غد)، ثم اكتب الاسم الحقيقي الثلاثي للمريض واختر طريقة الدفع (عبر سوبر كي أو نقداً لدى السكرتير في العيادة). بعد موافقة السكرتير يظهر لك رقم الباص الخاص بك في قسم «حجوزاتي».'
+  },
+  {
+    q: '6. هل الحجز والدفع نقداً عند العيادة، وعدم الحضور بعد تأكيد الحجز، يُعد مخالفة؟ وهل يؤدي تكرار هذه الحالة مرتين إلى إمكانية الوصول إلى رقم هاتفي ومحاسبتي قانونياً؟',
+    a: 'نعم، تأكيد الحجز باختيار الدفع نقداً عند العيادة ثم التخلف عن الحضور دون عذر يُعد مخالفة لشروط استخدام التطبيق لأنّه يضيع فرصة مراجع آخر ويؤخر عمل العيادة. وتكرار هذه المخالفة مرتين يعرّض صاحب الرقم المسجل لإجراءات الإدارة والمحاسبة القانونية وفق سياسة التطبيق المعمول بها.'
+  },
+  {
+    q: '7. كيفية تسجيل صيدليتي داخل قسم الصيدليات؟',
+    a: 'ادخل إلى تبويب «الصيدليات» في شريط التنقل السفلي، واضغط على زر «أظهر الصيدلية داخل هلا بيك» في الأعلى، ثم أدخل بيانات الصيدلية والموقع الجغرافي الدقيق (GPS) وصورة هوية نقابة الصيادلة وأرسل الطلب ليتم نشرها بعد موافقة الإدارة.'
+  },
+  {
+    q: '8. ماذا يعني الحجز على عيادة في محافظة أخرى غير محافظتي؟',
+    a: 'عند اختيارك طبيباً في محافظة أخرى غير محافظتك المسجلة في الحساب، يتحول الزر إلى «حجز موعد» بدلاً من حجز الباص اليومي. يتطلب هذا النوع إدخال الاسم الثلاثي ورقم الهاتف والدفع عبر سوبر كي، ليقوم السكرتير بتحديد تاريخ ووقت الحضور المناسب لك وإرساله في «حجوزاتي».'
+  },
+  {
+    q: '9. لماذا يُطلب الاسم الحقيقي الثلاثي عند إجراء الحجز؟',
+    a: 'يُطلب الاسم الحقيقي الثلاثي لضمان دقة تسجيل المراجع في سجل العيادة ومنع تشابه الأسماء أو الحجوزات الوهمية، وحتى يتمكن السكرتير والطبيب من تثبيت دورك ورقم الباص الخاص بك بشكل نظامي.'
+  },
+  {
+    q: '10. ما هو تطبيق هلا بيك؟ وماذا يقدم لكل شخص يقوم بالدخول إليه؟',
+    a: '«هلا بيك» هو منصة صحية رقمية عراقية تجمع الأطباء والعيادات والصيدليات والمستشفيات في كل محافظة، وتتيح للمريض حجز دوره ومعرفة رقم الباص الخاص به قبل الوصول للعيادة، مما يختصر وقت الانتظار وينظّم المراجعة الطبية بسهولة واطمئنان.'
+  }
+];
 
 function generate7DigitCode() {
   return String(Math.floor(1000000 + Math.random() * 9000000));
@@ -81,6 +127,16 @@ function normalizePhone(raw) {
 function getLocalDateStr(offsetDays = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function toLocalDateStr(ts) {
+  if (!ts) return '';
+  const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+  if (isNaN(d.getTime())) return '';
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -335,13 +391,16 @@ function attachRealtimeBookingListeners() {
     const allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
     state.myDoctorProfile = allDocs.find(d => d.userId === state.user.uid) || null;
-    state.secDoctor = allDocs.find(d => d.status === 'approved' && (d.secretaryUserId === state.user.uid || (!d.secretaryUserId && d.userId === state.user.uid))) || null;
+    const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
+    const linkedSecDoc = allDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid) || null;
+    state.secDoctor = linkedSecDoc || (isDocOwner ? state.myDoctorProfile : null);
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
+    document.getElementById('navDoctorTab').classList.toggle('hidden', Boolean(linkedSecDoc && !isDocOwner));
     renderDoctorSectionState();
     renderDoctors();
     renderBookings();
     renderSecretaryDashboard();
-  renderSecretaryRegBox();
+    renderSecretaryRegBox();
     if (isAdminUser()) renderAdminList();
   });
 
@@ -354,7 +413,7 @@ function attachRealtimeBookingListeners() {
   });
 
   if (state.unsubSecBookings) { state.unsubSecBookings(); state.unsubSecBookings = null; }
-  if (state.secDoctor) {
+  if (state.secDoctor && state.secDoctor.secretaryUserId === state.user.uid) {
     state.secInitialLoaded = false;
     const sbQuery = query(collection(db, 'bookings'), where('doctorId', '==', state.secDoctor.id));
     state.unsubSecBookings = onSnapshot(sbQuery, snap => {
@@ -380,12 +439,14 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, adSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, adSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
+      getDocs(collection(db, 'hospitals')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
+    state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
     if (isAdminUser()) {
@@ -403,9 +464,12 @@ async function refreshAllData() {
     state.myPharmacyProfile = allPharms.find(p => p.userId === state.user.uid) || null;
     renderPharmacyApplyButton();
 
-    state.secDoctor = allDocs.find(d => d.status === 'approved' && (d.secretaryUserId === state.user.uid || (!d.secretaryUserId && d.userId === state.user.uid))) || null;
+    const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
+    const linkedSecDoc = allDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid) || null;
+    state.secDoctor = linkedSecDoc || (isDocOwner ? state.myDoctorProfile : null);
 
     document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
+    document.getElementById('navDoctorTab').classList.toggle('hidden', Boolean(linkedSecDoc && !isDocOwner));
 
   } catch (err) {
     showToast('تعذر تحديث البيانات: ' + (err.code || err.message), 'warn');
@@ -413,6 +477,7 @@ async function refreshAllData() {
 
   renderDoctors();
   renderPharmacies();
+  renderHospitals();
   renderBookings();
   renderSecretaryDashboard();
   renderSecretaryRegBox();
@@ -520,10 +585,15 @@ function renderDoctors() {
     const isCrossGov = Boolean(state.user?.gov && d.gov !== state.user.gov);
     const hasPendingBooking = state.bookings.some(b => b.doctorId === d.id && b.status === 'pending');
 
+    const hasActiveSecretary = Boolean(d.secretaryUserId);
     let btnClass = 'btn-book';
     let btnText = isCrossGov ? 'حجز موعد' : 'حجز';
     let btnDisabled = '';
-    if (hasPendingBooking) {
+    if (!hasActiveSecretary) {
+      btnClass = 'btn-book waiting';
+      btnText = 'لا يمكن الحجز';
+      btnDisabled = 'disabled';
+    } else if (hasPendingBooking) {
       btnClass = 'btn-book waiting';
       btnText = 'انتظر موافقة السكرتير';
       btnDisabled = 'disabled';
@@ -711,6 +781,38 @@ function renderPharmacies() {
   }).join('');
 }
 
+function renderHospitals() {
+  const gov = state.user?.gov || state.activeGov;
+  const govLabel = document.getElementById('hospGovLabel');
+  if (govLabel) govLabel.textContent = gov;
+  const el = document.getElementById('hospitalsList');
+  if (!el) return;
+  const q = (document.getElementById('searchHospitalInput')?.value || '').trim().toLowerCase();
+  const list = state.hospitals
+    .filter(h => h.isActive !== false && h.gov === gov)
+    .filter(h => !q || (h.name || '').toLowerCase().includes(q) || (h.district || '').toLowerCase().includes(q));
+
+  if (list.length === 0) {
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد مستشفيات مسجلة في محافظة ${gov} حالياً.</div>`;
+    return;
+  }
+
+  el.innerHTML = list.map(h => `
+    <article class="doc-card">
+      <div class="doc-name-row">
+        <h3>${h.name}</h3>
+        <span class="status-pill open">${h.gov}</span>
+      </div>
+      <div class="doc-details">
+        <div>📍 القضاء / الناحية: <strong>${h.district || '-'}</strong></div>
+      </div>
+      <div style="margin-top:8px;">
+        <a href="${buildMapLink(h)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="display:inline-block; text-decoration:none; font-size:11px; padding:6px 12px;">📍 الموقع على الخريطة</a>
+      </div>
+    </article>
+  `).join('');
+}
+
 function openBookingModal(docId, mode = 'bus') {
   const docObj = state.doctors.find(d => d.id === docId);
   if (!docObj) return;
@@ -795,11 +897,7 @@ function renderBookings() {
             🕒 الوقت المحدد: <strong>${b.appointmentTime || '-'}</strong>
           </div>
         ` : ''}
-        ${b.callToAttend ? `
-          <div class="attend-alert-box">
-            🔔 عليك الحضور، نرجو التوجه إلى العيادة لمراجعة الدكتور
-          </div>
-        ` : ''}
+
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta">
           <div>📅 وقت إرسال الطلب: ${formatDateTime(b.createdAt)}</div>
@@ -942,11 +1040,58 @@ function renderDoctorSectionState() {
 function renderSecretaryDashboard() {
   const d = state.secDoctor;
   if (!d) return;
+  const headerEl = document.getElementById('secClinicHeader');
+  const manageArea = document.getElementById('secManageArea');
+  const isLinkedSecretary = d.secretaryUserId === state.user?.uid;
+
+  // حالة الطبيب داخل قسم السكرتير
+  if (!isLinkedSecretary) {
+    if (manageArea) manageArea.classList.add('hidden');
+    if (!d.secretaryUserId) {
+      headerEl.innerHTML = `
+        <h2 class="section-title" style="margin-bottom:8px;">قسم السكرتير</h2>
+        <p class="hint-text" style="line-height:1.8; margin-bottom:12px;">
+          يرجى إرسال الكود إلى السكرتير الخاص بالعيادة لكي يتمكن من تفعيل حسابه والارتباط بعيادتك، وبعد موافقة الإدارة يصبح سكرتيراً رسمياً داخل التطبيق.
+        </p>
+        <div class="barcode-box">
+          <div style="font-size:11px; color:#f3e3ab; font-weight:700;">باركود التفعيل الخاص بعيادتك</div>
+          <div class="barcode-num">${d.activationCode || '—'}</div>
+          <button id="secViewCopyCodeBtn" type="button" class="btn-gold" style="padding:6px 14px; font-size:11px;">نسخ الباركود</button>
+        </div>
+      `;
+      document.getElementById('secViewCopyCodeBtn')?.addEventListener('click', async () => {
+        if (!d.activationCode) return;
+        try {
+          await navigator.clipboard.writeText(d.activationCode);
+          showToast('تم نسخ باركود التفعيل');
+        } catch {
+          showToast(`باركود التفعيل: ${d.activationCode}`);
+        }
+      });
+    } else {
+      headerEl.innerHTML = `
+        <h2 class="section-title" style="margin-bottom:10px;">قسم السكرتير</h2>
+        <div class="summary-box" style="margin-bottom:12px;">
+          <div style="font-weight:800; color:#084f4e; margin-bottom:6px;">معلومات السكرتير المرتبط بالعيادة:</div>
+          <div class="meta-line" style="border:none; padding:2px 0;">الاسم الثلاثي: <strong>${d.secretaryName || 'سكرتير معتمد'}</strong></div>
+          <div class="meta-line" style="border:none; padding:2px 0;">رقم الهاتف: <strong dir="ltr">${d.secretaryPhone || '-'}</strong></div>
+        </div>
+        <div class="seat-counter-box">
+          <div class="seat-counter-title"><span>🪑</span><span>حجوزات المقاعد – حجوزات الباص (لهذا اليوم)</span></div>
+          <div class="seat-counter-num">${d.approvedCount || 0}</div>
+        </div>
+      `;
+    }
+    return;
+  }
+
+  // حالة السكرتير المرتبط رسمياً
+  if (manageArea) manageArea.classList.remove('hidden');
   const isClosed = d.isOpenNow === false;
   const isPaused = d.isPaused === true;
   const isDelayed = d.isDelayed === true;
 
-  document.getElementById('secClinicHeader').innerHTML = `
+  headerEl.innerHTML = `
     <div class="seat-counter-box">
       <div class="seat-counter-title"><span>🪑</span><span>حجوزات المقاعد</span></div>
       <div class="seat-counter-num">${d.approvedCount || 0}</div>
@@ -1034,156 +1179,154 @@ function renderSecretaryDashboard() {
     } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
   });
 
-  const qEl = document.getElementById('secQueueList');
   const todayStr = getLocalDateStr(0);
   const clinicOpenNow = !isClosed;
-  const displayList = state.secBookings.filter(b => {
+
+  const pendingList = state.secBookings.filter(b => {
+    if (b.status !== 'pending') return false;
     if (b.bookingType === 'appointment') return true;
-    if (b.status === 'approved') return !b.targetDate || b.targetDate <= todayStr;
-    if (b.status === 'pending') return !b.targetDate || (b.targetDate <= todayStr && clinicOpenNow);
-    return false;
+    return !b.targetDate || (b.targetDate <= todayStr && clinicOpenNow);
   });
 
-  if (displayList.length === 0) {
-    qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات لعيادتك حالياً.</div>`;
+  const getApprovedDay = b => b.approvedDateStr || toLocalDateStr(b.approvedAt) || b.targetDate || todayStr;
+  const approvedAll = state.secBookings.filter(b => b.status === 'approved');
+  const currentApproved = approvedAll.filter(b => getApprovedDay(b) >= todayStr);
+  const prevApproved = approvedAll.filter(b => getApprovedDay(b) < todayStr);
+
+  const curCountEl = document.getElementById('secCurrentCount');
+  const prevCountEl = document.getElementById('secPrevCount');
+  if (curCountEl) curCountEl.textContent = currentApproved.length;
+  if (prevCountEl) prevCountEl.textContent = prevApproved.length;
+
+  const pendingEl = document.getElementById('secPendingList');
+  if (pendingEl) {
+    if (pendingList.length === 0) {
+      pendingEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات جديدة بانتظار الموافقة حالياً.</div>`;
+    } else {
+      pendingEl.innerHTML = pendingList.map(b => {
+        const isApp = b.bookingType === 'appointment';
+        const displayPatient = b.patientFullName || b.patientName || 'مراجع';
+        const actionHtml = isApp
+          ? `
+            <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
+              <div class="grid-2">
+                <input type="text" placeholder="تاريخ الحضور (مثال: 2026/12/15)" data-appdate="${b.id}" />
+                <input type="text" placeholder="الوقت (مثال: 5:00 مساءً)" data-apptime="${b.id}" />
+              </div>
+              <button type="button" data-confirm-app="${b.id}" class="btn-book sec-app-btn">تحديد الموعد وإرسال التأكيد</button>
+            </div>
+          `
+          : `
+            <div class="sec-approve-row" style="margin-top:8px;">
+              <input type="number" min="1" placeholder="رقم الباص" data-qinput="${b.id}" class="sec-queue-input" />
+              <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
+            </div>
+          `;
+        return `
+          <div class="doc-card">
+            <div class="doc-name-row">
+              <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : 'طلب جديد'} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
+              <span class="status-pill pending">بانتظار الموافقة</span>
+            </div>
+            ${isApp ? `<div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${b.patientPhone || '-'}</strong> • 📍 المحافظة: <strong>${b.patientGovernorate || '-'}</strong></div>` : ''}
+            <div>${getPaymentLabelHtml(b)}</div>
+            <div class="time-meta"><div>📅 وقت الطلب: ${formatDateTime(b.createdAt)}</div></div>
+            ${actionHtml}
+          </div>
+        `;
+      }).join('');
+
+      pendingEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const bkId = btn.dataset.approveBk;
+          const b = state.secBookings.find(x => x.id === bkId);
+          const inputEl = pendingEl.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
+          const qNum = parseInt(inputEl?.value || '', 10);
+          if (!qNum || qNum < 1) {
+            showToast('يرجى إدخال رقم الباص للمراجع قبل الموافقة', 'error');
+            return;
+          }
+          try {
+            const batch = writeBatch(db);
+            batch.update(doc(db, 'bookings', bkId), {
+              status: 'approved',
+              queueNumber: qNum,
+              approvedDateStr: getLocalDateStr(0),
+              approvedAt: serverTimestamp(),
+              sessionId: d.currentSessionId || 'default',
+              countedInSession: true
+            });
+            if (!b?.countedInSession) {
+              batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
+            }
+            await batch.commit();
+            showToast(`تمت الموافقة وتحديد رقم الباص (#${qNum})`);
+          } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+        });
+      });
+
+      pendingEl.querySelectorAll('.sec-app-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const bkId = btn.dataset.confirmApp;
+          const b = state.secBookings.find(x => x.id === bkId);
+          const appDate = (pendingEl.querySelector(`[data-appdate="${bkId}"]`)?.value || '').trim();
+          const appTime = (pendingEl.querySelector(`[data-apptime="${bkId}"]`)?.value || '').trim();
+          if (!appDate || !appTime) {
+            showToast('يرجى تحديد تاريخ الحضور والوقت المناسب للمريض', 'error');
+            return;
+          }
+          try {
+            const batch = writeBatch(db);
+            batch.update(doc(db, 'bookings', bkId), {
+              status: 'approved',
+              appointmentDate: appDate,
+              appointmentTime: appTime,
+              approvedDateStr: getLocalDateStr(0),
+              approvedAt: serverTimestamp(),
+              countedInSession: true
+            });
+            if (!b?.countedInSession) {
+              batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
+            }
+            await batch.commit();
+            showToast('تم تأكيد الموعد وإرساله إلى المريض');
+          } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+        });
+      });
+    }
+  }
+
+  const qEl = document.getElementById('secQueueList');
+  const archiveList = state.secArchiveTab === 'previous' ? prevApproved : currentApproved;
+  if (archiveList.length === 0) {
+    qEl.innerHTML = `<div class="card-box" style="text-align:center;">${state.secArchiveTab === 'previous' ? 'لا توجد حجوزات سابقة مسجلة.' : 'لا توجد حجوزات حالية مؤكدة لهذا اليوم.'}</div>`;
     return;
   }
 
-  qEl.innerHTML = displayList.map(b => {
+  qEl.innerHTML = archiveList.map(b => {
     const isApp = b.bookingType === 'appointment';
     const displayPatient = b.patientFullName || b.patientName || 'مراجع';
-    let stateBadge = b.status === 'pending'
-      ? `<span class="status-pill pending">بانتظار الموافقة</span>`
-      : `<span class="status-pill open">تمت الموافقة</span>`;
-
-    let actionHtml = '';
-    if (isApp) {
-      if (b.status === 'pending') {
-        actionHtml = `
-          <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
-            <div class="grid-2">
-              <input type="text" placeholder="تاريخ الحضور (مثال: 2026/12/15)" data-appdate="${b.id}" />
-              <input type="text" placeholder="الوقت (مثال: 5:00 مساءً)" data-apptime="${b.id}" />
-            </div>
-            <button type="button" data-confirm-app="${b.id}" class="btn-book sec-app-btn">تحديد الموعد وإرسال التأكيد</button>
-          </div>
-        `;
-      } else {
-        actionHtml = `
-          <div class="summary-box" style="padding:8px; margin-top:4px;">
-            📅 الموعد المحدد: <strong>${b.appointmentDate || '-'}</strong> • 🕒 <strong>${b.appointmentTime || '-'}</strong>
-          </div>
-          <button type="button" data-attend-bk="${b.id}" class="btn-attend ${b.callToAttend ? 'sent' : ''}" style="margin-top:6px;">
-            ${b.callToAttend ? '✓ تم إرسال إشعار: عليك الحضور' : 'عليك الحضور'}
-          </button>
-        `;
-      }
-    } else {
-      if (b.status === 'pending') {
-        actionHtml = `
-          <div class="sec-approve-row" style="margin-top:8px;">
-            <input type="number" min="1" placeholder="رقم الباص" data-qinput="${b.id}" class="sec-queue-input" />
-            <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
-          </div>
-        `;
-      } else {
-        actionHtml = `
-          <button type="button" data-attend-bk="${b.id}" class="btn-attend ${b.callToAttend ? 'sent' : ''}" style="margin-top:8px;">
-            ${b.callToAttend ? '✓ تم إرسال إشعار: عليك الحضور' : 'عليك الحضور'}
-          </button>
-        `;
-      }
-    }
-
     return `
       <div class="doc-card">
         <div class="doc-name-row">
-          <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : (b.queueNumber ? `باص #${b.queueNumber}` : 'طلب جديد')} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
-          ${stateBadge}
+          <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : `باص #${b.queueNumber}`} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
+          <span class="status-pill open">تمت الموافقة</span>
         </div>
         ${isApp ? `
           <div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${b.patientPhone || '-'}</strong> • 📍 المحافظة: <strong>${b.patientGovernorate || '-'}</strong></div>
+          <div class="summary-box" style="padding:8px; margin-top:4px;">
+            📅 الموعد المحدد: <strong>${b.appointmentDate || '-'}</strong> • 🕒 <strong>${b.appointmentTime || '-'}</strong>
+          </div>
         ` : ''}
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta">
           <div>📅 وقت الطلب: ${formatDateTime(b.createdAt)}</div>
           ${b.approvedAt ? `<div>✅ وقت الموافقة: ${formatDateTime(b.approvedAt)}</div>` : ''}
         </div>
-        ${actionHtml}
       </div>
     `;
   }).join('');
-
-  qEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const bkId = btn.dataset.approveBk;
-      const b = state.secBookings.find(x => x.id === bkId);
-      const inputEl = qEl.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
-      const qNum = parseInt(inputEl?.value || '', 10);
-      if (!qNum || qNum < 1) {
-        showToast('يرجى إدخال رقم الباص للمراجع قبل الموافقة', 'error');
-        return;
-      }
-      try {
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'bookings', bkId), {
-          status: 'approved',
-          queueNumber: qNum,
-          approvedAt: serverTimestamp(),
-          sessionId: d.currentSessionId || 'default',
-          countedInSession: true
-        });
-        if (!b?.countedInSession) {
-          batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
-        }
-        await batch.commit();
-        showToast(`تمت الموافقة وتحديد رقم الباص (#${qNum})`);
-      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-    });
-  });
-
-  qEl.querySelectorAll('.sec-app-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const bkId = btn.dataset.confirmApp;
-      const b = state.secBookings.find(x => x.id === bkId);
-      const appDate = (qEl.querySelector(`[data-appdate="${bkId}"]`)?.value || '').trim();
-      const appTime = (qEl.querySelector(`[data-apptime="${bkId}"]`)?.value || '').trim();
-      if (!appDate || !appTime) {
-        showToast('يرجى تحديد تاريخ الحضور والوقت المناسب للمريض', 'error');
-        return;
-      }
-      try {
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'bookings', bkId), {
-          status: 'approved',
-          appointmentDate: appDate,
-          appointmentTime: appTime,
-          approvedAt: serverTimestamp(),
-          countedInSession: true
-        });
-        if (!b?.countedInSession) {
-          batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
-        }
-        await batch.commit();
-        showToast('تم تأكيد الموعد وإرساله إلى المريض');
-      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-    });
-  });
-
-  qEl.querySelectorAll('.btn-attend').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const bkId = btn.dataset.attendBk;
-      try {
-        await updateDoc(doc(db, 'bookings', bkId), {
-          callToAttend: true,
-          callToAttendAt: serverTimestamp()
-        });
-        showToast('تم إرسال إشعار «عليك الحضور» لهذا المريض');
-      } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-    });
-  });
 }
-
 function renderAdminList() {
   if (!isAdminUser()) return;
   const el = document.getElementById('adminContentList');
@@ -1353,6 +1496,98 @@ function renderAdminList() {
         </div>
       </div>
     `).join('');
+  } else if (state.adminTab === 'hospitals') {
+    const govOpts = IRAQ_GOVS.map(g => `<option value="${g}">${g}</option>`).join('');
+    el.innerHTML = `
+      <div class="card-box">
+        <h3 class="section-title">إضافة ونشر مستشفى جديد</h3>
+        <form id="adminHospForm" class="form-stack">
+          <input id="hospNameInput" type="text" placeholder="اسم المستشفى *" required />
+          <select id="hospGovInput">${govOpts}</select>
+          <input id="hospDistrictInput" type="text" placeholder="القضاء / الناحية *" required />
+          <div class="field-group" style="margin-bottom:0;">
+            <label>الموقع الجغرافي الدقيق (GPS) *</label>
+            <div class="grid-2">
+              <input id="hospLocationInput" type="text" placeholder="إحداثيات أو رابط الخريطة" dir="ltr" required />
+              <button id="detectHospGpsBtn" type="button" class="btn-gold">تحديد الموقع (GPS)</button>
+            </div>
+          </div>
+          <button id="addHospitalBtn" type="submit" class="btn-primary">نشر المستشفى في التطبيق</button>
+        </form>
+      </div>
+      <h3 class="section-title" style="margin:6px 0;">المستشفيات المنشورة (${state.hospitals.length})</h3>
+      ${state.hospitals.length === 0 ? `<div class="card-box" style="text-align:center;">لا توجد مستشفيات مضافة حالياً.</div>` : state.hospitals.map(h => `
+        <div class="doc-card">
+          <div class="doc-name-row">
+            <div>
+              <strong>${h.name}</strong>
+              <div class="hint-text" style="margin:0;">${h.gov} • ${h.district}</div>
+            </div>
+            <span class="status-pill ${h.isActive !== false ? 'open' : 'closed'}">${h.isActive !== false ? 'ظاهر' : 'موقوف'}</span>
+          </div>
+          <div class="grid-2">
+            <button type="button" data-toggle-hosp="${h.id}" data-cur-active="${h.isActive !== false ? '1' : '0'}" class="${h.isActive !== false ? 'btn-gold' : 'btn-open-soft'} toggle-hosp-btn">
+              ${h.isActive !== false ? 'إيقاف الظهور' : 'تفعيل الظهور'}
+            </button>
+            <button type="button" data-del-hosp="${h.id}" class="btn-danger-soft del-hosp-btn">حذف المستشفى</button>
+          </div>
+        </div>
+      `).join('')}
+    `;
+
+    document.getElementById('detectHospGpsBtn')?.addEventListener('click', () => {
+      if (!navigator.geolocation) { showToast('المتصفح لا يدعم تحديد الموقع تلقائياً', 'error'); return; }
+      showToast('جاري تحديد موقع المستشفى عبر GPS...');
+      navigator.geolocation.getCurrentPosition(pos => {
+        const val = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`;
+        document.getElementById('hospLocationInput').value = val;
+        state.tempHospCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        showToast('تم التقاط الموقع بنجاح');
+      }, () => showToast('تعذر الوصول للموقع؛ تأكد من تفعيل GPS', 'warn'), { enableHighAccuracy: true, timeout: 12000 });
+    });
+
+    document.getElementById('adminHospForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = document.getElementById('hospNameInput').value.trim();
+      const gov = document.getElementById('hospGovInput').value;
+      const district = document.getElementById('hospDistrictInput').value.trim();
+      const locationRaw = document.getElementById('hospLocationInput').value.trim();
+      const coords = parseLatLng(locationRaw) || state.tempHospCoords;
+      if (!coords) {
+        showToast('يرجى تحديد الموقع الجغرافي الدقيق (GPS) للمستشفى', 'error');
+        return;
+      }
+      try {
+        await addDoc(collection(db, 'hospitals'), {
+          name, gov, district,
+          location: locationRaw,
+          lat: coords.lat,
+          lng: coords.lng,
+          isActive: true,
+          createdAt: serverTimestamp()
+        });
+        state.tempHospCoords = null;
+        showToast('تم نشر المستشفى بنجاح');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر الحفظ: ' + (err.code || err.message), 'error'); }
+    });
+
+    el.querySelectorAll('.toggle-hosp-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const nextActive = btn.dataset.curActive !== '1';
+        await updateDoc(doc(db, 'hospitals', btn.dataset.toggleHosp), { isActive: nextActive });
+        showToast(nextActive ? 'تم تفعيل ظهور المستشفى' : 'تم إيقاف ظهور المستشفى');
+        await refreshAllData();
+      });
+    });
+
+    el.querySelectorAll('.del-hosp-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await deleteDoc(doc(db, 'hospitals', btn.dataset.delHosp));
+        showToast('تم حذف المستشفى');
+        await refreshAllData();
+      });
+    });
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -1580,8 +1815,8 @@ function renderSecretaryRegBox() {
     return;
   }
   box.innerHTML = `
-    <h2 class="section-title" style="margin-bottom:4px;">تسجيل سكرتير (مجاناً)</h2>
-    <p class="hint-text" style="margin-bottom:8px;">إذا كنت تعمل سكرتيراً لدى أحد الأطباء، سجّل حسابك مجاناً باستخدام باركود التفعيل الخاص بالدكتور.</p>
+    <h2 class="section-title" style="margin-bottom:4px;">تسجيل سكرتير</h2>
+    <p class="hint-text" style="margin-bottom:8px;">إذا كنت تعمل سكرتيراً لدى أحد الأطباء، سجّل حسابك باستخدام باركود التفعيل الخاص بالدكتور.</p>
     ${req?.status === 'rejected' ? `<p class="hint-text" style="color:#b91c1c; margin-bottom:8px;">تم رفض طلبك السابق؛ يمكنك إعادة التقديم بباركود صحيح.</p>` : ''}
     <button id="openSecRegBtn" type="button" class="btn-secondary">تسجيل سكرتير والربط بالباركود</button>
   `;
@@ -1591,7 +1826,7 @@ function renderSecretaryRegBox() {
 }
 
 function switchTab(tabId) {
-  ['viewHome', 'viewPharmacies', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
@@ -1997,10 +2232,64 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('closeSecRegModalBtn').addEventListener('click', () => document.getElementById('secretaryRegModal').classList.add('hidden'));
+
+  document.getElementById('searchHospitalInput')?.addEventListener('input', renderHospitals);
+
+  document.getElementById('secTabCurrentBtn')?.addEventListener('click', () => {
+    state.secArchiveTab = 'current';
+    document.getElementById('secTabCurrentBtn').classList.add('active');
+    document.getElementById('secTabPrevBtn').classList.remove('active');
+    renderSecretaryDashboard();
+  });
+  document.getElementById('secTabPrevBtn')?.addEventListener('click', () => {
+    state.secArchiveTab = 'previous';
+    document.getElementById('secTabPrevBtn').classList.add('active');
+    document.getElementById('secTabCurrentBtn').classList.remove('active');
+    renderSecretaryDashboard();
+  });
+
+  function resetAssistantSession() {
+    const msgBox = document.getElementById('assistantMessages');
+    const qBox = document.getElementById('assistantQuestions');
+    if (!msgBox || !qBox) return;
+    msgBox.innerHTML = `<div class="chat-msg-bot">مرحباً بك في المساعد الآلي لتطبيق هلا بيك. اختر أي سؤال من القائمة بالأسفل لعرض الإجابة فوراً.</div>`;
+    qBox.innerHTML = ASSISTANT_QA.map((item, idx) =>
+      `<button type="button" class="assistant-q-btn" data-qa-idx="${idx}">${item.q}</button>`
+    ).join('');
+    qBox.querySelectorAll('.assistant-q-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const qa = ASSISTANT_QA[Number(btn.dataset.qaIdx)];
+        if (!qa) return;
+        const uDiv = document.createElement('div');
+        uDiv.className = 'chat-msg-user';
+        uDiv.textContent = qa.q;
+        const bDiv = document.createElement('div');
+        bDiv.className = 'chat-msg-bot';
+        bDiv.textContent = qa.a;
+        msgBox.appendChild(uDiv);
+        msgBox.appendChild(bDiv);
+        msgBox.scrollTop = msgBox.scrollHeight;
+      });
+    });
+  }
+
+  document.getElementById('openAssistantBtn')?.addEventListener('click', () => {
+    resetAssistantSession();
+    document.getElementById('assistantModal').classList.remove('hidden');
+  });
+  document.getElementById('closeAssistantBtn')?.addEventListener('click', () => {
+    document.getElementById('assistantModal').classList.add('hidden');
+    const msgBox = document.getElementById('assistantMessages');
+    if (msgBox) msgBox.innerHTML = '';
+  });
   document.getElementById('secRegForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (state.isSubmitting) return;
     const secName = document.getElementById('secRegNameInput').value.trim();
+    if (secName.split(/\s+/).filter(Boolean).length < 3) {
+      showToast('يرجى إدخال الاسم الحقيقي الثلاثي للسكرتير (ثلاث كلمات على الأقل)', 'error');
+      return;
+    }
     const secPhone = normalizePhone(document.getElementById('secRegPhoneInput').value);
     const code = document.getElementById('secRegCodeInput').value.trim();
     if (!/^\d{7}$/.test(code)) {
