@@ -153,7 +153,7 @@
           <p class="hint-text">يرجى تعبئة البيانات وإرفاق صورة هوية نقابة الأطباء بوضوح، ثم إتمام الدفع عبر سوبر كي لمراجعة الطلب من قبل الإدارة.</p>
           <form id="docRegForm" class="form-stack">
             <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: د. مهند كريم)" required />
-            <input id="docPhoneInput" type="tel" placeholder="رقم التواصل للمرضى (077...)" required />
+            <input id="docPhoneInput" type="tel" placeholder="رقم الهاتف للتواصل (اختياري - للسكرتير/العيادة)" />
             <select id="docSpecInput">
               <option value="باطنية">باطنية</option>
               <option value="أطفال">أطفال</option>
@@ -252,6 +252,9 @@
           <p class="meta-line">المحافظة: <strong id="accUserGov">-</strong></p>
         </div>
 
+        <!-- قسم تسجيل سكرتير (مجاناً) -->
+        <div id="secRegEntryBox" class="card-box"></div>
+
         <!-- قسم الإدارة الحصري لبريد bykwelcome@gmail.com -->
         <div id="adminEntryBox" class="card-box hidden admin-box">
           <div class="page-head" style="margin-bottom:6px;">
@@ -276,6 +279,7 @@
           <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
           <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
           <button type="button" data-atab="vip" class="atab-btn">اشتراكات VIP</button>
+          <button type="button" data-atab="secretaries" class="atab-btn">طلبات السكرتير</button>
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
@@ -374,7 +378,7 @@
           <button id="closeBookModalBtn" type="button" class="close-btn">✕</button>
         </div>
         <div id="bookDocSummary" class="summary-box"></div>
-        <div class="field-group">
+        <div id="bookDayGroup" class="field-group">
           <label>اختر يوم المراجعة</label>
           <div id="bookDayGrid" class="grid-3">
             <button type="button" data-day="اليوم" class="day-btn active">اليوم</button>
@@ -389,12 +393,16 @@
           <label>الاسم الحقيقي للمريض (الاسم الثلاثي) *</label>
           <input id="bookPatientFullName" type="text" placeholder="مثال: محمد جاسم محمد" required />
         </div>
+        <div id="bookPhoneGroup" class="field-group hidden">
+          <label>رقم هاتف المريض للتواصل *</label>
+          <input id="bookPatientPhoneInput" type="tel" placeholder="077..." dir="ltr" />
+        </div>
         <div class="pay-options">
           <label class="pay-option">
             <input type="radio" name="payMethod" value="superqi" checked />
             <span>الدفع عبر سوبر كي (Super Qi)</span>
           </label>
-          <label class="pay-option">
+          <label id="cashPayOptionLabel" class="pay-option">
             <input type="radio" name="payMethod" value="cash_clinic" />
             <span>الدفع نقداً لدى السكرتير في العيادة</span>
           </label>
@@ -426,6 +434,23 @@
           <p style="margin-bottom:10px; line-height:1.8;">نؤمن بأن راحة المريض تبدأ من سهولة الوصول إلى الخدمة الطبية: لذلك نسعى في هلا بيك إلى تقديم تجربة صحية رقمية متطورة تختصر الوقت والجهد وتساعد المريض على تنظيم مراجعته الطبية بكل سهولة واطمئنان</p>
           <p style="font-weight:800; color:#0b6665; line-height:1.8; margin:0;">هلا بيك... احجز وأنت بمكانك واعرف دورك قبل وصولك وخلي راحتك أولويتنا</p>
         </div>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل السكرتير والربط بالباركود -->
+    <div id="secretaryRegModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تسجيل سكرتير (مجاناً)</h3>
+          <button id="closeSecRegModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p class="hint-text" style="margin:0;">التسجيل مجاني للسكرتير. أدخل بياناتك وباركود التفعيل المكوّن من 7 أرقام الموجود في حساب الدكتور.</p>
+        <form id="secRegForm" class="form-stack">
+          <input id="secRegNameInput" type="text" placeholder="الاسم الكامل للسكرتير" required />
+          <input id="secRegPhoneInput" type="tel" placeholder="رقم هاتف السكرتير" dir="ltr" required />
+          <input id="secRegCodeInput" type="text" inputmode="numeric" maxlength="7" placeholder="باركود التفعيل الخاص بالدكتور (7 أرقام)" dir="ltr" required />
+          <button id="secRegSubmitBtn" type="submit" class="btn-primary">إرسال طلب التسجيل والربط</button>
+        </form>
       </div>
     </div>
 

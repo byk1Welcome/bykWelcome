@@ -529,3 +529,28 @@ body {
 }
 .spec-chip .spec-ico svg { width: 22px; height: 22px; display: block; }
 .nav-ico { display: flex; align-items: center; justify-content: center; height: 22px; }
+
+.barcode-box {
+  background: linear-gradient(135deg, #033534 0%, #095e5c 100%);
+  color: #fff; border: 2px solid #d4af37; border-radius: 14px;
+  padding: 12px; margin-top: 10px; text-align: center;
+}
+.barcode-num {
+  font-size: 24px; font-weight: 900; letter-spacing: 4px; color: #fae084;
+  margin: 4px 0; direction: ltr;
+}
+.attend-alert-box {
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+  color: #fff; border: 1.5px solid #fca5a5; border-radius: 12px;
+  padding: 10px 12px; font-size: 13px; font-weight: 800; text-align: center;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25);
+}
+.btn-attend {
+  padding: 9px 14px; border-radius: 12px; border: 1.5px solid #d4af37;
+  background: linear-gradient(135deg, #fae084 0%, #d4af37 100%);
+  color: #033534; font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 900;
+  cursor: pointer; width: 100%;
+}
+.btn-attend.sent {
+  background: #dcfce7; color: #15803d; border-color: #86efac;
+}
