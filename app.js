@@ -366,16 +366,16 @@ function parseLatLng(locStr) {
 function buildMapLink(pharmOrLoc) {
   if (pharmOrLoc && typeof pharmOrLoc === 'object') {
     if (typeof pharmOrLoc.lat === 'number' && typeof pharmOrLoc.lng === 'number') {
-      return `https://www.google.com/maps/place/${pharmOrLoc.lat},${pharmOrLoc.lng}/@${pharmOrLoc.lat},${pharmOrLoc.lng},17z`;
+      return `https://www.google.com/maps/search/?api=1&query=${pharmOrLoc.lat},${pharmOrLoc.lng}`;
     }
     pharmOrLoc = pharmOrLoc.location;
   }
   const val = (pharmOrLoc || '').trim();
   const coords = parseLatLng(val);
   if (coords) {
-    return `https://www.google.com/maps/place/${coords.lat},${coords.lng}/@${coords.lat},${coords.lng},17z`;
+    return `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
   }
-  if (!val) return 'https://maps.google.com';
+  if (!val) return 'https://www.google.com/maps';
   if (val.startsWith('http://') || val.startsWith('https://')) return val;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
 }
