@@ -170,14 +170,11 @@
           <form id="docRegForm" class="form-stack">
             <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: د. مهند كريم)" required />
             <input id="docPhoneInput" type="tel" placeholder="رقم الهاتف للتواصل (اختياري - للسكرتير/العيادة)" />
-            <select id="docSpecInput">
-              <option value="باطنية">باطنية</option>
-              <option value="أطفال">أطفال</option>
-              <option value="أسنان">أسنان</option>
-              <option value="جلدية">جلدية</option>
-              <option value="قلبية">قلبية</option>
-              <option value="عيون">عيون</option>
-            </select>
+            <div class="field-group" style="margin-bottom:0;">
+              <label>التخصص الرئيسي والتخصص الفرعي *</label>
+              <div id="docSpecialtiesContainer" class="spec-groups-stack"></div>
+              <button id="addExtraSpecialtyBtn" type="button" class="btn-secondary" style="margin-top:8px; font-size:12px;">+ إضافة تخصص آخر</button>
+            </div>
             <input id="docClinicInput" type="text" placeholder="اسم العيادة" required />
             <select id="docGovInput"></select>
             <div class="grid-2">
@@ -307,6 +304,7 @@
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
           <button type="button" data-atab="hospitals" class="atab-btn">المستشفيات</button>
+          <button type="button" data-atab="specialties" class="atab-btn">التخصصات الطبية</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
         </div>
 
@@ -503,6 +501,28 @@
           </div>
         </div>
         <div id="assistantMessages" class="assistant-chat-body"></div>
+      </div>
+    </div>
+
+    <!-- نافذة طلب إضافة تخصص طبي جديد -->
+    <div id="specRequestModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>طلب إضافة تخصص طبي جديد</h3>
+          <button id="closeSpecReqModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p class="hint-text" style="margin:0;">إذا لم تجد التخصص المطلوب في القائمة، أرسل طلباً للإدارة لإضافته واعتماده.</p>
+        <form id="specRequestForm" class="form-stack">
+          <select id="reqSpecTypeInput">
+            <option value="main">تخصص رئيسي جديد</option>
+            <option value="sub">تخصص فرعي جديد</option>
+          </select>
+          <div id="reqSpecParentGroup" class="hidden">
+            <select id="reqSpecParentInput"></select>
+          </div>
+          <input id="reqSpecNameInput" type="text" placeholder="اسم التخصص المطلوب باللغة العربية *" required />
+          <button id="reqSpecSubmitBtn" type="submit" class="btn-primary">إرسال الطلب للإدارة</button>
+        </form>
       </div>
     </div>
 

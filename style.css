@@ -850,3 +850,109 @@ body {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+
+/* نظام التخصصات الطبية الذكي */
+.spec-groups-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.spec-group-card {
+  background: #fffdf5;
+  border: 1.5px solid #d4af37;
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.spec-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: #084f4e;
+}
+.spec-picker-trigger {
+  width: 100%;
+  text-align: right;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.spec-dropdown-panel {
+  background: #ffffff;
+  border: 1.5px solid #095e5c;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spec-search-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  font-size: 12.5px;
+}
+.spec-options-scroll {
+  max-height: 190px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.spec-opt-btn {
+  text-align: right;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.spec-opt-btn.selected {
+  background: #ecfdf5;
+  border-color: #095e5c;
+  color: #064e4d;
+}
+.spec-sub-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.spec-selected-pill {
+  background: #064e4d;
+  color: #fae084;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.spec-empty-box {
+  text-align: center;
+  padding: 10px;
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
