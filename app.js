@@ -380,6 +380,67 @@ function buildMapLink(pharmOrLoc) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
 }
 
+function extractCoordsFromItem(item) {
+  if (item && typeof item === 'object') {
+    if (typeof item.lat === 'number' && typeof item.lng === 'number') {
+      return { lat: item.lat, lng: item.lng };
+    }
+    return parseLatLng(item.location || '');
+  }
+  return parseLatLng(item || '');
+}
+
+function openInGoogleMapsApp(lat, lng, label, fallbackUrl) {
+  const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua) && hasCoords) {
+    const qLabel = encodeURIComponent(label || 'الموقع');
+    const intentUrl = `intent://maps.google.com/maps?q=${lat},${lng}(${qLabel})#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
+    window.location.href = intentUrl;
+    return;
+  }
+  if (/iPhone|iPad|iPod/i.test(ua) && hasCoords) {
+    window.location.href = `comgooglemaps://?q=${lat},${lng}&center=${lat},${lng}&zoom=17`;
+    setTimeout(() => {
+      if (!document.hidden) window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+    }, 1200);
+    return;
+  }
+  window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+}
+
+async function shareLocationUrl(title, url) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text: `موقع ${title} على خرائط Google:`, url });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('تم نسخ رابط الموقع للمشاركة');
+  } catch {
+    showToast('تعذر نسخ الرابط تلقائياً', 'warn');
+  }
+}
+
+function renderMapActionButtons(item, label, compact = false) {
+  const coords = extractCoordsFromItem(item);
+  const latAttr = coords ? coords.lat : '';
+  const lngAttr = coords ? coords.lng : '';
+  const url = buildMapLink(item);
+  const safeLabel = (label || 'الموقع').replace(/"/g, '&quot;');
+  const pad = compact ? 'padding:5px 10px; font-size:11px;' : 'padding:7px 12px; font-size:11.5px;';
+  return `
+    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+      <button type="button" class="btn-gold js-open-map" data-lat="${latAttr}" data-lng="${lngAttr}" data-label="${safeLabel}" data-url="${url}" style="${pad}">📍 الموقع على الخريطة</button>
+      <button type="button" class="btn-secondary js-share-map" data-label="${safeLabel}" data-url="${url}" style="${pad} width:auto;">🔗 مشاركة الموقع</button>
+    </div>
+  `;
+}
+
 async function handleSignedInUser(fbUser) {
   try {
     const snap = await getDoc(doc(db, 'users', fbUser.uid));
@@ -681,7 +742,7 @@ function renderDoctors() {
           <div>🕒 أوقات الدوام: ${d.openTime} – ${d.closeTime}</div>
           <div>📍 العنوان: ${d.gov} - ${d.district} - ${d.neighborhood}</div>
           ${!isCrossGov && d.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${d.phone}</strong></div>` : ''}
-          ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;"><a href="${buildMapLink(d)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="display:inline-block; text-decoration:none; font-size:11px; padding:5px 10px;">📍 الموقع على الخريطة</a></div>` : ''}
+          ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;">${renderMapActionButtons(d, d.clinic || d.name, true)}</div>` : ''}
         </div>
         <div class="doc-footer">
           <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
@@ -823,9 +884,8 @@ function renderPharmacies() {
           <div>📍 الحي: ${p.neighborhood} • أقرب شارع: ${p.street}</div>
           <div>🕒 ساعات العمل الإرشادية: ${p.openTime} – ${p.closeTime}</div>
         </div>
-        <div class="doc-footer">
-          <span class="hint-text" style="margin:0;">اضغط لعرض الاتجاهات</span>
-          <a href="${mapHref}" target="_blank" rel="noopener noreferrer" class="btn-book">الموقع على الخريطة</a>
+        <div class="doc-footer" style="flex-wrap:wrap; gap:8px;">
+          ${renderMapActionButtons(p, p.name, false)}
         </div>
       </article>
     `;
@@ -894,7 +954,7 @@ function renderHospitals() {
         <div>📍 القضاء: <strong>${h.district || '-'}</strong> • الناحية: <strong>${h.subdistrict || '-'}</strong></div>
       </div>
       <div style="margin-top:8px;">
-        <a href="${buildMapLink(h)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="display:inline-block; text-decoration:none; font-size:11px; padding:6px 12px;">📍 الموقع على الخريطة</a>
+        ${renderMapActionButtons(h, h.name, true)}
       </div>
     </article>
   `).join('');
@@ -1923,6 +1983,20 @@ function switchTab(tabId, fromPopState = false) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   populateSelects();
+
+  document.addEventListener('click', e => {
+    const openBtn = e.target.closest('.js-open-map');
+    if (openBtn) {
+      const lat = parseFloat(openBtn.dataset.lat);
+      const lng = parseFloat(openBtn.dataset.lng);
+      openInGoogleMapsApp(lat, lng, openBtn.dataset.label || '', openBtn.dataset.url || 'https://www.google.com/maps');
+      return;
+    }
+    const shareBtn = e.target.closest('.js-share-map');
+    if (shareBtn) {
+      shareLocationUrl(shareBtn.dataset.label || 'الموقع', shareBtn.dataset.url || 'https://www.google.com/maps');
+    }
+  });
 
   // منع قائمة النسخ/السياق على النصوص الثابتة
   document.addEventListener('contextmenu', e => {
