@@ -142,11 +142,12 @@
         <header class="top-header">
           <div class="header-row">
             <div>
-              <span class="welcome-mini">مستشفيات محافظة <strong id="hospGovLabel">البصرة</strong></span>
+              <span class="welcome-mini">المستشفيات القريبة حسب موقعك الجغرافي</span>
               <h2 class="gov-title" style="font-size:17px;">دليل المستشفيات</h2>
             </div>
+            <button id="detectUserHospGpsBtn" type="button" class="btn-gold" style="font-size:11px; padding:6px 10px;">📍 تحديث موقعي</button>
           </div>
-          <input id="searchHospitalInput" type="text" class="search-input" placeholder="ابحث باسم المستشفى أو القضاء / الناحية..." />
+          <input id="searchHospitalInput" type="text" class="search-input" placeholder="ابحث باسم المستشفى، القضاء، أو الناحية..." />
         </header>
         <div id="hospitalsList" class="cards-stack" style="margin-top:12px;"></div>
       </main>
@@ -483,18 +484,25 @@
     </div>
 
     <!-- نافذة المساعد الآلي (سؤال وجواب) -->
-    <div id="assistantModal" class="modal-backdrop hidden">
-      <div class="modal-sheet assistant-sheet">
-        <div class="modal-head">
-          <h3>المساعد الآلي — هلا بيك</h3>
-          <button id="closeAssistantBtn" type="button" class="close-btn">✕</button>
+    <div id="assistantModal" class="modal-backdrop hidden" style="padding:0; align-items:stretch;">
+      <div class="assistant-sheet-v2">
+        <div class="assistant-header">
+          <button id="closeAssistantBtn" type="button" class="assistant-back-btn" aria-label="رجوع">→</button>
+          <div class="assistant-avatar">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fffef9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="7" width="16" height="12" rx="4" fill="#095e5c"/>
+              <path d="M12 3v4"/><circle cx="12" cy="2.5" r="1" fill="#fae084" stroke="none"/>
+              <circle cx="9" cy="12" r="1.4" fill="#fae084" stroke="none"/>
+              <circle cx="15" cy="12" r="1.4" fill="#fae084" stroke="none"/>
+              <path d="M9 15.5c1 .8 5 .8 6 0"/>
+            </svg>
+          </div>
+          <div class="assistant-title-wrap">
+            <div class="assistant-title">المساعد الآلي</div>
+            <div class="assistant-status"><span class="online-dot"></span> متصل الآن</div>
+          </div>
         </div>
-        <a href="https://wa.me/9647853985944" target="_blank" rel="noopener noreferrer" class="btn-whatsapp full-w" style="padding:9px 12px; font-size:12px;">
-          <span>تواصل مع إدارة التطبيق عبر واتساب (07853985944)</span>
-        </a>
-        <div id="assistantMessages" class="assistant-chat-box"></div>
-        <div class="assistant-q-title">اختر سؤالاً من القائمة:</div>
-        <div id="assistantQuestions" class="assistant-q-list"></div>
+        <div id="assistantMessages" class="assistant-chat-body"></div>
       </div>
     </div>
 
