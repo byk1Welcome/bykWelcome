@@ -67,8 +67,11 @@ const state = {
   unsubSecBookings: null,
   secInitialLoaded: false,
   hospitals: [],
+  userCoords: null,
   secArchiveTab: 'current',
   tempHospCoords: null,
+  currentTab: 'viewHome',
+  skipNextPop: false,
   currentAd: null,
   adShownThisSession: false
 };
@@ -84,7 +87,7 @@ const ASSISTANT_QA = [
   },
   {
     q: '3. كيفية التواصل مع إدارة التطبيق للتسجيل كمروّج ميداني داخل الشارع مقابل راتب شهري؟',
-    a: 'للتقديم والعمل كمروّج ميداني للتطبيق مقابل راتب شهري، تواصل مباشرة مع إدارة التطبيق عبر واتساب على الرقم (07853985944) أو عبر زر «تواصل مع إدارة التطبيق عبر واتساب» الموجود في أعلى هذه النافذة.'
+    a: 'للتقديم والعمل كمروّج ميداني للتطبيق مقابل راتب شهري، يمكنك التواصل مباشرة مع إدارة التطبيق من خلال قسم «حول هلا بيك» الموجود في أعلى الواجهة الرئيسية.'
   },
   {
     q: '4. كيفية تسجيل العيادة داخل التطبيق وإظهار الطبيب المختص عند البحث من قبل المراجعين؟',
@@ -141,6 +144,49 @@ function toLocalDateStr(ts) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function calcDistanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatCurrentTimeOnly() {
+  const d = new Date();
+  let h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, '0');
+  const per = h >= 12 ? 'م' : 'ص';
+  h = h % 12 || 12;
+  return `${h}:${m} ${per}`;
+}
+
+const MODAL_IDS = ['govModal', 'pharmacyModal', 'bookingModal', 'adFullscreenModal', 'aboutModal', 'secretaryRegModal', 'assistantModal', 'imageZoomModal'];
+
+function openModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (!el) return;
+  el.classList.remove('hidden');
+  try {
+    history.pushState({ appScreen: state.currentTab, modalId }, '');
+  } catch (_) {}
+}
+
+function closeModal(modalId, fromPopState = false) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.add('hidden');
+  if (modalId === 'assistantModal') {
+    const msgBox = document.getElementById('assistantMessages');
+    if (msgBox) msgBox.innerHTML = '';
+  }
+  if (!fromPopState && history.state?.modalId === modalId) {
+    state.skipNextPop = true;
+    history.back();
+  }
 }
 
 function formatDateTime(ts) {
@@ -360,6 +406,11 @@ async function enterMainApp(profile, skipFetch = false) {
   state.user = profile;
   state.activeGov = profile.gov || 'البصرة';
   showScreen('mainApp');
+  try {
+    if (!history.state || !history.state.appScreen) {
+      history.replaceState({ appScreen: state.currentTab || 'viewHome', modalId: null }, '');
+    }
+  } catch (_) {}
 
   const avatarEl = document.getElementById('accUserAvatar');
   if (profile.photoUrl) {
@@ -493,7 +544,7 @@ function checkFullscreenAd() {
   if (dismissedLocal === ad.adId || state.user?.dismissedAdId === ad.adId) return;
   state.adShownThisSession = true;
   document.getElementById('adFullscreenImg').src = ad.imageUrl;
-  document.getElementById('adFullscreenModal').classList.remove('hidden');
+  openModal('adFullscreenModal');
 }
 
 const SPEC_ICONS = {
@@ -781,38 +832,75 @@ function renderPharmacies() {
   }).join('');
 }
 
+function requestUserLocationForHospitals(silent = false) {
+  if (!navigator.geolocation) {
+    if (!silent) showToast('المتصفح لا يدعم تحديد الموقع تلقائياً', 'error');
+    return;
+  }
+  if (!silent) showToast('جاري تحديد موقعك الجغرافي...');
+  navigator.geolocation.getCurrentPosition(pos => {
+    state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    if (!silent) showToast('تم تحديث موقعك وترتيب المستشفيات الأقرب إليك');
+    renderHospitals();
+  }, () => {
+    if (!silent) showToast('يرجى تفعيل الموقع (GPS) لعرض المستشفيات القريبة منك', 'warn');
+  }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
 function renderHospitals() {
-  const gov = state.user?.gov || state.activeGov;
-  const govLabel = document.getElementById('hospGovLabel');
-  if (govLabel) govLabel.textContent = gov;
   const el = document.getElementById('hospitalsList');
   if (!el) return;
   const q = (document.getElementById('searchHospitalInput')?.value || '').trim().toLowerCase();
-  const list = state.hospitals
-    .filter(h => h.isActive !== false && h.gov === gov)
-    .filter(h => !q || (h.name || '').toLowerCase().includes(q) || (h.district || '').toLowerCase().includes(q));
+  let list = state.hospitals
+    .filter(h => h.isActive !== false)
+    .filter(h =>
+      !q ||
+      (h.name || '').toLowerCase().includes(q) ||
+      (h.district || '').toLowerCase().includes(q) ||
+      (h.subdistrict || '').toLowerCase().includes(q)
+    );
+
+  if (state.userCoords) {
+    list = list.map(h => {
+      const dist = (typeof h.lat === 'number' && typeof h.lng === 'number')
+        ? calcDistanceKm(state.userCoords.lat, state.userCoords.lng, h.lat, h.lng)
+        : 99999;
+      return { ...h, _distKm: dist };
+    }).sort((a, b) => a._distKm - b._distKm);
+  }
+
+  const gpsNotice = !state.userCoords
+    ? `<div class="card-box" style="text-align:center; padding:12px;">
+         <p class="hint-text" style="margin:0 0 8px;">فعّل الموقع الجغرافي لعرض المستشفيات الأقرب إلى موقعك الحالي.</p>
+         <button id="inlineDetectHospGpsBtn" type="button" class="btn-gold" style="padding:7px 14px; font-size:12px;">📍 تحديد موقعي الجغرافي</button>
+       </div>`
+    : '';
 
   if (list.length === 0) {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد مستشفيات مسجلة في محافظة ${gov} حالياً.</div>`;
+    el.innerHTML = gpsNotice + `<div class="card-box" style="text-align:center;">لا توجد مستشفيات منشورة حالياً.</div>`;
+    document.getElementById('inlineDetectHospGpsBtn')?.addEventListener('click', () => requestUserLocationForHospitals(false));
     return;
   }
 
-  el.innerHTML = list.map(h => `
+  el.innerHTML = gpsNotice + list.map(h => `
     <article class="doc-card">
       <div class="doc-name-row">
         <h3>${h.name}</h3>
-        <span class="status-pill open">${h.gov}</span>
+        ${typeof h._distKm === 'number' && h._distKm < 9000
+          ? `<span class="status-pill open">يبعد ${h._distKm < 1 ? `${Math.round(h._distKm * 1000)} م` : `${h._distKm.toFixed(1)} كم`}</span>`
+          : ''}
       </div>
       <div class="doc-details">
-        <div>📍 القضاء / الناحية: <strong>${h.district || '-'}</strong></div>
+        <div>📍 القضاء: <strong>${h.district || '-'}</strong> • الناحية: <strong>${h.subdistrict || '-'}</strong></div>
       </div>
       <div style="margin-top:8px;">
         <a href="${buildMapLink(h)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="display:inline-block; text-decoration:none; font-size:11px; padding:6px 12px;">📍 الموقع على الخريطة</a>
       </div>
     </article>
   `).join('');
-}
 
+  document.getElementById('inlineDetectHospGpsBtn')?.addEventListener('click', () => requestUserLocationForHospitals(false));
+}
 function openBookingModal(docId, mode = 'bus') {
   const docObj = state.doctors.find(d => d.id === docId);
   if (!docObj) return;
@@ -861,7 +949,7 @@ function openBookingModal(docId, mode = 'bus') {
   `;
   const fnInput = document.getElementById('bookPatientFullName');
   if (fnInput) fnInput.value = '';
-  document.getElementById('bookingModal').classList.remove('hidden');
+  openModal('bookingModal');
 }
 
 function renderBookings() {
@@ -1497,14 +1585,15 @@ function renderAdminList() {
       </div>
     `).join('');
   } else if (state.adminTab === 'hospitals') {
-    const govOpts = IRAQ_GOVS.map(g => `<option value="${g}">${g}</option>`).join('');
     el.innerHTML = `
       <div class="card-box">
-        <h3 class="section-title">إضافة ونشر مستشفى جديد</h3>
+        <h3 class="section-title">إضافة ونشر مستشفى</h3>
         <form id="adminHospForm" class="form-stack">
           <input id="hospNameInput" type="text" placeholder="اسم المستشفى *" required />
-          <select id="hospGovInput">${govOpts}</select>
-          <input id="hospDistrictInput" type="text" placeholder="القضاء / الناحية *" required />
+          <div class="grid-2">
+            <input id="hospDistrictInput" type="text" placeholder="القضاء *" required />
+            <input id="hospSubdistrictInput" type="text" placeholder="الناحية *" required />
+          </div>
           <div class="field-group" style="margin-bottom:0;">
             <label>الموقع الجغرافي الدقيق (GPS) *</label>
             <div class="grid-2">
@@ -1512,23 +1601,21 @@ function renderAdminList() {
               <button id="detectHospGpsBtn" type="button" class="btn-gold">تحديد الموقع (GPS)</button>
             </div>
           </div>
-          <button id="addHospitalBtn" type="submit" class="btn-primary">نشر المستشفى في التطبيق</button>
+          <button id="addHospitalBtn" type="submit" class="btn-primary">نشر</button>
         </form>
       </div>
       <h3 class="section-title" style="margin:6px 0;">المستشفيات المنشورة (${state.hospitals.length})</h3>
-      ${state.hospitals.length === 0 ? `<div class="card-box" style="text-align:center;">لا توجد مستشفيات مضافة حالياً.</div>` : state.hospitals.map(h => `
+      ${state.hospitals.length === 0 ? `<div class="card-box" style="text-align:center;">لا توجد مستشفيات منشورة حالياً.</div>` : state.hospitals.map(h => `
         <div class="doc-card">
           <div class="doc-name-row">
             <div>
               <strong>${h.name}</strong>
-              <div class="hint-text" style="margin:0;">${h.gov} • ${h.district}</div>
+              <div class="hint-text" style="margin:0;">القضاء: ${h.district || '-'} • الناحية: ${h.subdistrict || '-'}</div>
             </div>
-            <span class="status-pill ${h.isActive !== false ? 'open' : 'closed'}">${h.isActive !== false ? 'ظاهر' : 'موقوف'}</span>
+            <span class="status-pill open">منشور</span>
           </div>
-          <div class="grid-2">
-            <button type="button" data-toggle-hosp="${h.id}" data-cur-active="${h.isActive !== false ? '1' : '0'}" class="${h.isActive !== false ? 'btn-gold' : 'btn-open-soft'} toggle-hosp-btn">
-              ${h.isActive !== false ? 'إيقاف الظهور' : 'تفعيل الظهور'}
-            </button>
+          <div class="grid-2" style="margin-top:6px;">
+            <a href="${buildMapLink(h)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-align:center; text-decoration:none; font-size:11px; padding:7px;">📍 الموقع على الخريطة</a>
             <button type="button" data-del-hosp="${h.id}" class="btn-danger-soft del-hosp-btn">حذف المستشفى</button>
           </div>
         </div>
@@ -1549,8 +1636,8 @@ function renderAdminList() {
     document.getElementById('adminHospForm')?.addEventListener('submit', async e => {
       e.preventDefault();
       const name = document.getElementById('hospNameInput').value.trim();
-      const gov = document.getElementById('hospGovInput').value;
       const district = document.getElementById('hospDistrictInput').value.trim();
+      const subdistrict = document.getElementById('hospSubdistrictInput').value.trim();
       const locationRaw = document.getElementById('hospLocationInput').value.trim();
       const coords = parseLatLng(locationRaw) || state.tempHospCoords;
       if (!coords) {
@@ -1559,7 +1646,7 @@ function renderAdminList() {
       }
       try {
         await addDoc(collection(db, 'hospitals'), {
-          name, gov, district,
+          name, district, subdistrict,
           location: locationRaw,
           lat: coords.lat,
           lng: coords.lng,
@@ -1569,23 +1656,16 @@ function renderAdminList() {
         state.tempHospCoords = null;
         showToast('تم نشر المستشفى بنجاح');
         await refreshAllData();
-      } catch (err) { showToast('تعذر الحفظ: ' + (err.code || err.message), 'error'); }
-    });
-
-    el.querySelectorAll('.toggle-hosp-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const nextActive = btn.dataset.curActive !== '1';
-        await updateDoc(doc(db, 'hospitals', btn.dataset.toggleHosp), { isActive: nextActive });
-        showToast(nextActive ? 'تم تفعيل ظهور المستشفى' : 'تم إيقاف ظهور المستشفى');
-        await refreshAllData();
-      });
+      } catch (err) { showToast('تعذر النشر: ' + (err.code || err.message), 'error'); }
     });
 
     el.querySelectorAll('.del-hosp-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
-        await deleteDoc(doc(db, 'hospitals', btn.dataset.delHosp));
-        showToast('تم حذف المستشفى');
-        await refreshAllData();
+        try {
+          await deleteDoc(doc(db, 'hospitals', btn.dataset.delHosp));
+          showToast('تم حذف المستشفى');
+          await refreshAllData();
+        } catch (err) { showToast('تعذر الحذف: ' + (err.code || err.message), 'error'); }
       });
     });
   } else if (state.adminTab === 'ads') {
@@ -1648,7 +1728,7 @@ function renderAdminList() {
   el.querySelectorAll('.zoom-trigger').forEach(img => {
     img.addEventListener('click', () => {
       document.getElementById('zoomedImgEl').src = img.src;
-      document.getElementById('imageZoomModal').classList.remove('hidden');
+      openModal('imageZoomModal');
     });
   });
   el.querySelectorAll('.approve-doc-btn').forEach(btn => {
@@ -1821,15 +1901,24 @@ function renderSecretaryRegBox() {
     <button id="openSecRegBtn" type="button" class="btn-secondary">تسجيل سكرتير والربط بالباركود</button>
   `;
   document.getElementById('openSecRegBtn')?.addEventListener('click', () => {
-    document.getElementById('secretaryRegModal').classList.remove('hidden');
+    openModal('secretaryRegModal');
   });
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, fromPopState = false) {
+  if (!fromPopState && tabId !== state.currentTab) {
+    try {
+      history.pushState({ appScreen: tabId, modalId: null }, '');
+    } catch (_) {}
+  }
+  state.currentTab = tabId;
   ['viewHome', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  if (tabId === 'viewHospitals' && !state.userCoords) {
+    requestUserLocationForHospitals(true);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1992,14 +2081,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     ).join('');
     document.querySelectorAll('.gov-pick-btn').forEach(b => b.addEventListener('click', () => {
       state.activeGov = b.dataset.gov;
-      govModal.classList.add('hidden');
+      closeModal('govModal');
       renderDoctors();
       renderPharmacies();
     }));
-    govModal.classList.remove('hidden');
+    openModal('govModal');
   };
   document.getElementById('openGovModalBtn').addEventListener('click', openGovPicker);
-  document.getElementById('closeGovModalBtn').addEventListener('click', () => govModal.classList.add('hidden'));
+  document.getElementById('closeGovModalBtn').addEventListener('click', () => closeModal('govModal'));
 
   // التقديم لإظهار الصيدلية داخل هلا بيك
   document.getElementById('pharmApplyMiniBtn').addEventListener('click', () => {
@@ -2009,9 +2098,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     state.tempPharmCoords = null;
-    document.getElementById('pharmacyModal').classList.remove('hidden');
+    openModal('pharmacyModal');
   });
-  document.getElementById('closePharmModalBtn').addEventListener('click', () => document.getElementById('pharmacyModal').classList.add('hidden'));
+  document.getElementById('closePharmModalBtn').addEventListener('click', () => closeModal('pharmacyModal'));
 
   const updateCoordsPreview = coords => {
     const prev = document.getElementById('pharmCoordsPreview');
@@ -2027,10 +2116,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateCoordsPreview(state.tempPharmCoords);
   });
 
-  document.getElementById('openAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.remove('hidden'));
-  document.getElementById('closeAboutBtn').addEventListener('click', () => document.getElementById('aboutModal').classList.add('hidden'));
+  document.getElementById('openAboutBtn').addEventListener('click', () => openModal('aboutModal'));
+  document.getElementById('closeAboutBtn').addEventListener('click', () => closeModal('aboutModal'));
   document.getElementById('closeAdFullscreenBtn').addEventListener('click', async () => {
-    document.getElementById('adFullscreenModal').classList.add('hidden');
+    closeModal('adFullscreenModal');
     const adId = state.currentAd?.adId;
     if (adId) {
       localStorage.setItem('halabik_dismissed_ad', adId);
@@ -2094,7 +2183,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         paymentMethod: 'superqi', paymentFee: 25000,
         status: 'pending', isActive: false, isOpenNow: true, createdAt: serverTimestamp()
       });
-      document.getElementById('pharmacyModal').classList.add('hidden');
+      closeModal('pharmacyModal');
       showToast('تم إرسال طلب الصيدلية ودفع الاشتراك بنجاح؛ بانتظار موافقة الإدارة');
       await refreshAllData();
     } catch (err) {
@@ -2105,7 +2194,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  document.getElementById('closeBookModalBtn').addEventListener('click', () => document.getElementById('bookingModal').classList.add('hidden'));
+  document.getElementById('closeBookModalBtn').addEventListener('click', () => closeModal('bookingModal'));
   document.querySelectorAll('.day-btn').forEach(b => b.addEventListener('click', () => {
     if (b.disabled) return;
     state.selectedDay = b.dataset.day;
@@ -2157,7 +2246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       await batch.commit();
 
-      document.getElementById('bookingModal').classList.add('hidden');
+      closeModal('bookingModal');
       showToast('تم إرسال طلب الحجز! انتظر موافقة السكرتير');
       switchTab('viewBookings');
     } catch (err) {
@@ -2231,7 +2320,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderDoctorSectionState();
   });
 
-  document.getElementById('closeSecRegModalBtn').addEventListener('click', () => document.getElementById('secretaryRegModal').classList.add('hidden'));
+  document.getElementById('closeSecRegModalBtn').addEventListener('click', () => closeModal('secretaryRegModal'));
 
   document.getElementById('searchHospitalInput')?.addEventListener('input', renderHospitals);
 
@@ -2248,86 +2337,103 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderSecretaryDashboard();
   });
 
-  function resetAssistantSession() {
-    const msgBox = document.getElementById('assistantMessages');
-    const qBox = document.getElementById('assistantQuestions');
-    if (!msgBox || !qBox) return;
-    msgBox.innerHTML = `<div class="chat-msg-bot">مرحباً بك في المساعد الآلي لتطبيق هلا بيك. اختر أي سؤال من القائمة بالأسفل لعرض الإجابة فوراً.</div>`;
-    qBox.innerHTML = ASSISTANT_QA.map((item, idx) =>
-      `<button type="button" class="assistant-q-btn" data-qa-idx="${idx}">${item.q}</button>`
-    ).join('');
-    qBox.querySelectorAll('.assistant-q-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const qa = ASSISTANT_QA[Number(btn.dataset.qaIdx)];
-        if (!qa) return;
-        const uDiv = document.createElement('div');
-        uDiv.className = 'chat-msg-user';
-        uDiv.textContent = qa.q;
-        const bDiv = document.createElement('div');
-        bDiv.className = 'chat-msg-bot';
-        bDiv.textContent = qa.a;
-        msgBox.appendChild(uDiv);
-        msgBox.appendChild(bDiv);
+  document.getElementById('detectUserHospGpsBtn')?.addEventListener('click', () => requestUserLocationForHospitals(false));
+
+  const miniBotSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fffef9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4" fill="#095e5c"/><path d="M12 3v4"/><circle cx="9" cy="12" r="1.4" fill="#fae084" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="#fae084" stroke="none"/><path d="M9 15.5c1 .8 5 .8 6 0"/></svg>`;
+
+  function appendQuestionCards(msgBox) {
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '6px';
+    wrap.style.marginTop = '4px';
+
+    ASSISTANT_QA.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'wa-row in';
+      const numOnly = idx + 1;
+      const cleanQ = item.q.replace(/^\d+\.\s*/, '');
+      row.innerHTML = `
+        <button type="button" class="wa-q-card" data-qa-idx="${idx}">
+          <span class="wa-q-num">${numOnly}</span>
+          <span>${cleanQ}</span>
+        </button>
+        <div class="wa-mini-bot">${miniBotSvg}</div>
+      `;
+      row.querySelector('.wa-q-card').addEventListener('click', () => {
+        const qa = ASSISTANT_QA[idx];
+        const t = formatCurrentTimeOnly();
+
+        const outRow = document.createElement('div');
+        outRow.className = 'wa-row out';
+        outRow.innerHTML = `<div class="wa-bubble-out">${cleanQ}<div class="wa-meta"><span class="wa-ticks">✓✓</span><span>${t}</span></div></div>`;
+        msgBox.appendChild(outRow);
+
+        const inRow = document.createElement('div');
+        inRow.className = 'wa-row in';
+        inRow.innerHTML = `
+          <div class="wa-bubble-in">
+            <div>${qa.a}</div>
+            <button type="button" class="wa-ask-another-btn">اختيار سؤال آخر ↩</button>
+            <div class="wa-meta"><span>${t}</span></div>
+          </div>
+          <div class="wa-mini-bot">${miniBotSvg}</div>
+        `;
+        inRow.querySelector('.wa-ask-another-btn').addEventListener('click', () => {
+          appendQuestionCards(msgBox);
+          msgBox.scrollTop = msgBox.scrollHeight;
+        });
+        msgBox.appendChild(inRow);
         msgBox.scrollTop = msgBox.scrollHeight;
       });
+      wrap.appendChild(row);
     });
+    msgBox.appendChild(wrap);
+  }
+
+  function resetAssistantSession() {
+    const msgBox = document.getElementById('assistantMessages');
+    if (!msgBox) return;
+    const t = formatCurrentTimeOnly();
+    msgBox.innerHTML = `
+      <div class="wa-row out">
+        <div class="wa-bubble-out">المساعد الآلي – هلا بيك<div class="wa-meta"><span class="wa-ticks">✓✓</span><span>${t}</span></div></div>
+      </div>
+      <div class="wa-row in">
+        <div class="wa-bubble-in">مرحباً بك في المساعد الآلي لتطبيق هلا بيك. اختر أي سؤال من القائمة لعرض الإجابة فوراً.<div class="wa-meta"><span>${t}</span></div></div>
+        <div class="wa-mini-bot">${miniBotSvg}</div>
+      </div>
+      <div class="wa-row out">
+        <div class="wa-bubble-out">اختر سؤالاً من القائمة:<div class="wa-meta"><span class="wa-ticks">✓✓</span><span>${t}</span></div></div>
+      </div>
+    `;
+    appendQuestionCards(msgBox);
+    msgBox.scrollTop = 0;
   }
 
   document.getElementById('openAssistantBtn')?.addEventListener('click', () => {
     resetAssistantSession();
-    document.getElementById('assistantModal').classList.remove('hidden');
+    openModal('assistantModal');
   });
   document.getElementById('closeAssistantBtn')?.addEventListener('click', () => {
-    document.getElementById('assistantModal').classList.add('hidden');
-    const msgBox = document.getElementById('assistantMessages');
-    if (msgBox) msgBox.innerHTML = '';
+    closeModal('assistantModal');
   });
-  document.getElementById('secRegForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    if (state.isSubmitting) return;
-    const secName = document.getElementById('secRegNameInput').value.trim();
-    if (secName.split(/\s+/).filter(Boolean).length < 3) {
-      showToast('يرجى إدخال الاسم الحقيقي الثلاثي للسكرتير (ثلاث كلمات على الأقل)', 'error');
+
+  window.addEventListener('popstate', e => {
+    if (state.skipNextPop) {
+      state.skipNextPop = false;
       return;
     }
-    const secPhone = normalizePhone(document.getElementById('secRegPhoneInput').value);
-    const code = document.getElementById('secRegCodeInput').value.trim();
-    if (!/^\d{7}$/.test(code)) {
-      showToast('يجب إدخال باركود التفعيل المكوّن من 7 أرقام بشكل صحيح', 'error');
+    const openModalId = MODAL_IDS.find(id => !document.getElementById(id)?.classList.contains('hidden'));
+    if (openModalId) {
+      closeModal(openModalId, true);
       return;
     }
-    const targetDoc = state.doctors.find(d => d.status === 'approved' && d.activationCode === code);
-    if (!targetDoc) {
-      showToast('باركود التفعيل غير صحيح؛ تأكد من الباركود لدى الدكتور', 'error');
-      return;
-    }
-    if (targetDoc.secretaryUserId && targetDoc.secretaryUserId !== state.user.uid) {
-      showToast('هذه العيادة مرتبطة بسكرتير آخر مسبقاً', 'error');
-      return;
-    }
-    state.isSubmitting = true;
-    const btn = document.getElementById('secRegSubmitBtn');
-    btn.disabled = true;
-    try {
-      await setDoc(doc(db, 'secretary_requests', state.user.uid), {
-        userId: state.user.uid,
-        secName,
-        secPhone,
-        activationCode: code,
-        doctorId: targetDoc.id,
-        doctorName: targetDoc.name,
-        clinic: targetDoc.clinic,
-        status: 'pending',
-        createdAt: serverTimestamp()
-      });
-      document.getElementById('secretaryRegModal').classList.add('hidden');
-      showToast('تم إرسال طلب تسجيل السكرتير بنجاح؛ بانتظار موافقة الإدارة');
-      await refreshAllData();
-    } catch (err) {
-      showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
-    } finally {
-      state.isSubmitting = false;
-      btn.disabled = false;
+    if (!document.getElementById('mainApp')?.classList.contains('hidden')) {
+      const targetTab = e.state?.appScreen || 'viewHome';
+      if (targetTab !== state.currentTab) {
+        switchTab(targetTab, true);
+      }
     }
   });
 
@@ -2340,7 +2446,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderAdminList();
     });
   });
-  document.getElementById('closeZoomBtn').addEventListener('click', () => document.getElementById('imageZoomModal').classList.add('hidden'));
+  document.getElementById('closeZoomBtn').addEventListener('click', () => closeModal('imageZoomModal'));
 
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     if (state.unsubDoctors) { state.unsubDoctors(); state.unsubDoctors = null; }
