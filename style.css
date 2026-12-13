@@ -842,3 +842,11 @@ body {
   font-weight: 800;
   cursor: pointer;
 }
+
+
+/* إخفاء شارة reCAPTCHA العائمة بصرياً مع استمرار الحماية في الخلفية */
+.grecaptcha-badge {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
