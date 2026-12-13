@@ -554,3 +554,109 @@ body {
 .btn-attend.sent {
   background: #dcfce7; color: #15803d; border-color: #86efac;
 }
+
+
+/* تبويبات الحجز الحالي والسابق للسكرتير */
+.sec-archive-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.sec-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1.5px solid #d4af37;
+  background: #fffef9;
+  color: #084f4e;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sec-tab-btn.active {
+  background: linear-gradient(135deg, #064e4d, #0b6665);
+  color: #fae084;
+}
+.sec-tab-count {
+  background: rgba(212, 175, 55, 0.22);
+  color: inherit;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+/* واجهة المساعد الآلي */
+.assistant-sheet {
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.assistant-chat-box {
+  background: #f5f2e9;
+  border: 1px solid #e6dcc2;
+  border-radius: 14px;
+  padding: 10px;
+  min-height: 150px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-msg-bot {
+  align-self: flex-start;
+  max-width: 90%;
+  background: #ffffff;
+  border: 1px solid #d4af37;
+  color: #0f172a;
+  padding: 9px 12px;
+  border-radius: 14px 14px 4px 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+.chat-msg-user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: linear-gradient(135deg, #064e4d, #095e5c);
+  color: #fffef9;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.assistant-q-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #084f4e;
+}
+.assistant-q-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 185px;
+  overflow-y: auto;
+  padding-left: 2px;
+}
+.assistant-q-btn {
+  text-align: right;
+  background: #fffef9;
+  border: 1.5px solid #d4af37;
+  color: #084f4e;
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.assistant-q-btn:active {
+  background: #fdf6dc;
+}

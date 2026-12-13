@@ -97,7 +97,8 @@
               <span class="welcome-mini">مرحباً بك في منصة هلا بيك</span>
               <h2 id="activeGovTitle" class="gov-title">البصرة</h2>
             </div>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+              <button id="openAssistantBtn" type="button" class="btn-circle-about">المساعد الآلي</button>
               <button id="openAboutBtn" type="button" class="btn-circle-about">حول هلا بيك</button>
               <button id="openGovModalBtn" type="button" class="btn-gold">تغيير المحافظة</button>
             </div>
@@ -134,6 +135,20 @@
         </div>
 
         <div id="pharmaciesList" class="cards-stack"></div>
+      </main>
+
+      <!-- قسم المستشفيات -->
+      <main id="viewHospitals" class="view-panel hidden">
+        <header class="top-header">
+          <div class="header-row">
+            <div>
+              <span class="welcome-mini">مستشفيات محافظة <strong id="hospGovLabel">البصرة</strong></span>
+              <h2 class="gov-title" style="font-size:17px;">دليل المستشفيات</h2>
+            </div>
+          </div>
+          <input id="searchHospitalInput" type="text" class="search-input" placeholder="ابحث باسم المستشفى أو القضاء / الناحية..." />
+        </header>
+        <div id="hospitalsList" class="cards-stack" style="margin-top:12px;"></div>
       </main>
 
       <!-- حجوزاتي -->
@@ -232,8 +247,16 @@
       <!-- لوحة السكرتير -->
       <main id="viewSecretary" class="view-panel hidden pad-page">
         <div id="secClinicHeader" class="card-box"></div>
-        <h3 class="sub-heading">قائمة حجوزات المرضى (تحديث فوري)</h3>
-        <div id="secQueueList" class="cards-stack"></div>
+        <div id="secManageArea">
+          <h3 class="sub-heading">طلبات الحجز الجديدة (بانتظار الموافقة)</h3>
+          <div id="secPendingList" class="cards-stack"></div>
+
+          <div class="sec-archive-tabs">
+            <button id="secTabCurrentBtn" type="button" class="sec-tab-btn active">الحجز الحالي <span id="secCurrentCount" class="sec-tab-count">0</span></button>
+            <button id="secTabPrevBtn" type="button" class="sec-tab-btn">الحجز السابق <span id="secPrevCount" class="sec-tab-count">0</span></button>
+          </div>
+          <div id="secQueueList" class="cards-stack"></div>
+        </div>
       </main>
 
       <!-- حسابي -->
@@ -282,6 +305,7 @@
           <button type="button" data-atab="secretaries" class="atab-btn">طلبات السكرتير</button>
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
+          <button type="button" data-atab="hospitals" class="atab-btn">المستشفيات</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
         </div>
 
@@ -297,6 +321,10 @@
         <button data-tab="viewPharmacies" class="nav-btn">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="6" transform="rotate(45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>
           <span>الصيدليات</span>
+        </button>
+        <button data-tab="viewHospitals" class="nav-btn">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M9 21v-4h6v4"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span>
+          <span>المستشفيات</span>
         </button>
         <button data-tab="viewBookings" class="nav-btn">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="12" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/></svg></span>
@@ -441,16 +469,32 @@
     <div id="secretaryRegModal" class="modal-backdrop hidden">
       <div class="modal-sheet">
         <div class="modal-head">
-          <h3>تسجيل سكرتير (مجاناً)</h3>
+          <h3>تسجيل سكرتير والربط بالباركود</h3>
           <button id="closeSecRegModalBtn" type="button" class="close-btn">✕</button>
         </div>
-        <p class="hint-text" style="margin:0;">التسجيل مجاني للسكرتير. أدخل بياناتك وباركود التفعيل المكوّن من 7 أرقام الموجود في حساب الدكتور.</p>
+        <p class="hint-text" style="margin:0;">أدخل اسمك الحقيقي الثلاثي ورقم هاتفك، ثم أدخل باركود التفعيل الخاص بالطبيب لإتمام الربط.</p>
         <form id="secRegForm" class="form-stack">
-          <input id="secRegNameInput" type="text" placeholder="الاسم الكامل للسكرتير" required />
-          <input id="secRegPhoneInput" type="tel" placeholder="رقم هاتف السكرتير" dir="ltr" required />
+          <input id="secRegNameInput" type="text" placeholder="الاسم الحقيقي للسكرتير (الاسم الثلاثي)" required />
+          <input id="secRegPhoneInput" type="tel" placeholder="رقم الهاتف" dir="ltr" required />
           <input id="secRegCodeInput" type="text" inputmode="numeric" maxlength="7" placeholder="باركود التفعيل الخاص بالدكتور (7 أرقام)" dir="ltr" required />
           <button id="secRegSubmitBtn" type="submit" class="btn-primary">إرسال طلب التسجيل والربط</button>
         </form>
+      </div>
+    </div>
+
+    <!-- نافذة المساعد الآلي (سؤال وجواب) -->
+    <div id="assistantModal" class="modal-backdrop hidden">
+      <div class="modal-sheet assistant-sheet">
+        <div class="modal-head">
+          <h3>المساعد الآلي — هلا بيك</h3>
+          <button id="closeAssistantBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <a href="https://wa.me/9647853985944" target="_blank" rel="noopener noreferrer" class="btn-whatsapp full-w" style="padding:9px 12px; font-size:12px;">
+          <span>تواصل مع إدارة التطبيق عبر واتساب (07853985944)</span>
+        </a>
+        <div id="assistantMessages" class="assistant-chat-box"></div>
+        <div class="assistant-q-title">اختر سؤالاً من القائمة:</div>
+        <div id="assistantQuestions" class="assistant-q-list"></div>
       </div>
     </div>
 
