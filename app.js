@@ -9,6 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, serverTimestamp, writeBatch, onSnapshot, increment
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { normalizeArabic, buildDefaultSpecialtiesList } from './specialties_data.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDgxnhQUC94lIfG6UU4jZhqDraO5VRfFUg",
@@ -72,6 +73,10 @@ const state = {
   tempHospCoords: null,
   currentTab: 'viewHome',
   skipNextPop: false,
+  medicalSpecialties: [],
+  specialtyRequests: [],
+  docSpecialtyGroups: [{ mainSpecialtyId: '', subSpecialtyIds: [], noSub: false, mainOpen: false, subOpen: false, mainQuery: '', subQuery: '' }],
+  adminSpecSearch: '',
   currentAd: null,
   adShownThisSession: false
 };
@@ -165,7 +170,7 @@ function formatCurrentTimeOnly() {
   return `${h}:${m} ${per}`;
 }
 
-const MODAL_IDS = ['govModal', 'pharmacyModal', 'bookingModal', 'adFullscreenModal', 'aboutModal', 'secretaryRegModal', 'assistantModal', 'imageZoomModal'];
+const MODAL_IDS = ['govModal', 'pharmacyModal', 'bookingModal', 'adFullscreenModal', 'aboutModal', 'secretaryRegModal', 'assistantModal', 'imageZoomModal', 'specRequestModal'];
 
 function openModal(modalId) {
   const el = document.getElementById(modalId);
@@ -393,13 +398,20 @@ function extractCoordsFromItem(item) {
 function openInGoogleMapsApp(lat, lng, label, fallbackUrl) {
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
   const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua) && hasCoords) {
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isTouchMobile = /Android/i.test(ua) || (navigator.maxTouchPoints > 0 && !isIOS && !/Windows NT|Macintosh/i.test(ua));
+  if (isTouchMobile && hasCoords) {
     const qLabel = encodeURIComponent(label || 'الموقع');
-    const intentUrl = `intent://maps.google.com/maps?q=${lat},${lng}(${qLabel})#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
-    window.location.href = intentUrl;
+    const geoUrl = `geo:${lat},${lng}?q=${lat},${lng}(${qLabel})`;
+    const a = document.createElement('a');
+    a.href = geoUrl;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
     return;
   }
-  if (/iPhone|iPad|iPod/i.test(ua) && hasCoords) {
+  if (isIOS && hasCoords) {
     window.location.href = `comgooglemaps://?q=${lat},${lng}&center=${lat},${lng}&zoom=17`;
     setTimeout(() => {
       if (!document.hidden) window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
@@ -551,14 +563,21 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, adSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
+      getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
+    const dbSpecs = specSnap ? specSnap.docs.map(s => ({ id: s.id, ...s.data() })) : [];
+    state.medicalSpecialties = dbSpecs.length > 0 ? dbSpecs : buildDefaultSpecialtiesList();
+    if (isAdminUser()) {
+      const spReqSnap = await getDocs(collection(db, 'specialty_requests')).catch(() => null);
+      state.specialtyRequests = spReqSnap ? spReqSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
+    }
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
     if (isAdminUser()) {
@@ -587,6 +606,7 @@ async function refreshAllData() {
     showToast('تعذر تحديث البيانات: ' + (err.code || err.message), 'warn');
   }
 
+  renderDocSpecialtyGroups();
   renderDoctors();
   renderPharmacies();
   renderHospitals();
@@ -728,7 +748,7 @@ function renderDoctors() {
               <h3>${d.name}</h3>
               ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
             </div>
-            <div class="doc-spec">${d.specialty} • ${d.clinic}</div>
+            <div class="doc-spec">${d.specialty}${d.subSpecialtyNames ? ` (${d.subSpecialtyNames})` : ''} • ${d.clinic}</div>
             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
               <span class="status-pill ${isClosed ? 'closed' : 'open'}">
                 ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
@@ -1056,6 +1076,228 @@ function renderBookings() {
       </div>
     `;
   }).join('');
+}
+
+function getActiveMainSpecialties() {
+  return state.medicalSpecialties
+    .filter(s => s.type === 'main' && s.isActive !== false)
+    .sort((a, b) => (a.sortOrder || 999) - (b.sortOrder || 999));
+}
+
+function getActiveSubSpecialties(mainId) {
+  if (!mainId) return [];
+  return state.medicalSpecialties
+    .filter(s => s.type === 'sub' && s.parentId === mainId && s.isActive !== false)
+    .sort((a, b) => (a.sortOrder || 999) - (b.sortOrder || 999));
+}
+
+function matchesSpecialtyQuery(spec, rawQuery) {
+  const q = normalizeArabic(rawQuery);
+  if (!q) return true;
+  if (normalizeArabic(spec.nameAr).includes(q)) return true;
+  const kws = Array.isArray(spec.searchKeywords) ? spec.searchKeywords : [];
+  return kws.some(k => normalizeArabic(k).includes(q));
+}
+
+function openSpecRequestModal(type = 'main', parentId = '', prefillName = '') {
+  const typeEl = document.getElementById('reqSpecTypeInput');
+  const parentGroup = document.getElementById('reqSpecParentGroup');
+  const parentSel = document.getElementById('reqSpecParentInput');
+  const nameEl = document.getElementById('reqSpecNameInput');
+  if (!typeEl || !parentSel) return;
+
+  const mains = getActiveMainSpecialties();
+  parentSel.innerHTML = mains.map(m => `<option value="${m.specialtyId}">${m.nameAr}</option>`).join('');
+  typeEl.value = type;
+  if (parentId) parentSel.value = parentId;
+  parentGroup.classList.toggle('hidden', type !== 'sub');
+  nameEl.value = prefillName || '';
+  openModal('specRequestModal');
+}
+
+function renderDocSpecialtyGroups() {
+  const container = document.getElementById('docSpecialtiesContainer');
+  if (!container) return;
+  if (state.medicalSpecialties.length === 0) {
+    state.medicalSpecialties = buildDefaultSpecialtiesList();
+  }
+  const mains = getActiveMainSpecialties();
+
+  container.innerHTML = state.docSpecialtyGroups.map((grp, idx) => {
+    const selMain = mains.find(m => m.specialtyId === grp.mainSpecialtyId);
+    const filteredMains = mains.filter(m => matchesSpecialtyQuery(m, grp.mainQuery));
+    const subs = getActiveSubSpecialties(grp.mainSpecialtyId);
+    const filteredSubs = subs.filter(s => matchesSpecialtyQuery(s, grp.subQuery));
+    const chosenSubs = subs.filter(s => grp.subSpecialtyIds.includes(s.specialtyId));
+
+    return `
+      <div class="spec-group-card" data-grp-idx="${idx}">
+        <div class="spec-group-head">
+          <span>${idx === 0 ? 'التخصص الأساسي' : `تخصص إضافي #${idx + 1}`}</span>
+          ${idx > 0 ? `<button type="button" class="btn-danger-soft js-remove-spec-grp" data-idx="${idx}" style="padding:3px 8px; font-size:11px;">إزالة</button>` : ''}
+        </div>
+
+        <button type="button" class="spec-picker-trigger js-toggle-main-dd" data-idx="${idx}">
+          <span>${selMain ? selMain.nameAr : 'اختر التخصص الرئيسي...'}</span>
+          <span>${grp.mainOpen ? '▲' : '▼'}</span>
+        </button>
+
+        ${grp.mainOpen ? `
+          <div class="spec-dropdown-panel">
+            <input type="text" class="spec-search-input js-main-search" data-idx="${idx}" value="${grp.mainQuery}" placeholder="ابحث عن التخصص الرئيسي (مثال: قلبية، باطنية)..." />
+            <div class="spec-options-scroll">
+              ${filteredMains.length === 0 ? `
+                <div class="spec-empty-box">
+                  <span>لا توجد نتائج مطابقة</span>
+                  <button type="button" class="btn-gold js-req-new-spec" data-type="main" data-query="${grp.mainQuery}" style="padding:5px 10px; font-size:11px;">طلب إضافة تخصص جديد</button>
+                </div>
+              ` : filteredMains.map(m => `
+                <button type="button" class="spec-opt-btn js-pick-main ${grp.mainSpecialtyId === m.specialtyId ? 'selected' : ''}" data-idx="${idx}" data-id="${m.specialtyId}">
+                  <span>${m.nameAr}</span>
+                  <span>${grp.mainSpecialtyId === m.specialtyId ? '✓' : ''}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${selMain ? `
+          <div style="margin-top:4px;">
+            <label style="font-size:11px; font-weight:800; color:#084f4e; display:block; margin-bottom:4px;">التخصص الفرعي (تابع لـ ${selMain.nameAr})</label>
+            <button type="button" class="spec-picker-trigger js-toggle-sub-dd" data-idx="${idx}">
+              <span>${grp.noSub ? 'لا يوجد تخصص فرعي' : (chosenSubs.length > 0 ? `تم اختيار ${chosenSubs.length} تخصص فرعي` : 'اختر التخصص الفرعي أو لا يوجد...')}</span>
+              <span>${grp.subOpen ? '▲' : '▼'}</span>
+            </button>
+            ${chosenSubs.length > 0 && !grp.noSub ? `
+              <div class="spec-sub-chips" style="margin-top:6px;">
+                ${chosenSubs.map(s => `<span class="spec-selected-pill">${s.nameAr}</span>`).join('')}
+              </div>
+            ` : ''}
+            ${grp.subOpen ? `
+              <div class="spec-dropdown-panel" style="margin-top:6px;">
+                <input type="text" class="spec-search-input js-sub-search" data-idx="${idx}" value="${grp.subQuery}" placeholder="ابحث في التخصصات الفرعية..." />
+                <button type="button" class="spec-opt-btn js-toggle-nosub ${grp.noSub ? 'selected' : ''}" data-idx="${idx}">
+                  <span>لا يوجد تخصص فرعي (اختصاص عام)</span>
+                  <span>${grp.noSub ? '✓' : ''}</span>
+                </button>
+                <div class="spec-options-scroll">
+                  ${filteredSubs.length === 0 ? `
+                    <div class="spec-empty-box">
+                      <span>لا توجد نتائج مطابقة</span>
+                      <button type="button" class="btn-gold js-req-new-spec" data-type="sub" data-parent="${selMain.specialtyId}" data-query="${grp.subQuery}" style="padding:5px 10px; font-size:11px;">طلب إضافة تخصص جديد</button>
+                    </div>
+                  ` : filteredSubs.map(s => {
+                    const checked = !grp.noSub && grp.subSpecialtyIds.includes(s.specialtyId);
+                    return `
+                      <button type="button" class="spec-opt-btn js-pick-sub ${checked ? 'selected' : ''}" data-idx="${idx}" data-id="${s.specialtyId}">
+                        <span>${s.nameAr}</span>
+                        <span>${checked ? '☑' : '☐'}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.js-remove-spec-grp').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.docSpecialtyGroups.splice(Number(btn.dataset.idx), 1);
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-toggle-main-dd').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.idx);
+      state.docSpecialtyGroups[i].mainOpen = !state.docSpecialtyGroups[i].mainOpen;
+      state.docSpecialtyGroups[i].subOpen = false;
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-toggle-sub-dd').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.idx);
+      state.docSpecialtyGroups[i].subOpen = !state.docSpecialtyGroups[i].subOpen;
+      state.docSpecialtyGroups[i].mainOpen = false;
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-main-search').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const i = Number(inp.dataset.idx);
+      const pos = e.target.selectionStart;
+      state.docSpecialtyGroups[i].mainQuery = e.target.value;
+      renderDocSpecialtyGroups();
+      const nextInp = container.querySelector(`.js-main-search[data-idx="${i}"]`);
+      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+    });
+  });
+
+  container.querySelectorAll('.js-sub-search').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const i = Number(inp.dataset.idx);
+      const pos = e.target.selectionStart;
+      state.docSpecialtyGroups[i].subQuery = e.target.value;
+      renderDocSpecialtyGroups();
+      const nextInp = container.querySelector(`.js-sub-search[data-idx="${i}"]`);
+      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+    });
+  });
+
+  container.querySelectorAll('.js-pick-main').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.idx);
+      const newId = btn.dataset.id;
+      const g = state.docSpecialtyGroups[i];
+      if (g.mainSpecialtyId !== newId) {
+        g.mainSpecialtyId = newId;
+        g.subSpecialtyIds = [];
+        g.noSub = false;
+        g.subQuery = '';
+      }
+      g.mainOpen = false;
+      g.subOpen = true;
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-toggle-nosub').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.idx);
+      const g = state.docSpecialtyGroups[i];
+      g.noSub = !g.noSub;
+      if (g.noSub) g.subSpecialtyIds = [];
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-pick-sub').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.idx);
+      const sid = btn.dataset.id;
+      const g = state.docSpecialtyGroups[i];
+      g.noSub = false;
+      if (g.subSpecialtyIds.includes(sid)) {
+        g.subSpecialtyIds = g.subSpecialtyIds.filter(x => x !== sid);
+      } else {
+        g.subSpecialtyIds.push(sid);
+      }
+      renderDocSpecialtyGroups();
+    });
+  });
+
+  container.querySelectorAll('.js-req-new-spec').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openSpecRequestModal(btn.dataset.type || 'main', btn.dataset.parent || '', btn.dataset.query || '');
+    });
+  });
 }
 
 function renderDoctorSectionState() {
@@ -1728,6 +1970,196 @@ function renderAdminList() {
         } catch (err) { showToast('تعذر الحذف: ' + (err.code || err.message), 'error'); }
       });
     });
+  } else if (state.adminTab === 'specialties') {
+    const mains = state.medicalSpecialties.filter(s => s.type === 'main').sort((a, b) => (a.sortOrder || 999) - (b.sortOrder || 999));
+    const pendingReqs = state.specialtyRequests.filter(r => r.status === 'pending');
+    const q = normalizeArabic(state.adminSpecSearch);
+    const visibleSpecs = state.medicalSpecialties
+      .filter(s => !q || normalizeArabic(s.nameAr).includes(q))
+      .sort((a, b) => (a.type === b.type ? (a.sortOrder || 999) - (b.sortOrder || 999) : (a.type === 'main' ? -1 : 1)));
+
+    el.innerHTML = `
+      <div class="card-box">
+        <div class="doc-name-row" style="margin-bottom:8px;">
+          <h3 class="section-title" style="margin:0;">إدارة التخصصات الطبية (${state.medicalSpecialties.length})</h3>
+          <button id="seedSpecsBtn" type="button" class="btn-gold" style="padding:5px 10px; font-size:11px;">حفظ القائمة الشاملة في قاعدة البيانات</button>
+        </div>
+        <form id="adminAddSpecForm" class="form-stack">
+          <div class="grid-2">
+            <select id="adminSpecTypeInput">
+              <option value="main">تخصص رئيسي</option>
+              <option value="sub">تخصص فرعي</option>
+            </select>
+            <input id="adminSpecSortInput" type="number" min="1" value="1" placeholder="الترتيب" />
+          </div>
+          <div id="adminSpecParentWrap" class="hidden">
+            <select id="adminSpecParentInput">
+              ${mains.map(m => `<option value="${m.specialtyId}">${m.nameAr}</option>`).join('')}
+            </select>
+          </div>
+          <input id="adminSpecNameInput" type="text" placeholder="اسم التخصص باللغة العربية *" required />
+          <input id="adminSpecKeywordsInput" type="text" placeholder="كلمات بحث بديلة مفصولة بفاصلة (اختياري)" />
+          <button type="submit" class="btn-primary">إضافة التخصص</button>
+        </form>
+      </div>
+
+      ${pendingReqs.length > 0 ? `
+        <h3 class="section-title" style="margin:6px 0;">طلبات التخصصات الجديدة (${pendingReqs.length})</h3>
+        ${pendingReqs.map(r => `
+          <div class="doc-card">
+            <strong>${r.nameAr}</strong>
+            <div class="hint-text" style="margin:0;">النوع: ${r.type === 'sub' ? `فرعي (تابع لـ ${r.parentName || r.parentId})` : 'رئيسي'}</div>
+            <div class="grid-2" style="margin-top:6px;">
+              <button type="button" data-approve-specreq="${r.id}" class="btn-book approve-specreq-btn">اعتماد وإضافة</button>
+              <button type="button" data-reject-specreq="${r.id}" class="btn-danger-soft reject-specreq-btn">رفض</button>
+            </div>
+          </div>
+        `).join('')}
+      ` : ''}
+
+      <div class="card-box" style="padding:10px;">
+        <input id="adminSpecSearchInput" type="text" value="${state.adminSpecSearch}" placeholder="ابحث في التخصصات الحالية لتعديلها أو إيقافها..." />
+      </div>
+
+      ${visibleSpecs.slice(0, 60).map(s => {
+        const parentObj = s.type === 'sub' ? mains.find(m => m.specialtyId === s.parentId) : null;
+        return `
+          <div class="doc-card">
+            <div class="doc-name-row">
+              <div>
+                <strong>${s.nameAr}</strong>
+                <div class="hint-text" style="margin:0;">${s.type === 'main' ? 'رئيسي' : `فرعي • ${parentObj ? parentObj.nameAr : s.parentId}`} • ترتيب: ${s.sortOrder || 1}</div>
+              </div>
+              <span class="status-pill ${s.isActive !== false ? 'open' : 'closed'}">${s.isActive !== false ? 'فعال' : 'موقوف'}</span>
+            </div>
+            <div class="grid-2" style="margin-top:6px;">
+              <button type="button" data-edit-spec="${s.specialtyId}" class="btn-secondary edit-spec-btn" style="padding:6px; font-size:11px;">تعديل الاسم/الترتيب</button>
+              <button type="button" data-toggle-spec="${s.specialtyId}" data-cur-active="${s.isActive !== false ? '1' : '0'}" class="${s.isActive !== false ? 'btn-danger-soft' : 'btn-open-soft'} toggle-spec-btn" style="padding:6px; font-size:11px;">
+                ${s.isActive !== false ? 'إيقاف التخصص' : 'تفعيل التخصص'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    `;
+
+    document.getElementById('adminSpecSearchInput')?.addEventListener('input', e => {
+      const pos = e.target.selectionStart;
+      state.adminSpecSearch = e.target.value;
+      renderAdminList();
+      const next = document.getElementById('adminSpecSearchInput');
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+
+    document.getElementById('adminSpecTypeInput')?.addEventListener('change', e => {
+      document.getElementById('adminSpecParentWrap')?.classList.toggle('hidden', e.target.value !== 'sub');
+    });
+
+    document.getElementById('seedSpecsBtn')?.addEventListener('click', async () => {
+      try {
+        showToast('جاري مزامنة القائمة الشاملة إلى قاعدة البيانات...');
+        const defaults = buildDefaultSpecialtiesList();
+        for (let i = 0; i < defaults.length; i += 400) {
+          const batch = writeBatch(db);
+          defaults.slice(i, i + 400).forEach(item => {
+            batch.set(doc(db, 'medicalSpecialties', item.specialtyId), item, { merge: true });
+          });
+          await batch.commit();
+        }
+        showToast('تم حفظ جميع التخصصات (48 رئيسياً وفروعها) في Firebase');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر الحفظ: ' + (err.code || err.message), 'error'); }
+    });
+
+    document.getElementById('adminAddSpecForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const type = document.getElementById('adminSpecTypeInput').value;
+      const parentId = type === 'sub' ? document.getElementById('adminSpecParentInput').value : '';
+      const nameAr = document.getElementById('adminSpecNameInput').value.trim();
+      const sortOrder = parseInt(document.getElementById('adminSpecSortInput').value, 10) || 1;
+      const kwRaw = document.getElementById('adminSpecKeywordsInput').value.trim();
+      const searchKeywords = kwRaw ? kwRaw.split(/[،,]/).map(x => x.trim()).filter(Boolean) : [nameAr];
+
+      const normNew = normalizeArabic(nameAr);
+      const dupSameLevel = state.medicalSpecialties.some(s =>
+        s.type === type && (type === 'main' || s.parentId === parentId) && normalizeArabic(s.nameAr) === normNew
+      );
+      if (dupSameLevel) {
+        showToast('هذا التخصص موجود بالفعل ضمن نفس المستوى', 'error');
+        return;
+      }
+      if (type === 'sub' && state.medicalSpecialties.some(s => s.type === 'main' && normalizeArabic(s.nameAr) === normNew)) {
+        showToast('لا يمكن إضافة تخصص فرعي مسجل مسبقاً كتخصص رئيسي مستقل', 'error');
+        return;
+      }
+
+      try {
+        const specialtyId = `${type}_${Date.now()}`;
+        await setDoc(doc(db, 'medicalSpecialties', specialtyId), {
+          specialtyId, nameAr, parentId, type, searchKeywords, isActive: true, sortOrder
+        });
+        showToast('تمت إضافة التخصص بنجاح');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر الإضافة: ' + (err.code || err.message), 'error'); }
+    });
+
+    el.querySelectorAll('.toggle-spec-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.toggleSpec;
+        const nextActive = btn.dataset.curActive !== '1';
+        const specObj = state.medicalSpecialties.find(x => x.specialtyId === sid);
+        if (!specObj) return;
+        await setDoc(doc(db, 'medicalSpecialties', sid), { ...specObj, isActive: nextActive }, { merge: true });
+        showToast(nextActive ? 'تم تفعيل التخصص' : 'تم إيقاف التخصص دون التأثير على الأطباء');
+        await refreshAllData();
+      });
+    });
+
+    el.querySelectorAll('.edit-spec-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.editSpec;
+        const specObj = state.medicalSpecialties.find(x => x.specialtyId === sid);
+        if (!specObj) return;
+        const newName = prompt('أدخل الاسم الجديد للتخصص:', specObj.nameAr);
+        if (!newName || !newName.trim()) return;
+        const newSort = parseInt(prompt('ترتيب الظهور (رقم):', String(specObj.sortOrder || 1)) || String(specObj.sortOrder || 1), 10);
+        await setDoc(doc(db, 'medicalSpecialties', sid), {
+          ...specObj,
+          nameAr: newName.trim(),
+          sortOrder: isNaN(newSort) ? (specObj.sortOrder || 1) : newSort
+        }, { merge: true });
+        showToast('تم تحديث التخصص بنجاح');
+        await refreshAllData();
+      });
+    });
+
+    el.querySelectorAll('.approve-specreq-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const req = state.specialtyRequests.find(x => x.id === btn.dataset.approveSpecreq);
+        if (!req) return;
+        const specialtyId = `${req.type || 'main'}_${Date.now()}`;
+        await setDoc(doc(db, 'medicalSpecialties', specialtyId), {
+          specialtyId,
+          nameAr: req.nameAr,
+          parentId: req.type === 'sub' ? (req.parentId || '') : '',
+          type: req.type || 'main',
+          searchKeywords: [req.nameAr],
+          isActive: true,
+          sortOrder: 99
+        });
+        await updateDoc(doc(db, 'specialty_requests', req.id), { status: 'approved' });
+        showToast('تم اعتماد وإضافة التخصص الجديد');
+        await refreshAllData();
+      });
+    });
+
+    el.querySelectorAll('.reject-specreq-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await updateDoc(doc(db, 'specialty_requests', btn.dataset.rejectSpecreq), { status: 'rejected' });
+        showToast('تم رفض طلب التخصص', 'warn');
+        await refreshAllData();
+      });
+    });
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -2346,6 +2778,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       const photoUrl = await compressImageFile(photoFile, 400, 0.75);
       const licensePhotoUrl = await compressImageFile(licFile, 900, 0.82);
 
+      const primaryGrp = state.docSpecialtyGroups[0];
+      if (!primaryGrp || !primaryGrp.mainSpecialtyId) {
+        showToast('يرجى اختيار التخصص الرئيسي أولاً', 'error');
+        state.isSubmitting = false;
+        btn.disabled = false;
+        return;
+      }
+      const validGroups = state.docSpecialtyGroups.filter(g => g.mainSpecialtyId);
+      const specsPayload = validGroups.map(g => {
+        const mObj = state.medicalSpecialties.find(x => x.specialtyId === g.mainSpecialtyId);
+        const sObjs = g.noSub ? [] : state.medicalSpecialties.filter(x => g.subSpecialtyIds.includes(x.specialtyId));
+        return {
+          mainSpecialtyId: g.mainSpecialtyId,
+          mainSpecialtyName: mObj ? mObj.nameAr : '',
+          subSpecialtyIds: g.noSub ? [] : [...g.subSpecialtyIds],
+          subSpecialtyNames: sObjs.map(s => s.nameAr)
+        };
+      });
+      const primarySpec = specsPayload[0];
+
       const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
       const regFee = planType === 'vip' ? 50000 : 25000;
       const docLocRaw = (document.getElementById('docLocationInput')?.value || '').trim();
@@ -2364,7 +2816,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         isVip: false,
         name: document.getElementById('docNameInput').value.trim(),
         phone: normalizePhone(document.getElementById('docPhoneInput').value),
-        specialty: document.getElementById('docSpecInput').value,
+        specialty: primarySpec.mainSpecialtyName,
+        mainSpecialtyId: primarySpec.mainSpecialtyId,
+        subSpecialtyIds: primarySpec.subSpecialtyIds,
+        subSpecialtyNames: specsPayload.flatMap(x => x.subSpecialtyNames).join('، '),
+        specialties: specsPayload,
         clinic: document.getElementById('docClinicInput').value.trim(),
         gov: document.getElementById('docGovInput').value,
         district: document.getElementById('docDistrictInput').value.trim(),
@@ -2395,6 +2851,97 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('closeSecRegModalBtn').addEventListener('click', () => closeModal('secretaryRegModal'));
+
+  document.getElementById('secRegForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (state.isSubmitting) return;
+    const secName = document.getElementById('secRegNameInput').value.trim();
+    if (secName.split(/\s+/).filter(Boolean).length < 3) {
+      showToast('يرجى إدخال الاسم الحقيقي الثلاثي للسكرتير (ثلاث كلمات على الأقل)', 'error');
+      return;
+    }
+    const secPhone = normalizePhone(document.getElementById('secRegPhoneInput').value);
+    if (secPhone.length < 10) {
+      showToast('يرجى إدخال رقم هاتف صحيح للسكرتير', 'error');
+      return;
+    }
+    const code = document.getElementById('secRegCodeInput').value.trim();
+    if (!/^\d{7}$/.test(code)) {
+      showToast('يجب إدخال باركود التفعيل المكوّن من 7 أرقام بشكل صحيح', 'error');
+      return;
+    }
+
+    state.isSubmitting = true;
+    const btn = document.getElementById('secRegSubmitBtn');
+    btn.disabled = true;
+    try {
+      let targetDoc = state.doctors.find(d => d.status === 'approved' && d.activationCode === code);
+      if (!targetDoc) {
+        const freshSnap = await getDocs(collection(db, 'doctors'));
+        const freshDocs = freshSnap.docs.map(x => ({ id: x.id, ...x.data() }));
+        state.doctors = freshDocs;
+        targetDoc = freshDocs.find(d => d.status === 'approved' && d.activationCode === code);
+      }
+      if (!targetDoc) {
+        showToast('باركود التفعيل غير صحيح؛ تأكد من الباركود لدى الدكتور', 'error');
+        return;
+      }
+      if (targetDoc.secretaryUserId && targetDoc.secretaryUserId !== state.user.uid) {
+        showToast('هذه العيادة مرتبطة بسكرتير آخر مسبقاً', 'error');
+        return;
+      }
+      await setDoc(doc(db, 'secretary_requests', state.user.uid), {
+        userId: state.user.uid,
+        secName,
+        secPhone,
+        activationCode: code,
+        doctorId: targetDoc.id,
+        doctorName: targetDoc.name,
+        clinic: targetDoc.clinic,
+        status: 'pending',
+        createdAt: serverTimestamp()
+      });
+      closeModal('secretaryRegModal');
+      showToast('تم إرسال طلب تسجيل السكرتير والربط بنجاح؛ بانتظار موافقة الإدارة');
+      await refreshAllData();
+    } catch (err) {
+      showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+    } finally {
+      state.isSubmitting = false;
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('addExtraSpecialtyBtn')?.addEventListener('click', () => {
+    state.docSpecialtyGroups.push({ mainSpecialtyId: '', subSpecialtyIds: [], noSub: false, mainOpen: false, subOpen: false, mainQuery: '', subQuery: '' });
+    renderDocSpecialtyGroups();
+  });
+
+  document.getElementById('closeSpecReqModalBtn')?.addEventListener('click', () => closeModal('specRequestModal'));
+  document.getElementById('reqSpecTypeInput')?.addEventListener('change', e => {
+    document.getElementById('reqSpecParentGroup')?.classList.toggle('hidden', e.target.value !== 'sub');
+  });
+  document.getElementById('specRequestForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const type = document.getElementById('reqSpecTypeInput').value;
+    const parentId = type === 'sub' ? document.getElementById('reqSpecParentInput').value : '';
+    const parentObj = state.medicalSpecialties.find(x => x.specialtyId === parentId);
+    const nameAr = document.getElementById('reqSpecNameInput').value.trim();
+    if (!nameAr) return;
+    try {
+      await addDoc(collection(db, 'specialty_requests'), {
+        userId: state.user.uid,
+        type,
+        parentId,
+        parentName: parentObj ? parentObj.nameAr : '',
+        nameAr,
+        status: 'pending',
+        createdAt: serverTimestamp()
+      });
+      closeModal('specRequestModal');
+      showToast('تم إرسال طلب إضافة التخصص إلى الإدارة للمراجعة');
+    } catch (err) { showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error'); }
+  });
 
   document.getElementById('searchHospitalInput')?.addEventListener('input', renderHospitals);
 
