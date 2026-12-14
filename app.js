@@ -1,3 +1,4 @@
+```javascript
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
@@ -477,6 +478,7 @@ async function handleSignedInUser(fbUser) {
     }
   } catch (err) {
     showToast('حدث خطأ أثناء تحميل الحساب: ' + (err.code || err.message), 'error');
+    if (!state.user) showScreen('authScreen');
   }
 }
 
@@ -2533,10 +2535,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     await enterMainApp(cached, true);
   }
 
-  try {
-    const redir = await getRedirectResult(auth);
-    if (redir?.user) await handleSignedInUser(redir.user);
-  } catch (err) { showToast(err.code || err.message, 'warn'); }
+  // مهلة أمان لمنع بقاء شاشة التحميل معلّقة في حال بطء الشبكة أو تأخر الاستعادة
+  setTimeout(() => {
+    const bootEl = document.getElementById('bootLoader');
+    if (bootEl && !bootEl.classList.contains('hidden')) {
+      showScreen('authScreen');
+    }
+  }, 5000);
 
   document.getElementById('googleLoginBtn').addEventListener('click', async () => {
     try {
@@ -3184,4 +3189,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       showScreen('authScreen');
     }
   });
+
+  getRedirectResult(auth)
+    .then(redir => { if (redir?.user) handleSignedInUser(redir.user); })
+    .catch(err => { if (err?.code) showToast(err.code || err.message, 'warn'); });
 });
+```
