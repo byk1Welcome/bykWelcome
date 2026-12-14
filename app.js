@@ -1,4 +1,3 @@
-```javascript
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
@@ -3194,4 +3193,3 @@ document.addEventListener('DOMContentLoaded', async () => {
     .then(redir => { if (redir?.user) handleSignedInUser(redir.user); })
     .catch(err => { if (err?.code) showToast(err.code || err.message, 'warn'); });
 });
-```
