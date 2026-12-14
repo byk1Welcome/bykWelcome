@@ -181,11 +181,12 @@
           <h2 class="section-title">تسجيل طبيب وعيادة جديدة</h2>
           <p class="hint-text">يرجى تعبئة البيانات وإرفاق صورة هوية نقابة الأطباء بوضوح لمراجعة الطلب من قبل الإدارة.</p>
           <form id="docRegForm" class="form-stack">
-            <div class="grid-2">
-              <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: مهند كريم علي)" required />
+            <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: مهند كريم علي)" required />
+            <div class="field-group" style="margin-bottom:0;">
+              <label for="docGenderInput">اللقب المهني *</label>
               <select id="docGenderInput" required>
-                <option value="male">ذكر (الدكتور)</option>
-                <option value="female">أنثى (الدكتورة)</option>
+                <option value="male">اللقب المهني: الدكتور</option>
+                <option value="female">اللقب المهني: الدكتورة</option>
               </select>
             </div>
             <input id="docPhoneInput" type="tel" placeholder="رقم الهاتف للتواصل (اختياري - للسكرتير/العيادة)" />
