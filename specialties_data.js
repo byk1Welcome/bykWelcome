@@ -354,4 +354,4 @@ export function buildDefaultSpecialtiesList() {
     });
   });
   return list;
-    }
+}
