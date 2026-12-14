@@ -224,7 +224,7 @@ function getDoctorDisplayName(d) {
   if (!d) return '';
   const raw = String(d.name || '').trim();
   const clean = raw.replace(/^(الدكتورة|الدكتور|دكتورة|دكتور|د\.|د\s+)\s*/i, '').trim() || raw;
-  const prefix = d.gender === 'female' ? 'الدكتورة' : 'الدكتور';
+  const prefix = (d.title === 'الدكتورة' || d.gender === 'female') ? 'الدكتورة' : 'الدكتور';
   return `${prefix} ${clean}`;
 }
 
@@ -1397,13 +1397,7 @@ function renderDoctorSectionState() {
       <div class="meta-line">العنوان: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
       <div class="meta-line">أوقات الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
       <div class="meta-line">الكشفية: <strong>${Number(d.fee).toLocaleString()} د.ع</strong></div>
-      <div class="meta-line" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span>اللقب المهني:</span>
-        <select id="myDocGenderSelect" style="width:auto; padding:5px 10px; font-size:12px;">
-          <option value="male" ${d.gender !== 'female' ? 'selected' : ''}>الدكتور</option>
-          <option value="female" ${d.gender === 'female' ? 'selected' : ''}>الدكتورة</option>
-        </select>
-      </div>
+      <div class="meta-line">اللقب المهني: <strong>${(d.title === 'الدكتورة' || d.gender === 'female') ? 'الدكتورة' : 'الدكتور'}</strong></div>
       <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? 'الاشتراك المميز VIP (دائم)' : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
       ${!isVipActive(d) && d.vipStatus !== 'pending' ? `
         <div style="margin-top:12px; padding:12px; border:1.5px solid #d4af37; border-radius:14px; background:#fffdf5;">
@@ -1416,13 +1410,6 @@ function renderDoctorSectionState() {
         </div>
       ` : ''}
     `;
-    document.getElementById('myDocGenderSelect')?.addEventListener('change', async e => {
-      try {
-        await updateDoc(doc(db, 'doctors', d.id), { gender: e.target.value });
-        showToast('تم تحديث اللقب المهني بنجاح');
-        await refreshAllData();
-      } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
-    });
     document.getElementById('copyDocCodeBtn')?.addEventListener('click', async () => {
       if (!d.activationCode) return;
       try {
@@ -1544,7 +1531,7 @@ function renderSecretaryDashboard() {
       };
       headerEl.innerHTML = `
         <div class="seat-counter-box">
-          <div class="seat-counter-title"><span>🚌</span><span>حجوزات الباص لهذا اليوم (${d.approvedCount || 0})</span></div>
+          <div class="seat-counter-title"><span>حجوزات الباص لهذا اليوم (${d.approvedCount || 0})</span></div>
           <div class="seat-counter-num">${d.approvedCount || 0}</div>
         </div>
         <div style="margin:10px 0 14px;">
@@ -1590,7 +1577,7 @@ function renderSecretaryDashboard() {
 
   headerEl.innerHTML = `
     <div class="seat-counter-box">
-      <div class="seat-counter-title"><span>🚌</span><span>حجوزات الباص لهذا اليوم</span></div>
+      <div class="seat-counter-title"><span>حجوزات الباص لهذا اليوم</span></div>
       <div class="seat-counter-num">${d.approvedCount || 0}</div>
     </div>
 
@@ -1676,133 +1663,138 @@ function renderSecretaryDashboard() {
     } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
   });
 
-  const todayStr = getLocalDateStr(0);
-  const clinicOpenNow = !isClosed;
-
-  const pendingList = state.secBookings.filter(b => {
-    if (b.status !== 'pending') return false;
-    if (b.bookingType === 'appointment') return true;
-    return !b.targetDate || (b.targetDate <= todayStr && clinicOpenNow);
-  });
-
-  const currentUnapproved = state.secBookings.filter(b => b.status === 'pending');
+  const pendingList = state.secBookings.filter(b => b.status === 'pending');
   const prevApproved = state.secBookings.filter(b => b.status === 'approved' && b.clearedByClinic !== true);
 
   const curCountEl = document.getElementById('secCurrentCount');
   const prevCountEl = document.getElementById('secPrevCount');
-  if (curCountEl) curCountEl.textContent = currentUnapproved.length;
+  if (curCountEl) curCountEl.textContent = pendingList.length;
   if (prevCountEl) prevCountEl.textContent = prevApproved.length;
   const clearPrevWrap = document.getElementById('secClearPrevWrap');
   if (clearPrevWrap) {
     clearPrevWrap.classList.toggle('hidden', !(state.secArchiveTab === 'previous' && prevApproved.length > 0));
   }
 
+  const renderPendingCardHtml = b => {
+    const isApp = b.bookingType === 'appointment';
+    const displayPatient = b.patientFullName || b.patientName || 'مراجع';
+    const actionHtml = isApp
+      ? `
+        <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
+          <div class="grid-2">
+            <input type="text" placeholder="تاريخ الحضور (مثال: 2026/12/15)" data-appdate="${b.id}" />
+            <input type="text" placeholder="الوقت (مثال: 5:00 مساءً)" data-apptime="${b.id}" />
+          </div>
+          <button type="button" data-confirm-app="${b.id}" class="btn-book sec-app-btn">تحديد الموعد وإرسال التأكيد</button>
+        </div>
+      `
+      : `
+        <div class="sec-approve-row" style="margin-top:8px;">
+          <input type="number" min="1" placeholder="رقم الباص" data-qinput="${b.id}" class="sec-queue-input" />
+          <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
+        </div>
+      `;
+    return `
+      <div class="doc-card">
+        <div class="doc-name-row">
+          <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : 'طلب جديد'} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
+          <span class="status-pill pending">بانتظار الموافقة</span>
+        </div>
+        ${isApp ? `<div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${b.patientPhone || '-'}</strong> • 📍 المحافظة: <strong>${b.patientGovernorate || '-'}</strong></div>` : ''}
+        <div>${getPaymentLabelHtml(b)}</div>
+        <div class="time-meta"><div>📅 وقت الطلب: ${formatDateTime(b.createdAt)}</div></div>
+        ${actionHtml}
+      </div>
+    `;
+  };
+
+  const bindPendingCardListeners = container => {
+    container.querySelectorAll('.sec-approve-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const bkId = btn.dataset.approveBk;
+        const b = state.secBookings.find(x => x.id === bkId);
+        const inputEl = container.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
+        const qNum = parseInt(inputEl?.value || '', 10);
+        if (!qNum || qNum < 1) {
+          showToast('يرجى إدخال رقم الباص للمراجع قبل الموافقة', 'error');
+          return;
+        }
+        try {
+          const batch = writeBatch(db);
+          batch.update(doc(db, 'bookings', bkId), {
+            status: 'approved',
+            queueNumber: qNum,
+            approvedDateStr: getLocalDateStr(0),
+            approvedAt: serverTimestamp(),
+            sessionId: d.currentSessionId || 'default',
+            countedInSession: true
+          });
+          if (!b?.countedInSession) {
+            batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
+          }
+          await batch.commit();
+          showToast(`تمت الموافقة وتحديد رقم الباص (#${qNum})`);
+        } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+      });
+    });
+
+    container.querySelectorAll('.sec-app-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const bkId = btn.dataset.confirmApp;
+        const b = state.secBookings.find(x => x.id === bkId);
+        const appDate = (container.querySelector(`[data-appdate="${bkId}"]`)?.value || '').trim();
+        const appTime = (container.querySelector(`[data-apptime="${bkId}"]`)?.value || '').trim();
+        if (!appDate || !appTime) {
+          showToast('يرجى تحديد تاريخ الحضور والوقت المناسب للمريض', 'error');
+          return;
+        }
+        try {
+          const batch = writeBatch(db);
+          batch.update(doc(db, 'bookings', bkId), {
+            status: 'approved',
+            appointmentDate: appDate,
+            appointmentTime: appTime,
+            approvedDateStr: getLocalDateStr(0),
+            approvedAt: serverTimestamp(),
+            countedInSession: true
+          });
+          if (!b?.countedInSession) {
+            batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
+          }
+          await batch.commit();
+          showToast('تم تأكيد الموعد وإرساله إلى المريض');
+        } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
+      });
+    });
+  };
+
   const pendingEl = document.getElementById('secPendingList');
   if (pendingEl) {
     if (pendingList.length === 0) {
       pendingEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات جديدة بانتظار الموافقة حالياً.</div>`;
     } else {
-      pendingEl.innerHTML = pendingList.map(b => {
-        const isApp = b.bookingType === 'appointment';
-        const displayPatient = b.patientFullName || b.patientName || 'مراجع';
-        const actionHtml = isApp
-          ? `
-            <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
-              <div class="grid-2">
-                <input type="text" placeholder="تاريخ الحضور (مثال: 2026/12/15)" data-appdate="${b.id}" />
-                <input type="text" placeholder="الوقت (مثال: 5:00 مساءً)" data-apptime="${b.id}" />
-              </div>
-              <button type="button" data-confirm-app="${b.id}" class="btn-book sec-app-btn">تحديد الموعد وإرسال التأكيد</button>
-            </div>
-          `
-          : `
-            <div class="sec-approve-row" style="margin-top:8px;">
-              <input type="number" min="1" placeholder="رقم الباص" data-qinput="${b.id}" class="sec-queue-input" />
-              <button type="button" data-approve-bk="${b.id}" class="btn-book sec-approve-btn">موافقة</button>
-            </div>
-          `;
-        return `
-          <div class="doc-card">
-            <div class="doc-name-row">
-              <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : 'طلب جديد'} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
-              <span class="status-pill pending">بانتظار الموافقة</span>
-            </div>
-            ${isApp ? `<div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${b.patientPhone || '-'}</strong> • 📍 المحافظة: <strong>${b.patientGovernorate || '-'}</strong></div>` : ''}
-            <div>${getPaymentLabelHtml(b)}</div>
-            <div class="time-meta"><div>📅 وقت الطلب: ${formatDateTime(b.createdAt)}</div></div>
-            ${actionHtml}
-          </div>
-        `;
-      }).join('');
-
-      pendingEl.querySelectorAll('.sec-approve-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const bkId = btn.dataset.approveBk;
-          const b = state.secBookings.find(x => x.id === bkId);
-          const inputEl = pendingEl.querySelector(`.sec-queue-input[data-qinput="${bkId}"]`);
-          const qNum = parseInt(inputEl?.value || '', 10);
-          if (!qNum || qNum < 1) {
-            showToast('يرجى إدخال رقم الباص للمراجع قبل الموافقة', 'error');
-            return;
-          }
-          try {
-            const batch = writeBatch(db);
-            batch.update(doc(db, 'bookings', bkId), {
-              status: 'approved',
-              queueNumber: qNum,
-              approvedDateStr: getLocalDateStr(0),
-              approvedAt: serverTimestamp(),
-              sessionId: d.currentSessionId || 'default',
-              countedInSession: true
-            });
-            if (!b?.countedInSession) {
-              batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
-            }
-            await batch.commit();
-            showToast(`تمت الموافقة وتحديد رقم الباص (#${qNum})`);
-          } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-        });
-      });
-
-      pendingEl.querySelectorAll('.sec-app-btn').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const bkId = btn.dataset.confirmApp;
-          const b = state.secBookings.find(x => x.id === bkId);
-          const appDate = (pendingEl.querySelector(`[data-appdate="${bkId}"]`)?.value || '').trim();
-          const appTime = (pendingEl.querySelector(`[data-apptime="${bkId}"]`)?.value || '').trim();
-          if (!appDate || !appTime) {
-            showToast('يرجى تحديد تاريخ الحضور والوقت المناسب للمريض', 'error');
-            return;
-          }
-          try {
-            const batch = writeBatch(db);
-            batch.update(doc(db, 'bookings', bkId), {
-              status: 'approved',
-              appointmentDate: appDate,
-              appointmentTime: appTime,
-              approvedDateStr: getLocalDateStr(0),
-              approvedAt: serverTimestamp(),
-              countedInSession: true
-            });
-            if (!b?.countedInSession) {
-              batch.update(doc(db, 'doctors', d.id), { approvedCount: increment(1) });
-            }
-            await batch.commit();
-            showToast('تم تأكيد الموعد وإرساله إلى المريض');
-          } catch (err) { showToast('خطأ: ' + (err.code || err.message), 'error'); }
-        });
-      });
+      pendingEl.innerHTML = pendingList.map(renderPendingCardHtml).join('');
+      bindPendingCardListeners(pendingEl);
     }
   }
 
   const qEl = document.getElementById('secQueueList');
-  const archiveList = state.secArchiveTab === 'previous' ? prevApproved : currentUnapproved;
-  if (archiveList.length === 0) {
-    qEl.innerHTML = `<div class="card-box" style="text-align:center;">${state.secArchiveTab === 'previous' ? 'لا توجد حجوزات سابقة مسجلة.' : 'لا توجد حجوزات حالية بانتظار الموافقة.'}</div>`;
+  if (state.secArchiveTab === 'current') {
+    if (pendingList.length === 0) {
+      qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات حالية بانتظار الموافقة.</div>`;
+      return;
+    }
+    qEl.innerHTML = pendingList.map(renderPendingCardHtml).join('');
+    bindPendingCardListeners(qEl);
     return;
   }
 
-  qEl.innerHTML = archiveList.map(b => {
+  if (prevApproved.length === 0) {
+    qEl.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات سابقة مسجلة.</div>`;
+    return;
+  }
+
+  qEl.innerHTML = prevApproved.map(b => {
     const isApp = b.bookingType === 'appointment';
     const displayPatient = b.patientFullName || b.patientName || 'مراجع';
     return `
@@ -2309,7 +2301,7 @@ function renderAdminList() {
     btn.addEventListener('click', async () => {
       const docId = btn.dataset.approveId;
       const d = state.doctors.find(x => x.id === docId);
-      const updates = { status: 'approved', isActive: true, activationCode: d?.activationCode || generate7DigitCode() };
+      const updates = { status: 'approved', isActive: true, secretaryUserId: d?.secretaryUserId || null, activationCode: d?.activationCode || generate7DigitCode() };
       if (d?.planType === 'vip') {
         const now = new Date();
         updates.isVip = true;
@@ -2840,6 +2832,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         isVip: false,
         name: document.getElementById('docNameInput').value.trim(),
         gender: document.getElementById('docGenderInput')?.value || 'male',
+        title: (document.getElementById('docGenderInput')?.value === 'female') ? 'الدكتورة' : 'الدكتور',
+        secretaryUserId: null,
         phone: normalizePhone(document.getElementById('docPhoneInput').value),
         specialty: primarySpec.mainSpecialtyName,
         mainSpecialtyId: primarySpec.mainSpecialtyId,
@@ -2910,7 +2904,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
-      const targetDoc = freshDocs.find(d => d.status === 'approved' && d.activationCode === code);
+      const targetDoc = freshDocs.find(d => d.status === 'approved' && String(d.activationCode || '').trim() === code);
       if (!targetDoc) {
         showToast('الباركود غير صحيح أو تم استخدامه مسبقاً', 'error');
         return;
