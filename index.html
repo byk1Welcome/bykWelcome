@@ -34,46 +34,28 @@
         </div>
 
         <div id="authStep1" class="card-box">
-          <h2 class="section-title">تسجيل الدخول</h2>
-          <p class="hint-text">سجّل دخولك عبر حساب Google، أو استخدم رقم الهاتف وكلمة المرور بعد تفعيل حسابك.</p>
+          <h2 class="section-title">التسجيل / الدخول</h2>
+          <p class="hint-text">سجّل دخولك أو أنشئ حسابك بسهولة وأمان عبر حساب Google فقط.</p>
           <button id="googleLoginBtn" type="button" class="btn-google">
             <span>G</span>
-            <span>الدخول عبر حساب Google (Gmail)</span>
+            <span>التسجيل / الدخول باستخدام Google</span>
           </button>
-
-          <div class="divider-or"><span>أو الدخول برقم الهاتف وكلمة المرور</span></div>
-          <div class="form-stack">
-            <input id="phoneLoginInput" type="tel" placeholder="رقم الهاتف المسجّل (077...)" dir="ltr" />
-            <input id="passPhoneLoginInput" type="password" placeholder="كلمة المرور" />
-            <button id="phoneLoginBtn" type="button" class="btn-primary">تسجيل الدخول برقم الهاتف</button>
-          </div>
-
-          <div class="divider-or"><span>أو عبر البريد الإلكتروني وكلمة المرور</span></div>
-          <div class="form-stack">
-            <input id="emailLoginInput" type="email" placeholder="البريد الإلكتروني (Gmail)" dir="ltr" />
-            <input id="passLoginInput" type="password" placeholder="كلمة المرور" />
-            <button id="emailLoginBtn" type="button" class="btn-secondary">دخول أو إنشاء حساب بالبريد الإلكتروني</button>
-          </div>
         </div>
 
         <div id="authStep2" class="card-box hidden">
-          <h2 class="section-title">إكمال الملف الشخصي (للمرة الأولى فقط)</h2>
-          <p class="hint-text">يرجى إدخال بياناتك بدقة؛ إذ لا يمكن تعديل الاسم أو رقم الهاتف أو البريد الإلكتروني لاحقاً.</p>
+          <h2 class="section-title">استكمال البيانات الأساسية</h2>
+          <p class="hint-text">البيانات الأساسية (الصورة الشخصية، الاسم الحقيقي الثلاثي، رقم الهاتف) ثابتة بعد التسجيل ولا يمكن تعديلها لاحقاً.</p>
           <div class="field-group">
-            <label>الصورة الشخصية (اختيارية)</label>
+            <label>اختيار صورة شخصية (اختيارية)</label>
             <input id="profilePhotoInput" type="file" accept="image/*" />
           </div>
           <div class="field-group">
-            <label>الاسم الكامل *</label>
+            <label>الاسم الحقيقي (الاسم الثلاثي) *</label>
             <input id="profileNameInput" type="text" placeholder="مثال: علي حسين كاظم" />
           </div>
           <div class="field-group">
-            <label>رقم الهاتف العراقي *</label>
+            <label>رقم الهاتف *</label>
             <input id="profilePhoneInput" type="tel" placeholder="07701234567" dir="ltr" />
-          </div>
-          <div id="linkPasswordGroup" class="field-group">
-            <label>تعيين كلمة مرور (للدخول لاحقاً برقم الهاتف) *</label>
-            <input id="profilePasswordInput" type="password" placeholder="6 أحرف على الأقل" />
           </div>
           <div class="field-group">
             <label>المحافظة *</label>
@@ -407,13 +389,12 @@
         <div id="bookDocSummary" class="summary-box"></div>
         <div id="bookDayGroup" class="field-group">
           <label>اختر يوم المراجعة</label>
-          <div id="bookDayGrid" class="grid-3">
+          <div id="bookDayGrid" class="grid-2">
             <button type="button" data-day="اليوم" class="day-btn active">اليوم</button>
             <button type="button" data-day="غداً" class="day-btn">غداً</button>
-            <button type="button" data-day="بعد غد" class="day-btn">بعد غد</button>
           </div>
           <p id="closedDayHint" class="hint-text hidden" style="color:#b91c1c; margin-top:6px; margin-bottom:0;">
-            العيادة مغلقة حالياً؛ يمكنك تقديم طلب الحجز ليوم غد أو بعد غد.
+            العيادة مغلقة حالياً؛ يمكنك تقديم طلب الحجز ليوم غد.
           </p>
         </div>
         <div class="field-group">
@@ -460,6 +441,11 @@
           <h4 style="font-size:15px; font-weight:800; color:#084f4e; margin-bottom:8px;">تطبيق هلا بيك</h4>
           <p style="margin-bottom:10px; line-height:1.8;">نؤمن بأن راحة المريض تبدأ من سهولة الوصول إلى الخدمة الطبية: لذلك نسعى في هلا بيك إلى تقديم تجربة صحية رقمية متطورة تختصر الوقت والجهد وتساعد المريض على تنظيم مراجعته الطبية بكل سهولة واطمئنان</p>
           <p style="font-weight:800; color:#0b6665; line-height:1.8; margin:0;">هلا بيك... احجز وأنت بمكانك واعرف دورك قبل وصولك وخلي راحتك أولويتنا</p>
+        </div>
+        <div class="form-stack" style="margin-top:4px;">
+          <a href="https://whatsapp.com/channel/0029Vb9oRuA1XqugrgOpwn0D" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-align:center; text-decoration:none;">قناة تطبيق (هلا بيك) عبر الواتساب</a>
+          <a href="https://t.me/halabiik" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-align:center; text-decoration:none;">قناة تطبيق (هلا بيك) عبر التليجرام</a>
+          <a href="https://www.facebook.com/share/1KS7TVUfVu/" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-align:center; text-decoration:none;">صفحة تطبيق (هلا بيك) عبر الفيسبوك</a>
         </div>
       </div>
     </div>
