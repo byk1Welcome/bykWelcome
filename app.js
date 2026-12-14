@@ -100,7 +100,7 @@ const ASSISTANT_QA = [
   },
   {
     q: '5. كيفية الحجز (حجز الباص) وما المعلومات الإضافية المطلوبة؟',
-    a: 'اضغط على زر «حجز» في بطاقة الطبيب، واختر يوم المراجعة (اليوم أو غداً أو بعد غد)، ثم اكتب الاسم الحقيقي الثلاثي للمريض واختر طريقة الدفع (عبر سوبر كي أو نقداً لدى السكرتير في العيادة). بعد موافقة السكرتير يظهر لك رقم الباص الخاص بك في قسم «حجوزاتي».'
+    a: 'اضغط على زر «حجز» في بطاقة الطبيب، واختر يوم المراجعة (اليوم أو غداً)، ثم اكتب الاسم الحقيقي الثلاثي للمريض واختر طريقة الدفع (عبر سوبر كي أو نقداً لدى السكرتير في العيادة). بعد موافقة السكرتير يظهر لك رقم الباص الخاص بك في قسم «حجوزاتي».'
   },
   {
     q: '6. هل الحجز والدفع نقداً عند العيادة، وعدم الحضور بعد تأكيد الحجز، يُعد مخالفة؟ وهل يؤدي تكرار هذه الحالة مرتين إلى إمكانية الوصول إلى رقم هاتفي ومحاسبتي قانونياً؟',
@@ -466,8 +466,7 @@ async function handleSignedInUser(fbUser) {
       document.getElementById('authStep1').classList.add('hidden');
       document.getElementById('authStep2').classList.remove('hidden');
       document.getElementById('completeRegBtn').classList.remove('hidden');
-      const hasPasswordProvider = fbUser.providerData.some(p => p.providerId === 'password');
-      document.getElementById('linkPasswordGroup').classList.toggle('hidden', hasPasswordProvider);
+
       if (fbUser.displayName) document.getElementById('profileNameInput').value = fbUser.displayName;
     }
   } catch (err) {
@@ -656,6 +655,25 @@ function renderSpecialties() {
   });
 }
 
+const HOME_SPECIALTY_GROUPS = {
+  'باطنية': ['باطنية', 'الطب الباطني', 'الطب العام', 'طب الأسرة', 'أمراض الصدر والجهاز التنفسي', 'أمراض الكلى', 'أمراض الجهاز الهضمي والكبد', 'الغدد الصماء والسكري', 'أمراض الدم', 'أمراض الروماتيزم والمفاصل', 'الأمراض المعدية', 'main_1', 'main_2', 'main_3', 'main_5', 'main_6', 'main_7', 'main_8', 'main_9', 'main_10', 'main_11'],
+  'أطفال': ['أطفال', 'طب الأطفال', 'طب حديثي الولادة والخدج', 'جراحة الأطفال', 'main_13', 'main_14', 'main_29'],
+  'أسنان': ['أسنان', 'طب وجراحة الأسنان', 'جراحة الوجه والفكين', 'main_31', 'main_30'],
+  'جلدية': ['جلدية', 'الأمراض الجلدية', 'جراحة التجميل والترميم', 'main_24', 'main_26'],
+  'قلبية': ['قلبية', 'أمراض القلب', 'جراحة القلب والصدر', 'جراحة الأوعية الدموية', 'main_4', 'main_27', 'main_28'],
+  'عيون': ['عيون', 'طب وجراحة العيون', 'main_23']
+};
+
+function matchesHomeSpecialtyChip(d, activeChip) {
+  if (!activeChip || activeChip === 'الكل') return true;
+  const targets = HOME_SPECIALTY_GROUPS[activeChip] || [activeChip];
+  if (targets.includes(d.specialty) || targets.includes(d.mainSpecialtyId)) return true;
+  if (Array.isArray(d.specialties)) {
+    return d.specialties.some(sp => targets.includes(sp.mainSpecialtyId) || targets.includes(sp.mainSpecialtyName));
+  }
+  return false;
+}
+
 function renderDoctors() {
   document.getElementById('activeGovTitle').textContent = state.activeGov;
   document.getElementById('govLabelCount').textContent = state.activeGov;
@@ -665,8 +683,8 @@ function renderDoctors() {
   const approvedList = state.doctors
     .filter(d => d.status === 'approved' && d.isActive === true)
     .filter(d => d.gov === state.activeGov)
-    .filter(d => state.activeSpecialty === 'الكل' || d.specialty === state.activeSpecialty)
-    .filter(d => !q || d.name.toLowerCase().includes(q) || d.clinic.toLowerCase().includes(q) || d.district.toLowerCase().includes(q));
+    .filter(d => matchesHomeSpecialtyChip(d, state.activeSpecialty))
+    .filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.clinic || '').toLowerCase().includes(q) || (d.district || '').toLowerCase().includes(q) || (d.specialty || '').toLowerCase().includes(q) || (d.subSpecialtyNames || '').toLowerCase().includes(q));
 
   const el = document.getElementById('doctorsList');
   if (approvedList.length === 0) {
@@ -748,7 +766,8 @@ function renderDoctors() {
               <h3>${d.name}</h3>
               ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
             </div>
-            <div class="doc-spec">${d.specialty}${d.subSpecialtyNames ? ` (${d.subSpecialtyNames})` : ''} • ${d.clinic}</div>
+            <div style="font-size:13px; font-weight:800; color:#084f4e; margin:2px 0;">${d.clinic}</div>
+            <div class="doc-spec">${d.specialty}${d.subSpecialtyNames ? ` — ${d.subSpecialtyNames}` : ''}</div>
             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
               <span class="status-pill ${isClosed ? 'closed' : 'open'}">
                 ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
@@ -1340,10 +1359,11 @@ function renderDoctorSectionState() {
       </div>
       <div class="meta-line">رقم الهاتف للتواصل: <strong>${d.phone || 'غير مضاف'}</strong></div>
       <div class="barcode-box">
-        <div style="font-size:11px; color:#f3e3ab; font-weight:700;">باركود التفعيل الخاص بك (حساس)</div>
-        <div class="barcode-num">${d.activationCode || '—'}</div>
-        <div style="font-size:10px; color:#e2e8f0; margin-bottom:8px;">يُستخدم هذا الباركود لتفعيل حساب السكرتير وربطه بعيادتك الخاصة الذي يعمل معك بصفة سكرتير.</div>
-        <button id="copyDocCodeBtn" type="button" class="btn-gold" style="padding:5px 12px; font-size:11px;">نسخ الباركود</button>
+        <div style="font-size:11px; color:#f3e3ab; font-weight:700;">باركود التفعيل الخاص بك (يُستخدم لمرة واحدة)</div>
+        <div class="barcode-num">${d.secretaryUserId ? 'تم استهلاك الباركود' : (d.activationCode || '—')}</div>
+        <div style="font-size:10px; color:#e2e8f0; margin-bottom:8px;">${d.secretaryUserId ? 'تم ربط العيادة بالسكرتير وانتهت صلاحية الباركود السابق.' : 'يُستخدم هذا الباركود لمرة واحدة لربط السكرتير بعيادتك مباشرة.'}</div>
+        ${!d.secretaryUserId && d.activationCode ? `<button id="copyDocCodeBtn" type="button" class="btn-gold" style="padding:5px 12px; font-size:11px;">نسخ الباركود</button>` : ''}
+        ${!d.secretaryUserId && !d.activationCode ? `<button id="regenDocCodeBtn" type="button" class="btn-gold" style="padding:5px 12px; font-size:11px;">توليد باركود جديد</button>` : ''}
       </div>
       <div class="meta-line">
         السكرتير المرتبط بالعيادة: <strong>${d.secretaryUserId ? `${d.secretaryName || 'سكرتير معتمد'} (${d.secretaryPhone || '-'})` : 'لا يوجد سكرتير مرتبط حالياً'}</strong>
@@ -1372,6 +1392,14 @@ function renderDoctorSectionState() {
       } catch {
         showToast(`باركود التفعيل: ${d.activationCode}`);
       }
+    });
+    document.getElementById('regenDocCodeBtn')?.addEventListener('click', async () => {
+      try {
+        const nextCode = generate7DigitCode();
+        await updateDoc(doc(db, 'doctors', d.id), { activationCode: nextCode });
+        showToast('تم توليد باركود حساس جديد');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر التوليد: ' + (err.code || err.message), 'error'); }
     });
     document.getElementById('unlinkSecBtn')?.addEventListener('click', async () => {
       try {
@@ -1491,7 +1519,10 @@ function renderSecretaryDashboard() {
       <h2 class="section-title" style="margin:0;">${d.name} — ${d.clinic}</h2>
       <span class="status-pill ${isClosed ? 'closed' : 'open'}">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
     </div>
-    <p class="hint-text" style="margin-bottom:10px;">إدارة عيادة: <strong>${d.name}</strong> (${d.gov})</p>
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <p class="hint-text" style="margin:0;">إدارة عيادة: <strong>${d.name}</strong> (${d.gov})</p>
+      <button id="secLeaveClinicBtn" type="button" class="btn-danger-soft" style="padding:5px 10px; font-size:11px;">مغادرة العيادة</button>
+    </div>
 
     <div class="grid-3" style="margin-bottom:8px;">
       <div>
@@ -1525,6 +1556,22 @@ function renderSecretaryDashboard() {
       </button>
     </div>
   `;
+
+  document.getElementById('secLeaveClinicBtn')?.addEventListener('click', async () => {
+    try {
+      const nextCode = generate7DigitCode();
+      await updateDoc(doc(db, 'doctors', d.id), {
+        secretaryUserId: null,
+        secretaryName: '',
+        secretaryPhone: '',
+        activationCode: nextCode
+      });
+      await updateDoc(doc(db, 'secretary_requests', state.user.uid), { status: 'unlinked' }).catch(() => {});
+      showToast('تمت مغادرة العيادة بنجاح؛ يمكنك الآن الارتباط بعيادة أخرى');
+      switchTab('viewAccount');
+      await refreshAllData();
+    } catch (err) { showToast('تعذر مغادرة العيادة: ' + (err.code || err.message), 'error'); }
+  });
 
   document.getElementById('secSaveClinicBtn').addEventListener('click', async () => {
     try {
@@ -2374,8 +2421,23 @@ function renderSecretaryRegBox() {
   if (state.secDoctor && state.secDoctor.secretaryUserId === state.user.uid) {
     box.innerHTML = `
       <h2 class="section-title" style="margin-bottom:4px;">حساب السكرتير المرتبط</h2>
-      <p class="hint-text" style="margin:0;">أنت تعمل حالياً بصفة سكرتير لدى: <strong>${state.secDoctor.name}</strong> (${state.secDoctor.clinic})</p>
+      <p class="hint-text" style="margin-bottom:8px;">أنت تعمل حالياً بصفة سكرتير لدى: <strong>${state.secDoctor.name}</strong> (${state.secDoctor.clinic})</p>
+      <button id="accLeaveClinicBtn" type="button" class="btn-danger-soft" style="width:100%;">مغادرة العيادة الحالية</button>
     `;
+    document.getElementById('accLeaveClinicBtn')?.addEventListener('click', async () => {
+      try {
+        const nextCode = generate7DigitCode();
+        await updateDoc(doc(db, 'doctors', state.secDoctor.id), {
+          secretaryUserId: null,
+          secretaryName: '',
+          secretaryPhone: '',
+          activationCode: nextCode
+        });
+        await updateDoc(doc(db, 'secretary_requests', state.user.uid), { status: 'unlinked' }).catch(() => {});
+        showToast('تمت مغادرة العيادة بنجاح');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر مغادرة العيادة: ' + (err.code || err.message), 'error'); }
+    });
     return;
   }
   const req = state.mySecRequest;
@@ -2481,60 +2543,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  document.getElementById('phoneLoginBtn').addEventListener('click', async () => {
-    const phone = normalizePhone(document.getElementById('phoneLoginInput').value);
-    const pass = document.getElementById('passPhoneLoginInput').value;
-    if (phone.length < 9 || pass.length < 6) {
-      showToast('يرجى إدخال رقم الهاتف الصحيح وكلمة المرور', 'error');
-      return;
-    }
-    try {
-      const lookupSnap = await getDoc(doc(db, 'phone_lookup', phone));
-      if (!lookupSnap.exists() || !lookupSnap.data().email) {
-        showToast('رقم الهاتف غير مرتبط بحساب مسجّل بعد', 'error');
-        return;
-      }
-      const res = await signInWithEmailAndPassword(auth, lookupSnap.data().email, pass);
-      await handleSignedInUser(res.user);
-    } catch (err) {
-      showToast('تعذر الدخول: تحقق من رقم الهاتف أو كلمة المرور', 'error');
-    }
-  });
-
-  document.getElementById('emailLoginBtn').addEventListener('click', async () => {
-    const email = document.getElementById('emailLoginInput').value.trim();
-    const pass = document.getElementById('passLoginInput').value;
-    if (!email || pass.length < 6) { showToast('أدخل بريداً إلكترونياً صحيحاً وكلمة مرور من 6 أحرف على الأقل', 'error'); return; }
-    try {
-      const res = await signInWithEmailAndPassword(auth, email, pass);
-      await handleSignedInUser(res.user);
-    } catch (err) {
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-        try {
-          const created = await createUserWithEmailAndPassword(auth, email, pass);
-          await handleSignedInUser(created.user);
-        } catch (cErr) { showToast('تحقق من البريد الإلكتروني أو كلمة المرور: ' + cErr.code, 'error'); }
-      } else {
-        showToast('خطأ في تسجيل الدخول: ' + err.code, 'error');
-      }
-    }
-  });
-
   document.getElementById('completeRegBtn').addEventListener('click', async () => {
     const u = auth.currentUser;
     if (!u || state.isSubmitting) return;
     const name = document.getElementById('profileNameInput').value.trim();
     const phone = normalizePhone(document.getElementById('profilePhoneInput').value);
     const gov = document.getElementById('profileGovSelect').value;
-    const pass = document.getElementById('profilePasswordInput').value;
-    const hasPasswordProvider = u.providerData.some(p => p.providerId === 'password');
 
-    if (name.length < 3 || phone.length < 9) {
-      showToast('يرجى إدخال الاسم الكامل ورقم الهاتف بشكل صحيح', 'error');
+    if (name.split(/\s+/).filter(Boolean).length < 3) {
+      showToast('يرجى إدخال الاسم الحقيقي الثلاثي (ثلاث كلمات على الأقل)', 'error');
       return;
     }
-    if (!hasPasswordProvider && pass.length < 6) {
-      showToast('يرجى تعيين كلمة مرور من 6 أحرف على الأقل للدخول برقم الهاتف لاحقاً', 'error');
+    if (phone.length < 10) {
+      showToast('يرجى إدخال رقم هاتف صحيح', 'error');
       return;
     }
 
@@ -2543,26 +2564,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.disabled = true;
 
     try {
-      if (!hasPasswordProvider && u.email) {
-        try {
-          const cred = EmailAuthProvider.credential(u.email, pass);
-          await linkWithCredential(u, cred);
-        } catch (linkErr) {
-          if (linkErr.code !== 'auth/provider-already-linked') throw linkErr;
-        }
-      }
-
       let photoUrl = '';
       const photoFile = document.getElementById('profilePhotoInput').files[0];
       if (photoFile) photoUrl = await compressImageFile(photoFile, 300, 0.75);
 
       const profile = { name, email: u.email || '', phone, gov, photoUrl, role: 'patient', createdAt: serverTimestamp() };
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', u.uid), profile);
-      if (u.email) {
-        batch.set(doc(db, 'phone_lookup', phone), { email: u.email, uid: u.uid });
-      }
-      await batch.commit();
+      await setDoc(doc(db, 'users', u.uid), profile);
 
       const fullProfile = { uid: u.uid, ...profile };
       saveProfileCache(fullProfile);
@@ -2730,7 +2737,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const payMethod = isApp ? 'superqi' : document.querySelector('input[name="payMethod"]:checked').value;
-      const offsetDays = state.selectedDay === 'غداً' ? 1 : (state.selectedDay === 'بعد غد' ? 2 : 0);
+      const offsetDays = state.selectedDay === 'غداً' ? 1 : 0;
       const targetDate = isApp ? '' : getLocalDateStr(offsetDays);
       const bookingRef = doc(collection(db, 'bookings'));
       const lockRef = doc(db, 'booking_locks', `${state.user.uid}_${d.id}`);
@@ -2875,22 +2882,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btn = document.getElementById('secRegSubmitBtn');
     btn.disabled = true;
     try {
-      let targetDoc = state.doctors.find(d => d.status === 'approved' && d.activationCode === code);
-      if (!targetDoc) {
-        const freshSnap = await getDocs(collection(db, 'doctors'));
-        const freshDocs = freshSnap.docs.map(x => ({ id: x.id, ...x.data() }));
-        state.doctors = freshDocs;
-        targetDoc = freshDocs.find(d => d.status === 'approved' && d.activationCode === code);
-      }
-      if (!targetDoc) {
-        showToast('باركود التفعيل غير صحيح؛ تأكد من الباركود لدى الدكتور', 'error');
+      const freshSnap = await getDocs(collection(db, 'doctors'));
+      const freshDocs = freshSnap.docs.map(x => ({ id: x.id, ...x.data() }));
+      state.doctors = freshDocs;
+
+      const alreadyLinked = freshDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid);
+      if (alreadyLinked) {
+        showToast('أنت مرتبط بعيادة أخرى حالياً؛ يجب مغادرة العيادة الحالية أولاً', 'error');
         return;
       }
-      if (targetDoc.secretaryUserId && targetDoc.secretaryUserId !== state.user.uid) {
-        showToast('هذه العيادة مرتبطة بسكرتير آخر مسبقاً', 'error');
+
+      const targetDoc = freshDocs.find(d => d.status === 'approved' && d.activationCode === code);
+      if (!targetDoc) {
+        showToast('الباركود غير صحيح أو تم استخدامه مسبقاً', 'error');
         return;
       }
-      await setDoc(doc(db, 'secretary_requests', state.user.uid), {
+      if (targetDoc.secretaryUserId) {
+        showToast('هذه العيادة مرتبطة بسكرتير آخر بالفعل', 'error');
+        return;
+      }
+
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'doctors', targetDoc.id), {
+        secretaryUserId: state.user.uid,
+        secretaryName: secName,
+        secretaryPhone: secPhone,
+        activationCode: null
+      });
+      batch.set(doc(db, 'secretary_requests', state.user.uid), {
         userId: state.user.uid,
         secName,
         secPhone,
@@ -2898,14 +2917,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         doctorId: targetDoc.id,
         doctorName: targetDoc.name,
         clinic: targetDoc.clinic,
-        status: 'pending',
+        status: 'approved',
         createdAt: serverTimestamp()
       });
+      await batch.commit();
+
       closeModal('secretaryRegModal');
-      showToast('تم إرسال طلب تسجيل السكرتير والربط بنجاح؛ بانتظار موافقة الإدارة');
+      showToast(`تم التحقق من الباركود وربطك بعيادة ${targetDoc.name} بنجاح!`);
       await refreshAllData();
+      attachRealtimeBookingListeners();
     } catch (err) {
-      showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+      showToast('تعذر الربط بالعيادة: ' + (err.code || err.message), 'error');
     } finally {
       state.isSubmitting = false;
       btn.disabled = false;
