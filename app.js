@@ -37,7 +37,7 @@ const GOVERNORATES = [
   'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
   'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
 ];
-const SPECIALTIES = ['الكل', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
+const SPECIALTIES = ['الكل', 'VIP', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
   user: null,
@@ -217,9 +217,15 @@ function toMillis(ts) {
 }
 
 function isVipActive(d) {
-  if (!d || d.isVip !== true) return false;
-  if (!d.vipExpiresAt) return true;
-  return toMillis(d.vipExpiresAt) > Date.now();
+  return Boolean(d && d.isVip === true);
+}
+
+function getDoctorDisplayName(d) {
+  if (!d) return '';
+  const raw = String(d.name || '').trim();
+  const clean = raw.replace(/^(الدكتورة|الدكتور|دكتورة|دكتور|د\.|د\s+)\s*/i, '').trim() || raw;
+  const prefix = d.gender === 'female' ? 'الدكتورة' : 'الدكتور';
+  return `${prefix} ${clean}`;
 }
 
 function formatRemainingText(remaining) {
@@ -629,6 +635,7 @@ function checkFullscreenAd() {
 
 const SPEC_ICONS = {
   'الكل': `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>`,
+  'VIP': `<svg viewBox="0 0 24 24" fill="#d4af37"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>`,
   'باطنية': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M10 12v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/><line x1="5" y1="3" x2="7" y2="3"/><line x1="13" y1="3" x2="15" y2="3"/></svg>`,
   'أطفال': `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="7" r="2.8"/><path d="M3.5 19c0-2.8 2.2-4.8 5-4.8s5 2 5 4.8v1H3.5v-1z"/><circle cx="16.5" cy="8.5" r="2.3"/><path d="M13 19c0-2.2 1.6-3.8 3.8-3.8s3.7 1.6 3.7 3.8v1H13v-1z"/></svg>`,
   'أسنان': `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 3C5 3 3.5 5 3.5 8c0 2.7 1.2 4.8 2 7.5.6 2.1 1.1 5.5 2.4 5.5 1.1 0 1.6-2.8 2.3-4.6.4-1.1 1-1.6 1.8-1.6s1.4.5 1.8 1.6c.7 1.8 1.2 4.6 2.3 4.6 1.3 0 1.8-3.4 2.4-5.5.8-2.7 2-4.8 2-7.5 0-3-1.5-5-4-5-1.5 0-2.7.7-3.5 1.4-.5.4-1.1.4-1.6 0C10.2 3.7 9 3 7.5 3z"/></svg>`,
@@ -666,6 +673,7 @@ const HOME_SPECIALTY_GROUPS = {
 
 function matchesHomeSpecialtyChip(d, activeChip) {
   if (!activeChip || activeChip === 'الكل') return true;
+  if (activeChip === 'VIP') return isVipActive(d);
   const targets = HOME_SPECIALTY_GROUPS[activeChip] || [activeChip];
   if (targets.includes(d.specialty) || targets.includes(d.mainSpecialtyId)) return true;
   if (Array.isArray(d.specialties)) {
@@ -718,12 +726,7 @@ function renderDoctors() {
 
   const vipList = approvedList.filter(d => isVipActive(d));
   const regularList = approvedList.filter(d => !isVipActive(d));
-  let orderedList = regularList;
-  if (vipList.length > 0) {
-    const slotIdx = Math.floor(Date.now() / 12000) % vipList.length;
-    const rotatedVip = [...vipList.slice(slotIdx), ...vipList.slice(0, slotIdx)];
-    orderedList = [...rotatedVip, ...regularList];
-  }
+  const orderedList = [...vipList, ...regularList];
 
   const adminFlag = isAdminUser();
   el.innerHTML = orderedList.map(d => {
@@ -763,7 +766,7 @@ function renderDoctors() {
           <div class="doc-avatar">${avatarHtml}</div>
           <div class="doc-info">
             <div class="doc-name-row">
-              <h3>${d.name}</h3>
+              <h3>${getDoctorDisplayName(d)}</h3>
               ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
             </div>
             <div style="font-size:13px; font-weight:800; color:#084f4e; margin:2px 0;">${d.clinic}</div>
@@ -1039,12 +1042,31 @@ function openBookingModal(docId, mode = 'bus') {
     }
   }
 
+  const docDisplayName = getDoctorDisplayName(docObj);
+  const docInitials = (docObj.name || 'ط').replace('د.', '').trim().slice(0, 2);
+  const docAvatarHtml = docObj.photoUrl ? `<img src="${docObj.photoUrl}" alt="${docDisplayName}" />` : docInitials;
+  const vipFlag = isVipActive(docObj);
+  const isCrossGov = Boolean(state.user?.gov && docObj.gov !== state.user.gov);
   document.getElementById('bookDocSummary').innerHTML = `
-    <strong>${docObj.name} (${docObj.specialty})</strong>
-    <span class="status-pill ${isClosed ? 'closed' : 'open'}" style="margin-right:6px;">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span><br/>
-    ${docObj.clinic} • ${docObj.gov} - ${docObj.neighborhood}<br/>
-    ${isApp ? `نوع الحجز: <strong>حجز موعد من محافظة ${state.user?.gov || '-'} (الدفع عبر سوبر كي إلزامي)</strong><br/>` : ''}
-    الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong>
+    <div class="doc-top" style="margin-bottom:8px;">
+      <div class="doc-avatar">${docAvatarHtml}</div>
+      <div class="doc-info">
+        <div class="doc-name-row">
+          <strong style="font-size:14px; color:#084f4e;">${docDisplayName}</strong>
+          ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
+        </div>
+        <div style="font-size:12px; font-weight:800; color:#0b6665; margin:2px 0;">${docObj.clinic}</div>
+        <div class="doc-spec">${docObj.specialty}${docObj.subSpecialtyNames ? ` — ${docObj.subSpecialtyNames}` : ''}</div>
+        <span class="status-pill ${isClosed ? 'closed' : 'open'}" style="margin-top:4px;">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
+      </div>
+    </div>
+    <div style="font-size:12px; color:#334155; line-height:1.75; border-top:1px solid #e2e8f0; padding-top:6px;">
+      <div>🕒 أوقات الدوام: <strong>${docObj.openTime} – ${docObj.closeTime}</strong></div>
+      <div>📍 العنوان: <strong>${docObj.gov} - ${docObj.district} - ${docObj.neighborhood}</strong></div>
+      ${!isCrossGov && docObj.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${docObj.phone}</strong></div>` : ''}
+      ${isApp ? `<div>📌 نوع الحجز: <strong>حجز موعد من محافظة ${state.user?.gov || '-'} (الدفع عبر سوبر كي إلزامي)</strong></div>` : ''}
+      <div>💳 الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong></div>
+    </div>
   `;
   const fnInput = document.getElementById('bookPatientFullName');
   if (fnInput) fnInput.value = '';
@@ -1052,14 +1074,17 @@ function openBookingModal(docId, mode = 'bus') {
 }
 
 function renderBookings() {
-  document.getElementById('bookingsCountBadge').textContent = `${state.bookings.length} حجوزات`;
+  const visibleBookings = state.bookings.filter(b => b.clearedByPatient !== true);
+  document.getElementById('bookingsCountBadge').textContent = `${visibleBookings.length} حجوزات`;
+  const clearBtn = document.getElementById('clearPatientBookingsBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', visibleBookings.length === 0);
   const el = document.getElementById('bookingsList');
-  if (state.bookings.length === 0) {
+  if (visibleBookings.length === 0) {
     el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد حجوزات مسجلة حتى الآن.</div>`;
     return;
   }
 
-  el.innerHTML = state.bookings.map(b => {
+  el.innerHTML = visibleBookings.map(b => {
     const docObj = state.doctors.find(d => d.id === b.doctorId);
     const isApp = b.bookingType === 'appointment';
     let statusClass = 'open';
@@ -1347,7 +1372,7 @@ function renderDoctorSectionState() {
       <div class="doc-top" style="margin-bottom:12px;">
         <div class="doc-avatar">${d.photoUrl ? `<img src="${d.photoUrl}" alt="${d.name}" />` : 'د'}</div>
         <div class="doc-info">
-          <h2 class="section-title" style="margin:0;">${d.name}</h2>
+          <h2 class="section-title" style="margin:0;">${getDoctorDisplayName(d)}</h2>
           <div class="doc-spec">${d.specialty} • ${d.clinic}</div>
           <span class="status-pill ${d.isActive ? 'open' : 'closed'}">
             ${d.isActive ? `معتمد ومنشور في ${d.gov}` : 'موقوف مؤقتاً من الإدارة'}
@@ -1372,18 +1397,32 @@ function renderDoctorSectionState() {
       <div class="meta-line">العنوان: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
       <div class="meta-line">أوقات الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
       <div class="meta-line">الكشفية: <strong>${Number(d.fee).toLocaleString()} د.ع</strong></div>
-      <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? `الاشتراك المميز VIP (ينتهي في ${formatDateTime(d.vipExpiresAt)})` : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
+      <div class="meta-line" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span>اللقب المهني:</span>
+        <select id="myDocGenderSelect" style="width:auto; padding:5px 10px; font-size:12px;">
+          <option value="male" ${d.gender !== 'female' ? 'selected' : ''}>الدكتور</option>
+          <option value="female" ${d.gender === 'female' ? 'selected' : ''}>الدكتورة</option>
+        </select>
+      </div>
+      <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? 'الاشتراك المميز VIP (دائم)' : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
       ${!isVipActive(d) && d.vipStatus !== 'pending' ? `
         <div style="margin-top:12px; padding:12px; border:1.5px solid #d4af37; border-radius:14px; background:#fffdf5;">
           <label style="display:block; font-size:12px; font-weight:800; color:#084f4e; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
           <button id="upgradeDetectGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
           <input id="upgradeVipLocInput" type="text" value="${d.location || (d.lat && d.lng ? `${d.lat}, ${d.lng}` : '')}" placeholder="أو الصق إحداثيات/رابط خرائط Google" dir="ltr" style="margin-bottom:8px;" />
           <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w">
-            الدفع عبر سوبر كي (50,000 د.ع) وطلب الاشتراك المميز VIP
+            الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب
           </button>
         </div>
       ` : ''}
     `;
+    document.getElementById('myDocGenderSelect')?.addEventListener('change', async e => {
+      try {
+        await updateDoc(doc(db, 'doctors', d.id), { gender: e.target.value });
+        showToast('تم تحديث اللقب المهني بنجاح');
+        await refreshAllData();
+      } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
+    });
     document.getElementById('copyDocCodeBtn')?.addEventListener('click', async () => {
       if (!d.activationCode) return;
       try {
@@ -1441,13 +1480,13 @@ function renderDoctorSectionState() {
         try {
           await updateDoc(doc(db, 'doctors', d.id), {
             vipStatus: 'pending',
-            vipFee: 50000,
+            vipFee: 100000,
             location: locRaw,
             lat: coords.lat,
             lng: coords.lng,
             vipRequestedAt: serverTimestamp()
           });
-          showToast('تم إرسال طلب الاشتراك المميز VIP بمبلغ 50,000 د.ع للإدارة');
+          showToast('تم إرسال طلب الاشتراك المميز VIP بمبلغ 100,000 د.ع للإدارة');
           await refreshAllData();
         } catch (err) { showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error'); }
       });
@@ -1469,7 +1508,7 @@ function renderSecretaryDashboard() {
       headerEl.innerHTML = `
         <h2 class="section-title" style="margin-bottom:8px;">قسم السكرتير</h2>
         <p class="hint-text" style="line-height:1.8; margin-bottom:12px;">
-          يرجى إرسال الكود إلى السكرتير الخاص بالعيادة لكي يتمكن من تفعيل حسابه والارتباط بعيادتك، وبعد موافقة الإدارة يصبح سكرتيراً رسمياً داخل التطبيق.
+          يرجى إرسال الكود إلى السكرتير الخاص بالعيادة لكي يتمكن من تفعيل حسابه والارتباط بعيادتك.
         </p>
         <div class="barcode-box">
           <div style="font-size:11px; color:#f3e3ab; font-weight:700;">باركود التفعيل الخاص بعيادتك</div>
@@ -1487,18 +1526,58 @@ function renderSecretaryDashboard() {
         }
       });
     } else {
+      const isClosedDoc = d.isOpenNow === false;
+      const docCurrentList = state.secBookings.filter(b => b.status === 'pending');
+      const docPrevList = state.secBookings.filter(b => b.status === 'approved' && b.clearedByClinic !== true);
+      const renderDocBookingCard = b => {
+        const isApp = b.bookingType === 'appointment';
+        const pName = b.patientFullName || b.patientName || 'مراجع';
+        return `
+          <div class="doc-card" style="margin-bottom:8px;">
+            <div class="doc-name-row">
+              <strong>${pName}</strong>
+              <span class="status-pill ${b.status === 'approved' ? 'open' : 'pending'}">${b.status === 'approved' ? (isApp ? 'موعد مؤكد' : `رقم الباص #${b.queueNumber || '-'}`) : 'بانتظار الموافقة'}</span>
+            </div>
+            <div class="hint-text" style="margin:0;">${isApp ? `موعد: ${b.appointmentDate || '-'} • ${b.appointmentTime || '-'}` : `${b.day || ''}${b.targetDate ? ` • ${b.targetDate}` : ''}`}</div>
+          </div>
+        `;
+      };
       headerEl.innerHTML = `
-        <h2 class="section-title" style="margin-bottom:10px;">قسم السكرتير</h2>
-        <div class="summary-box" style="margin-bottom:12px;">
-          <div style="font-weight:800; color:#084f4e; margin-bottom:6px;">معلومات السكرتير المرتبط بالعيادة:</div>
-          <div class="meta-line" style="border:none; padding:2px 0;">الاسم الثلاثي: <strong>${d.secretaryName || 'سكرتير معتمد'}</strong></div>
-          <div class="meta-line" style="border:none; padding:2px 0;">رقم الهاتف: <strong dir="ltr">${d.secretaryPhone || '-'}</strong></div>
-        </div>
         <div class="seat-counter-box">
-          <div class="seat-counter-title"><span>🪑</span><span>حجوزات المقاعد – حجوزات الباص (لهذا اليوم)</span></div>
+          <div class="seat-counter-title"><span>🚌</span><span>حجوزات الباص لهذا اليوم (${d.approvedCount || 0})</span></div>
           <div class="seat-counter-num">${d.approvedCount || 0}</div>
         </div>
+        <div style="margin:10px 0 14px;">
+          <button id="docSecToggleCloseBtn" type="button" class="${isClosedDoc ? 'btn-open-soft' : 'btn-danger-soft'}" style="width:100%;">
+            ${isClosedDoc ? 'فتح العيادة' : 'إغلاق العيادة'}
+          </button>
+        </div>
+        <h3 class="sub-heading" style="margin-bottom:8px;">الحجز الحالي (${docCurrentList.length})</h3>
+        <div style="margin-bottom:14px;">
+          ${docCurrentList.length ? docCurrentList.map(renderDocBookingCard).join('') : `<div class="hint-text" style="text-align:center;">لا توجد حجوزات حالية بانتظار الموافقة.</div>`}
+        </div>
+        <h3 class="sub-heading" style="margin-bottom:8px;">الحجز السابق (${docPrevList.length})</h3>
+        <div>
+          ${docPrevList.length ? docPrevList.map(renderDocBookingCard).join('') : `<div class="hint-text" style="text-align:center;">لا توجد حجوزات سابقة.</div>`}
+        </div>
       `;
+      document.getElementById('docSecToggleCloseBtn')?.addEventListener('click', async () => {
+        try {
+          if (isClosedDoc) {
+            await updateDoc(doc(db, 'doctors', d.id), {
+              isOpenNow: true,
+              approvedCount: 0,
+              isPaused: false,
+              isDelayed: false,
+              currentSessionId: String(Date.now())
+            });
+            showToast('تم فتح العيادة');
+          } else {
+            await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: false });
+            showToast('تم إغلاق العيادة', 'warn');
+          }
+        } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
+      });
     }
     return;
   }
@@ -1511,18 +1590,15 @@ function renderSecretaryDashboard() {
 
   headerEl.innerHTML = `
     <div class="seat-counter-box">
-      <div class="seat-counter-title"><span>🪑</span><span>حجوزات المقاعد</span></div>
+      <div class="seat-counter-title"><span>🚌</span><span>حجوزات الباص لهذا اليوم</span></div>
       <div class="seat-counter-num">${d.approvedCount || 0}</div>
     </div>
 
     <div class="doc-name-row" style="margin-bottom:6px;">
-      <h2 class="section-title" style="margin:0;">${d.name} — ${d.clinic}</h2>
+      <h2 class="section-title" style="margin:0;">${getDoctorDisplayName(d)} — ${d.clinic}</h2>
       <span class="status-pill ${isClosed ? 'closed' : 'open'}">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
     </div>
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-      <p class="hint-text" style="margin:0;">إدارة عيادة: <strong>${d.name}</strong> (${d.gov})</p>
-      <button id="secLeaveClinicBtn" type="button" class="btn-danger-soft" style="padding:5px 10px; font-size:11px;">مغادرة العيادة</button>
-    </div>
+    <p class="hint-text" style="margin:0 0 10px;">إدارة عيادة: <strong>${getDoctorDisplayName(d)}</strong> (${d.gov})</p>
 
     <div class="grid-3" style="margin-bottom:8px;">
       <div>
@@ -1556,22 +1632,6 @@ function renderSecretaryDashboard() {
       </button>
     </div>
   `;
-
-  document.getElementById('secLeaveClinicBtn')?.addEventListener('click', async () => {
-    try {
-      const nextCode = generate7DigitCode();
-      await updateDoc(doc(db, 'doctors', d.id), {
-        secretaryUserId: null,
-        secretaryName: '',
-        secretaryPhone: '',
-        activationCode: nextCode
-      });
-      await updateDoc(doc(db, 'secretary_requests', state.user.uid), { status: 'unlinked' }).catch(() => {});
-      showToast('تمت مغادرة العيادة بنجاح؛ يمكنك الآن الارتباط بعيادة أخرى');
-      switchTab('viewAccount');
-      await refreshAllData();
-    } catch (err) { showToast('تعذر مغادرة العيادة: ' + (err.code || err.message), 'error'); }
-  });
 
   document.getElementById('secSaveClinicBtn').addEventListener('click', async () => {
     try {
@@ -1625,15 +1685,17 @@ function renderSecretaryDashboard() {
     return !b.targetDate || (b.targetDate <= todayStr && clinicOpenNow);
   });
 
-  const getApprovedDay = b => b.approvedDateStr || toLocalDateStr(b.approvedAt) || b.targetDate || todayStr;
-  const approvedAll = state.secBookings.filter(b => b.status === 'approved');
-  const currentApproved = approvedAll.filter(b => getApprovedDay(b) >= todayStr);
-  const prevApproved = approvedAll.filter(b => getApprovedDay(b) < todayStr);
+  const currentUnapproved = state.secBookings.filter(b => b.status === 'pending');
+  const prevApproved = state.secBookings.filter(b => b.status === 'approved' && b.clearedByClinic !== true);
 
   const curCountEl = document.getElementById('secCurrentCount');
   const prevCountEl = document.getElementById('secPrevCount');
-  if (curCountEl) curCountEl.textContent = currentApproved.length;
+  if (curCountEl) curCountEl.textContent = currentUnapproved.length;
   if (prevCountEl) prevCountEl.textContent = prevApproved.length;
+  const clearPrevWrap = document.getElementById('secClearPrevWrap');
+  if (clearPrevWrap) {
+    clearPrevWrap.classList.toggle('hidden', !(state.secArchiveTab === 'previous' && prevApproved.length > 0));
+  }
 
   const pendingEl = document.getElementById('secPendingList');
   if (pendingEl) {
@@ -1734,9 +1796,9 @@ function renderSecretaryDashboard() {
   }
 
   const qEl = document.getElementById('secQueueList');
-  const archiveList = state.secArchiveTab === 'previous' ? prevApproved : currentApproved;
+  const archiveList = state.secArchiveTab === 'previous' ? prevApproved : currentUnapproved;
   if (archiveList.length === 0) {
-    qEl.innerHTML = `<div class="card-box" style="text-align:center;">${state.secArchiveTab === 'previous' ? 'لا توجد حجوزات سابقة مسجلة.' : 'لا توجد حجوزات حالية مؤكدة لهذا اليوم.'}</div>`;
+    qEl.innerHTML = `<div class="card-box" style="text-align:center;">${state.secArchiveTab === 'previous' ? 'لا توجد حجوزات سابقة مسجلة.' : 'لا توجد حجوزات حالية بانتظار الموافقة.'}</div>`;
     return;
   }
 
@@ -1786,24 +1848,6 @@ function renderAdminList() {
         </div>
       </div>
     `).join('');
-  } else if (state.adminTab === 'secretaries') {
-    const list = state.secretaryRequests.filter(r => r.status === 'pending');
-    if (list.length === 0) {
-      el.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات تسجيل سكرتير جديدة حالياً.</div>`;
-      return;
-    }
-    el.innerHTML = list.map(r => `
-      <div class="doc-card">
-        <strong>السكرتير: ${r.secName}</strong>
-        <div class="hint-text" style="margin:0;">الهاتف: <span dir="ltr">${r.secPhone}</span></div>
-        <div class="hint-text" style="margin:0;">العيادة المطلوبة: <strong>${r.doctorName}</strong> (${r.clinic})</div>
-        <div class="hint-text" style="margin:0;">باركود التفعيل المُدخل: <strong dir="ltr">${r.activationCode}</strong></div>
-        <div class="grid-2">
-          <button type="button" data-approve-sec="${r.id}" class="btn-book approve-sec-btn">موافقة وربط السكرتير</button>
-          <button type="button" data-reject-sec="${r.id}" class="btn-danger-soft reject-sec-btn">رفض الطلب</button>
-        </div>
-      </div>
-    `).join('');
   } else if (state.adminTab === 'vip') {
     const activeVips = state.doctors.filter(d => isVipActive(d));
     const vipRequests = state.doctors.filter(d => d.vipStatus === 'pending');
@@ -1824,9 +1868,9 @@ function renderAdminList() {
             <strong>${d.name} (${d.specialty})</strong>
             <span class="vip-badge">طلب VIP جديد</span>
           </div>
-          <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • قيمة الاشتراك: <strong>50,000 د.ع شهرياً</strong></div>
+          <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • قيمة الاشتراك: <strong>100,000 د.ع (دائم)</strong></div>
           <div class="grid-2">
-            <button type="button" data-vip-approve="${d.id}" class="btn-book vip-approve-btn">تفعيل VIP (30 يوماً)</button>
+            <button type="button" data-vip-approve="${d.id}" class="btn-book vip-approve-btn">تفعيل VIP الدائم</button>
             <button type="button" data-vip-reject="${d.id}" class="btn-danger-soft vip-reject-btn">رفض الطلب</button>
           </div>
         </div>
@@ -1839,27 +1883,18 @@ function renderAdminList() {
     } else {
       vipHtml += vipAll.map(d => {
         const activeNow = isVipActive(d);
-        const hist = Array.isArray(d.vipHistory) ? d.vipHistory : [];
         return `
           <div class="doc-card ${activeNow ? 'vip-card' : ''}">
             <div class="doc-name-row">
-              <strong>${d.name} (${d.specialty})</strong>
-              <span class="status-pill ${activeNow ? 'open' : 'closed'}">${activeNow ? 'VIP نشط' : 'منتهي / متوقف'}</span>
+              <strong>${getDoctorDisplayName(d)} (${d.specialty})</strong>
+              <span class="status-pill ${activeNow ? 'open' : 'closed'}">${activeNow ? 'VIP دائم نشط' : 'متوقف'}</span>
             </div>
-            <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الاشتراك: <strong>50,000 د.ع</strong></div>
+            <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الاشتراك: <strong>100,000 د.ع (دائم)</strong></div>
             <div class="time-meta">
-              <div>📅 بداية الاشتراك: ${formatDateTime(d.vipStartAt)}</div>
-              <div>⏳ انتهاء الاشتراك: ${formatDateTime(d.vipExpiresAt)}</div>
-              <div>🔁 عدد التجديدات: <strong>${hist.length}</strong></div>
+              <div>📅 تاريخ التفعيل: ${formatDateTime(d.vipStartAt)}</div>
             </div>
-            ${hist.length > 0 ? `
-              <div class="summary-box" style="padding:8px; font-size:11px;">
-                <strong>سجل التجديدات:</strong><br/>
-                ${hist.map(h => `• ${h.type || 'تجديد'} — ${Number(h.amount || 50000).toLocaleString()} د.ع (${formatDateTime(h.date)})`).join('<br/>')}
-              </div>
-            ` : ''}
             <div class="grid-2">
-              <button type="button" data-vip-renew="${d.id}" class="btn-book vip-renew-btn">${activeNow ? 'تجديد 30 يوماً' : 'تفعيل VIP (30 يوماً)'}</button>
+              ${!activeNow ? `<button type="button" data-vip-renew="${d.id}" class="btn-book vip-renew-btn">تفعيل VIP الدائم</button>` : ''}
               ${activeNow ? `<button type="button" data-vip-stop="${d.id}" class="btn-danger-soft vip-stop-btn">إيقاف VIP</button>` : ''}
             </div>
           </div>
@@ -2277,13 +2312,12 @@ function renderAdminList() {
       const updates = { status: 'approved', isActive: true, activationCode: d?.activationCode || generate7DigitCode() };
       if (d?.planType === 'vip') {
         const now = new Date();
-        const exp = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
         updates.isVip = true;
         updates.vipStatus = 'active';
-        updates.vipFee = 50000;
+        updates.vipFee = 100000;
         updates.vipStartAt = now.toISOString();
-        updates.vipExpiresAt = exp.toISOString();
-        updates.vipHistory = [{ date: now.toISOString(), amount: 50000, type: 'اشتراك جديد' }];
+        updates.vipExpiresAt = null;
+        updates.vipHistory = [{ date: now.toISOString(), amount: 100000, type: 'اشتراك دائم' }];
       }
       await updateDoc(doc(db, 'doctors', docId), updates);
       showToast('تمت الموافقة ونشر الطبيب في محافظته');
@@ -2324,19 +2358,17 @@ function renderAdminList() {
       const docId = btn.dataset.vipApprove || btn.dataset.vipRenew;
       const d = state.doctors.find(x => x.id === docId);
       const now = new Date();
-      const baseMs = isVipActive(d) ? toMillis(d.vipExpiresAt) : now.getTime();
-      const exp = new Date(baseMs + 30 * 24 * 60 * 60 * 1000);
       const prevHist = Array.isArray(d?.vipHistory) ? d.vipHistory : [];
-      const newEntry = { date: now.toISOString(), amount: 50000, type: prevHist.length ? 'تجديد اشتراك' : 'تفعيل اشتراك' };
+      const newEntry = { date: now.toISOString(), amount: 100000, type: 'تفعيل اشتراك دائم' };
       await updateDoc(doc(db, 'doctors', docId), {
         isVip: true,
         vipStatus: 'active',
-        vipFee: 50000,
-        vipStartAt: isVipActive(d) && d.vipStartAt ? d.vipStartAt : now.toISOString(),
-        vipExpiresAt: exp.toISOString(),
+        vipFee: 100000,
+        vipStartAt: d?.vipStartAt || now.toISOString(),
+        vipExpiresAt: null,
         vipHistory: [...prevHist, newEntry]
       });
-      showToast('تم تفعيل الاشتراك المميز VIP لمدة 30 يوماً');
+      showToast('تم تفعيل الاشتراك المميز VIP الدائم بنجاح');
       await refreshAllData();
     });
   });
@@ -2421,23 +2453,8 @@ function renderSecretaryRegBox() {
   if (state.secDoctor && state.secDoctor.secretaryUserId === state.user.uid) {
     box.innerHTML = `
       <h2 class="section-title" style="margin-bottom:4px;">حساب السكرتير المرتبط</h2>
-      <p class="hint-text" style="margin-bottom:8px;">أنت تعمل حالياً بصفة سكرتير لدى: <strong>${state.secDoctor.name}</strong> (${state.secDoctor.clinic})</p>
-      <button id="accLeaveClinicBtn" type="button" class="btn-danger-soft" style="width:100%;">مغادرة العيادة الحالية</button>
+      <p class="hint-text" style="margin:0;">أنت تعمل حالياً بصفة سكرتير لدى: <strong>${getDoctorDisplayName(state.secDoctor)}</strong> (${state.secDoctor.clinic})</p>
     `;
-    document.getElementById('accLeaveClinicBtn')?.addEventListener('click', async () => {
-      try {
-        const nextCode = generate7DigitCode();
-        await updateDoc(doc(db, 'doctors', state.secDoctor.id), {
-          secretaryUserId: null,
-          secretaryName: '',
-          secretaryPhone: '',
-          activationCode: nextCode
-        });
-        await updateDoc(doc(db, 'secretary_requests', state.user.uid), { status: 'unlinked' }).catch(() => {});
-        showToast('تمت مغادرة العيادة بنجاح');
-        await refreshAllData();
-      } catch (err) { showToast('تعذر مغادرة العيادة: ' + (err.code || err.message), 'error'); }
-    });
     return;
   }
   const req = state.mySecRequest;
@@ -2693,7 +2710,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         lat: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lat ?? null,
         lng: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lng ?? null,
         photoUrl, licensePhotoUrl,
-        paymentMethod: 'superqi', paymentFee: 25000,
+        paymentMethod: 'free', paymentFee: 0,
         status: 'pending', isActive: false, isOpenNow: true, createdAt: serverTimestamp()
       });
       closeModal('pharmacyModal');
@@ -2806,7 +2823,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const primarySpec = specsPayload[0];
 
       const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
-      const regFee = planType === 'vip' ? 50000 : 25000;
+      const regFee = planType === 'vip' ? 100000 : 0;
       const docLocRaw = (document.getElementById('docLocationInput')?.value || '').trim();
       const docCoords = state.tempDocCoords || parseLatLng(docLocRaw);
       if (planType === 'vip' && !docCoords) {
@@ -2822,6 +2839,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         vipStatus: planType === 'vip' ? 'pending' : 'none',
         isVip: false,
         name: document.getElementById('docNameInput').value.trim(),
+        gender: document.getElementById('docGenderInput')?.value || 'male',
         phone: normalizePhone(document.getElementById('docPhoneInput').value),
         specialty: primarySpec.mainSpecialtyName,
         mainSpecialtyId: primarySpec.mainSpecialtyId,
@@ -2842,7 +2860,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         status: 'pending', isActive: false, isOpenNow: true,
         approvedCount: 0, currentQueueNumber: 0, isPaused: false, isDelayed: false, currentSessionId: String(Date.now()), createdAt: serverTimestamp()
       });
-      showToast('تم الدفع عبر سوبر كي؛ سيتم مراجعة طلبك من قبل الإدارة');
+      showToast(planType === 'vip' ? 'تم الدفع عبر سوبر كي؛ سيتم مراجعة طلبك من قبل الإدارة' : 'تم إرسال طلب التسجيل؛ سيتم مراجعته من قبل الإدارة');
       await refreshAllData();
     } catch (err) {
       showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
@@ -3133,17 +3151,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     r.addEventListener('change', () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
-      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (50,000 د.ع) وإرسال الطلب' : 'الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب';
+      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب' : 'إرسال طلب التسجيل';
       if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
     });
   });
 
-  setInterval(() => {
-    const homeEl = document.getElementById('viewHome');
-    if (state.user && homeEl && !homeEl.classList.contains('hidden')) {
-      renderDoctors();
-    }
-  }, 12000);
+  document.getElementById('clearPatientBookingsBtn')?.addEventListener('click', async () => {
+    const visibleBookings = state.bookings.filter(b => b.clearedByPatient !== true);
+    if (visibleBookings.length === 0) return;
+    try {
+      const batch = writeBatch(db);
+      visibleBookings.forEach(b => {
+        batch.update(doc(db, 'bookings', b.id), { clearedByPatient: true });
+      });
+      await batch.commit();
+      showToast('تم محو سجل الحجوزات بنجاح');
+    } catch (err) { showToast('تعذر محو سجل الحجوزات: ' + (err.code || err.message), 'error'); }
+  });
+
+  document.getElementById('secClearPrevBookingsBtn')?.addEventListener('click', async () => {
+    const prevApproved = state.secBookings.filter(b => b.status === 'approved' && b.clearedByClinic !== true);
+    if (prevApproved.length === 0) return;
+    try {
+      const batch = writeBatch(db);
+      prevApproved.forEach(b => {
+        batch.update(doc(db, 'bookings', b.id), { clearedByClinic: true });
+      });
+      await batch.commit();
+      showToast('تم محو سجل الحجوزات السابقة بنجاح');
+    } catch (err) { showToast('تعذر محو السجل: ' + (err.code || err.message), 'error'); }
+  });
 
   onAuthStateChanged(auth, async user => {
     if (user) {
