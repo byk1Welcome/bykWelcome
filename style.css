@@ -956,3 +956,138 @@ body {
   gap: 6px;
   align-items: center;
 }
+
+
+/* Hero Login Design (matching reference) */
+.auth-screen {
+  background:
+    radial-gradient(circle at 50% 38%, rgba(14, 159, 157, 0.14), transparent 52%),
+    linear-gradient(180deg, #064d4c 0%, #eaf6f6 12%, #f5fbfb 56%, #d9efef 88%, #064d4c 100%);
+  position: relative;
+  overflow: hidden;
+}
+.auth-hero-brand {
+  margin: 4px 0 12px;
+}
+.auth-hero-icon {
+  width: 78px;
+  height: 78px;
+  border-radius: 22px;
+  border: 2px solid #d4af37;
+  box-shadow: 0 8px 20px rgba(8, 79, 78, 0.22);
+}
+.auth-hero-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: #064b4a;
+  margin-top: 2px;
+  letter-spacing: -0.5px;
+}
+.auth-gold-line {
+  width: 72%;
+  height: 3px;
+  margin: 4px auto 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #d4af37 35%, #f5d67b 50%, #d4af37 65%, transparent);
+}
+.auth-ribbon-pill {
+  background: linear-gradient(180deg, #ffffff 0%, #f7fbfb 100%);
+  border: 2px solid #d4af37;
+  border-radius: 20px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #064b4a;
+  line-height: 1.75;
+  box-shadow: 0 6px 16px rgba(8, 79, 78, 0.10);
+}
+.auth-pulse-wrap {
+  margin: 10px auto 2px;
+  display: flex;
+  justify-content: center;
+}
+.auth-google-card {
+  position: relative;
+  margin-top: 22px;
+  padding: 30px 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbfb 100%);
+  border: 2px solid #d4af37;
+  box-shadow: 0 10px 24px rgba(8, 79, 78, 0.14);
+  text-align: center;
+}
+.auth-card-badge {
+  position: absolute;
+  top: -23px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0b6665, #0e8a88);
+  border: 2.5px solid #d4af37;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(8, 79, 78, 0.25);
+}
+.auth-google-msg {
+  font-size: 14px;
+  font-weight: 800;
+  color: #1e293b;
+  line-height: 1.75;
+  margin-bottom: 14px;
+}
+.google-word {
+  font-family: 'Cairo', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.2px;
+}
+.btn-google-pill {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 2px solid #d4af37;
+  background: #ffffff;
+  color: #064b4a;
+  font-family: 'Cairo', sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.22);
+}
+.google-g-svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.google-pill-sep {
+  width: 1.5px;
+  height: 22px;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+.google-pill-label {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.google-pill-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #084f4e;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  flex-shrink: 0;
+}

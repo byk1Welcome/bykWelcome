@@ -27,18 +27,46 @@
     <!-- شاشة تسجيل الدخول والإعداد الأولي -->
     <section id="authScreen" class="auth-screen hidden">
       <div class="auth-top">
-        <div class="brand-box">
-          <div class="brand-icon"><img src="icon-192.png" alt="هلا بيك" style="width:100%; height:100%; object-fit:cover; border-radius:18px;" /></div>
-          <h1 class="brand-title">هلا بيك _ Welcome</h1>
-          <p class="brand-sub">المنصة الطبية لحجز العيادات والصيدليات في العراق</p>
+        <div class="brand-box auth-hero-brand">
+          <div class="brand-icon auth-hero-icon"><img src="icon-192.png" alt="هلا بيك" style="width:100%; height:100%; object-fit:cover; border-radius:20px;" /></div>
+          <h1 class="brand-title auth-hero-title">هلا بيك</h1>
+          <div class="auth-gold-line"></div>
+          <div class="auth-ribbon-pill">
+            احجز وأنت بمكانك، واعرف دورك قبل وصولك،<br/>وخلي راحتك أولويتنا
+          </div>
+          <div class="auth-pulse-wrap" aria-hidden="true">
+            <svg viewBox="0 0 120 56" width="120" height="56" fill="none">
+              <path d="M60 49C60 49 34 33 34 18.5C34 11.5 39.5 6 46.5 6C51.2 6 55.4 8.6 57.6 12.4L60 16.5L62.4 12.4C64.6 8.6 68.8 6 73.5 6C80.5 6 86 11.5 86 18.5C86 33 60 49 60 49Z" fill="rgba(14,124,123,0.16)" stroke="#0e9f9d" stroke-width="2.2"/>
+              <path d="M40 24H50L54 15L59 33L64 20L68 24H80" stroke="#0b6665" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
         </div>
 
-        <div id="authStep1" class="card-box">
-          <h2 class="section-title">التسجيل / الدخول</h2>
-          <p class="hint-text">سجّل دخولك أو أنشئ حسابك بسهولة وأمان عبر حساب Google فقط.</p>
-          <button id="googleLoginBtn" type="button" class="btn-google">
-            <span>G</span>
-            <span>التسجيل / الدخول باستخدام Google</span>
+        <div id="authStep1" class="auth-google-card">
+          <div class="auth-card-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="#fff">
+              <circle cx="9.5" cy="8.5" r="3"/>
+              <path d="M4 18c0-2.8 2.5-4.8 5.5-4.8s5.5 2 5.5 4.8v1H4v-1z"/>
+              <circle cx="16.5" cy="9.5" r="2.2"/>
+              <path d="M14.5 18c0-1.9 1.5-3.3 3.5-3.3s3 1.4 3 3.3v1h-6.5v-1z"/>
+            </svg>
+          </div>
+          <p class="auth-google-msg">
+            سجل دخولك أو أنشئ حسابك بسهولة وأمان<br/>
+            عبر حساب <span class="google-word"><span style="color:#4285F4;">G</span><span style="color:#EA4335;">o</span><span style="color:#FBBC05;">o</span><span style="color:#4285F4;">g</span><span style="color:#34A853;">l</span><span style="color:#EA4335;">e</span></span>
+          </p>
+          <button id="googleLoginBtn" type="button" class="btn-google-pill">
+            <span class="google-g-svg" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+              </svg>
+            </span>
+            <span class="google-pill-sep"></span>
+            <span class="google-pill-label">التسجيل / الدخول باستخدام Google</span>
+            <span class="google-pill-arrow">←</span>
           </button>
         </div>
 
@@ -138,7 +166,10 @@
       <main id="viewBookings" class="view-panel hidden pad-page">
         <div class="page-head">
           <h2>حجوزاتي ومواعيدي</h2>
-          <span id="bookingsCountBadge" class="pill-badge">0 حجوزات</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button id="clearPatientBookingsBtn" type="button" class="btn-danger-soft" style="padding:5px 10px; font-size:11px;">محو سجل الحجوزات</button>
+            <span id="bookingsCountBadge" class="pill-badge">0 حجوزات</span>
+          </div>
         </div>
         <div id="bookingsList" class="cards-stack"></div>
       </main>
@@ -148,9 +179,15 @@
         <!-- حالة 1: استمارة التسجيل -->
         <div id="docFormCard" class="card-box">
           <h2 class="section-title">تسجيل طبيب وعيادة جديدة</h2>
-          <p class="hint-text">يرجى تعبئة البيانات وإرفاق صورة هوية نقابة الأطباء بوضوح، ثم إتمام الدفع عبر سوبر كي لمراجعة الطلب من قبل الإدارة.</p>
+          <p class="hint-text">يرجى تعبئة البيانات وإرفاق صورة هوية نقابة الأطباء بوضوح لمراجعة الطلب من قبل الإدارة.</p>
           <form id="docRegForm" class="form-stack">
-            <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: د. مهند كريم)" required />
+            <div class="grid-2">
+              <input id="docNameInput" type="text" placeholder="اسم الطبيب (مثال: مهند كريم علي)" required />
+              <select id="docGenderInput" required>
+                <option value="male">ذكر (الدكتور)</option>
+                <option value="female">أنثى (الدكتورة)</option>
+              </select>
+            </div>
             <input id="docPhoneInput" type="tel" placeholder="رقم الهاتف للتواصل (اختياري - للسكرتير/العيادة)" />
             <div class="field-group" style="margin-bottom:0;">
               <label>التخصص الرئيسي والتخصص الفرعي *</label>
@@ -182,15 +219,15 @@
                 <label class="pay-option">
                   <input type="radio" name="docPlan" value="standard" checked />
                   <div>
-                    <div>التسجيل الاعتيادي — 25,000 د.ع</div>
+                    <div>التسجيل الاعتيادي</div>
                     <span class="hint-text" style="margin:0;">ظهور اعتيادي ضمن قائمة أطباء محافظتك</span>
                   </div>
                 </label>
                 <label class="pay-option vip-option">
                   <input type="radio" name="docPlan" value="vip" />
                   <div>
-                    <div>التسجيل المميز VIP — 50,000 د.ع شهرياً <span class="vip-badge-inline">VIP</span></div>
-                    <span class="hint-text" style="margin:0;">ظهور ترويجي مميز في مقدمة قائمة الأطباء</span>
+                    <div>التسجيل المميز VIP — 100,000 د.ع <span class="vip-badge-inline">VIP</span></div>
+                    <span class="hint-text" style="margin:0;">ظهور دائم ومميز في مقدمة قائمة الأطباء</span>
                   </div>
                 </label>
               </div>
@@ -201,7 +238,7 @@
               <input id="docLocationInput" type="text" placeholder="أو الصق إحداثيات/رابط خرائط Google (مثال: 30.5085, 47.7804)" dir="ltr" />
               <p id="docCoordsPreview" class="hint-text hidden" style="margin:6px 0 0; color:#15803d; font-weight:700;"></p>
             </div>
-            <button id="docSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب</button>
+            <button id="docSubmitBtn" type="submit" class="btn-primary">إرسال طلب التسجيل</button>
           </form>
         </div>
 
@@ -234,6 +271,9 @@
           <div class="sec-archive-tabs">
             <button id="secTabCurrentBtn" type="button" class="sec-tab-btn active">الحجز الحالي <span id="secCurrentCount" class="sec-tab-count">0</span></button>
             <button id="secTabPrevBtn" type="button" class="sec-tab-btn">الحجز السابق <span id="secPrevCount" class="sec-tab-count">0</span></button>
+          </div>
+          <div id="secClearPrevWrap" class="hidden" style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+            <button id="secClearPrevBookingsBtn" type="button" class="btn-danger-soft" style="padding:5px 10px; font-size:11px;">محو سجل الحجوزات</button>
           </div>
           <div id="secQueueList" class="cards-stack"></div>
         </div>
@@ -282,7 +322,6 @@
           <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
           <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
           <button type="button" data-atab="vip" class="atab-btn">اشتراكات VIP</button>
-          <button type="button" data-atab="secretaries" class="atab-btn">طلبات السكرتير</button>
           <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
           <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
           <button type="button" data-atab="hospitals" class="atab-btn">المستشفيات</button>
@@ -344,7 +383,7 @@
           <h3>أظهر الصيدلية داخل هلا بيك</h3>
           <button id="closePharmModalBtn" type="button" class="close-btn">✕</button>
         </div>
-        <p class="hint-text" style="margin:0;">أدخل بيانات الصيدلية وأرفق هوية نقابة الصيادلة، ثم أكمل اشتراك 25,000 د.ع عبر سوبر كي لمراجعة الإدارة.</p>
+        <p class="hint-text" style="margin:0;">أدخل بيانات الصيدلية وأرفق هوية نقابة الصيادلة لمراجعة الإدارة.</p>
         <form id="pharmRegForm" class="form-stack">
           <input id="pharmNameInput" type="text" placeholder="اسم الصيدلية *" required />
           <input id="pharmPhoneInput" type="tel" placeholder="رقم هاتف الصيدلية للتواصل (اختياري)" dir="ltr" />
@@ -374,7 +413,7 @@
             <label>صورة هوية نقابة الصيادلة / المستمسك *</label>
             <input id="pharmLicenseInput" type="file" accept="image/*" required />
           </div>
-          <button id="pharmSubmitBtn" type="submit" class="btn-primary">الدفع عبر سوبر كي (25,000 د.ع) وإرسال الطلب</button>
+          <button id="pharmSubmitBtn" type="submit" class="btn-primary">إرسال طلب إظهار الصيدلية</button>
         </form>
       </div>
     </div>
