@@ -217,11 +217,7 @@
             </div>
             <div class="field-group">
               <label>اختر باقة التسجيل *</label>
-              <div class="field-group">
-          <label>ملاحظة طبية خاصة للطبيب (اختياري – مشفرة طرفياً 🔒)</label>
-          <textarea id="bookMedicalNoteInput" rows="2" placeholder="اكتب أي أعراض أو ملاحظة طبية سرية لا يقرؤها سوى الطبيب المختص..."></textarea>
-        </div>
-        <div class="pay-options">
+              <div class="pay-options">
                 <label class="pay-option">
                   <input type="radio" name="docPlan" value="standard" checked />
                   <div>
@@ -304,23 +300,6 @@
         <!-- قسم تسجيل سكرتير (مجاناً) -->
         <div id="secRegEntryBox" class="card-box"></div>
 
-        <!-- قسم الأمان والتشفير الطرفي (E2EE) -->
-        <div id="e2eeAccountBox" class="card-box">
-          <div class="page-head" style="margin-bottom:6px;">
-            <h2 class="section-title" style="margin:0;">الأمان والتشفير الطرفي (E2EE)</h2>
-            <span id="e2eeKeyVersionBadge" class="pill-badge">v1</span>
-          </div>
-          <p id="e2eeKeyStatusText" class="hint-text" style="margin-bottom:8px;">جاري فحص مفاتيح التشفير المحلية...</p>
-          <p class="hint-text" style="margin-bottom:10px; color:#92400e; background:#fef3c7; padding:8px 10px; border-radius:10px; font-size:11.5px;">
-            ملاحظة خصوصية (Zero-Knowledge): تُحفظ مفاتيح التشفير على جهازك فقط، ولا تملك الإدارة أو أي طرف آخر مفتاحاً لفك تشفير ملاحظاتك الطبية الخاصة. يُنصح بحفظ نسخة احتياطية مشفرة.
-          </p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="e2eeExportBackupBtn" type="button" class="btn-secondary" style="flex:1; min-width:140px; font-size:12px;">تصدير نسخة احتياطية</button>
-            <button id="e2eeImportBackupBtn" type="button" class="btn-secondary" style="flex:1; min-width:140px; font-size:12px;">استيراد نسخة احتياطية</button>
-            <button id="e2eeRotateKeyBtn" type="button" class="btn-gold" style="flex:1; min-width:130px; font-size:12px;">تدوير المفاتيح</button>
-          </div>
-          <input id="e2eeBackupFileInput" type="file" accept=".json,.halabik-key,application/json" class="hidden" />
-        </div>
 
         <!-- قسم الإدارة الحصري لبريد bykwelcome@gmail.com -->
         <div id="adminEntryBox" class="card-box hidden admin-box">
