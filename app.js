@@ -10,6 +10,12 @@ import {
   query, where, serverTimestamp, writeBatch, onSnapshot, increment
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { normalizeArabic, buildDefaultSpecialtiesList } from './specialties_data.js';
+import {
+  escapeHtml, ensureIdentityKeys, rotateIdentityKeys,
+  encryptMedicalPayload, decryptMedicalPayload,
+  createEncryptedKeyBackup, restoreEncryptedKeyBackup,
+  generateSecureToken
+} from './crypto_e2ee.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDgxnhQUC94lIfG6UU4jZhqDraO5VRfFUg",
@@ -78,7 +84,9 @@ const state = {
   docSpecialtyGroups: [{ mainSpecialtyId: '', subSpecialtyIds: [], noSub: false, mainOpen: false, subOpen: false, mainQuery: '', subQuery: '' }],
   adminSpecSearch: '',
   currentAd: null,
-  adShownThisSession: false
+  adShownThisSession: false,
+  adminSessionId: null,
+  e2eeKeyVersion: 1
 };
 
 const ASSISTANT_QA = [
@@ -245,7 +253,103 @@ function showToast(msg, type = 'info') {
 }
 
 function isAdminUser() {
-  return (state.user?.email || '').toLowerCase() === ADMIN_EMAIL;
+  const cu = auth.currentUser;
+  if (!cu || !cu.email || cu.emailVerified !== true) return false;
+  if (cu.email.toLowerCase() !== ADMIN_EMAIL) return false;
+  if (state.user?.uid && state.user.uid !== cu.uid) return false;
+  return true;
+}
+
+async function logAdminAudit(action, targetType = '', targetId = '', details = '') {
+  if (!isAdminUser()) return;
+  try {
+    await addDoc(collection(db, 'admin_audit_logs'), {
+      adminUid: auth.currentUser.uid,
+      adminEmail: auth.currentUser.email,
+      sessionId: state.adminSessionId || 'unknown',
+      action,
+      targetType,
+      targetId,
+      details: String(details || '').slice(0, 300),
+      createdAt: serverTimestamp()
+    });
+  } catch (_) {}
+}
+
+async function ensureAdminSession() {
+  if (!isAdminUser() || state.adminSessionId) return;
+  try {
+    const sid = generateSecureToken(16);
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    await setDoc(doc(db, 'admin_sessions', sid), {
+      sessionId: sid,
+      uid: auth.currentUser.uid,
+      email: auth.currentUser.email,
+      deviceInfo: (navigator.userAgent || '').slice(0, 140),
+      active: true,
+      createdAt: serverTimestamp(),
+      expiresAt
+    });
+    state.adminSessionId = sid;
+    await logAdminAudit('admin_login', 'session', sid, 'تسجيل دخول جلسة الإدارة');
+  } catch (_) {}
+}
+
+function updateE2eeStatusUi(version, ready) {
+  const statusEl = document.getElementById('e2eeKeyStatusText');
+  const badgeEl = document.getElementById('e2eeKeyVersionBadge');
+  if (badgeEl) badgeEl.textContent = `v${version || 1}`;
+  if (statusEl) {
+    statusEl.textContent = ready
+      ? 'مفاتيح التشفير الطرفي (ECDH P-256 + AES-256-GCM) نشطة ومحمية داخل الجهاز.'
+      : 'تعذر تفعيل مخزن المفاتيح على هذا المتصفح.';
+  }
+}
+
+async function initUserE2eeKeys(profile) {
+  if (!profile?.uid || !auth.currentUser) return;
+  try {
+    const res = await ensureIdentityKeys(profile.uid, profile.e2eeKeyVersion || 1);
+    if (!res) { updateE2eeStatusUi(1, false); return; }
+    state.e2eeKeyVersion = res.keyVersion;
+    updateE2eeStatusUi(res.keyVersion, true);
+    const samePub = JSON.stringify(profile.e2eePublicKey || null) === JSON.stringify(res.publicKeyJwk);
+    if (!samePub || profile.e2eeKeyVersion !== res.keyVersion) {
+      await updateDoc(doc(db, 'users', profile.uid), {
+        e2eePublicKey: res.publicKeyJwk,
+        e2eeKeyVersion: res.keyVersion
+      }).catch(() => {});
+    }
+    if (state.myDoctorProfile?.id) {
+      const docSame = JSON.stringify(state.myDoctorProfile.e2eePublicKey || null) === JSON.stringify(res.publicKeyJwk);
+      if (!docSame || state.myDoctorProfile.e2eeKeyVersion !== res.keyVersion) {
+        await updateDoc(doc(db, 'doctors', state.myDoctorProfile.id), {
+          e2eePublicKey: res.publicKeyJwk,
+          e2eeKeyVersion: res.keyVersion
+        }).catch(() => {});
+      }
+    }
+  } catch (_) {
+    updateE2eeStatusUi(1, false);
+  }
+}
+
+async function hydrateEncryptedNoteBlocks(containerEl) {
+  if (!containerEl || !state.user?.uid) return;
+  const nodes = containerEl.querySelectorAll('[data-e2ee-bk-id]');
+  for (const node of nodes) {
+    const bkId = node.getAttribute('data-e2ee-bk-id');
+    const bk = state.bookings.find(x => x.id === bkId) || state.secBookings.find(x => x.id === bkId);
+    if (!bk?.e2eePayload) continue;
+    const dec = await decryptMedicalPayload(bk.e2eePayload, state.user.uid);
+    if (dec && !dec._locked && dec.medicalNote) {
+      node.textContent = `🔒 ملاحظة طبية مشفرة: ${dec.medicalNote}`;
+      node.style.color = '#084f4e';
+    } else if (dec?._locked) {
+      node.textContent = '🔒 ملاحظة طبية سرية (مشفرة للطبيب والمريض فقط)';
+      node.style.color = '#64748b';
+    }
+  }
 }
 
 function saveProfileCache(profile) {
@@ -493,7 +597,7 @@ async function enterMainApp(profile, skipFetch = false) {
 
   const avatarEl = document.getElementById('accUserAvatar');
   if (profile.photoUrl) {
-    avatarEl.innerHTML = `<img src="${profile.photoUrl}" alt="${profile.name}" />`;
+    avatarEl.innerHTML = `<img src="${escapeHtml(profile.photoUrl)}" alt="${escapeHtml(profile.name)}" />`;
   } else {
     avatarEl.textContent = (profile.name || 'م').trim().slice(0, 2);
   }
@@ -510,6 +614,8 @@ async function enterMainApp(profile, skipFetch = false) {
   if (!skipFetch) {
     await refreshAllData();
     attachRealtimeBookingListeners();
+    initUserE2eeKeys(profile);
+    if (isAdminUser()) ensureAdminSession();
   }
 }
 
@@ -1111,8 +1217,9 @@ function renderBookings() {
           <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : (b.queueNumber ? `رقم الباص #${b.queueNumber}` : 'بانتظار تحديد رقم الباص')}</strong>
           <span class="status-pill ${statusClass}">${statusText}</span>
         </div>
-        <div><strong>${b.doctorName}</strong> — ${b.clinic} ${!isApp ? `(${b.day}${b.targetDate ? ` • ${b.targetDate}` : ''})` : ''}</div>
-        ${b.patientFullName ? `<div class="hint-text" style="margin:0;">اسم المراجع: <strong>${b.patientFullName}</strong></div>` : ''}
+        <div><strong>${escapeHtml(b.doctorName)}</strong> — ${escapeHtml(b.clinic)} ${!isApp ? `(${escapeHtml(b.day)}${b.targetDate ? ` • ${escapeHtml(b.targetDate)}` : ''})` : ''}</div>
+        ${b.patientFullName ? `<div class="hint-text" style="margin:0;">اسم المراجع: <strong>${escapeHtml(b.patientFullName)}</strong></div>` : ''}
+        ${b.e2eePayload ? `<div class="hint-text" data-e2ee-bk-id="${escapeHtml(b.id)}" style="margin:2px 0; font-size:11.5px; font-weight:700;">🔒 جاري فك تشفير الملاحظة الطبية...</div>` : ''}
         ${isApp && b.status === 'approved' ? `
           <div class="summary-box" style="padding:10px;">
             <strong>تفاصيل الموعد المؤكد:</strong><br/>
@@ -1131,6 +1238,7 @@ function renderBookings() {
       </div>
     `;
   }).join('');
+  hydrateEncryptedNoteBlocks(el);
 }
 
 function getActiveMainSpecialties() {
@@ -1450,7 +1558,16 @@ function renderDoctorSectionState() {
           secretaryPhone: '',
           activationCode: nextCode
         });
-        showToast('تم فك ارتباط السكرتير وتوليد باركود جديد');
+        if (state.user?.uid) {
+          try {
+            const rot = await rotateIdentityKeys(state.user.uid);
+            state.e2eeKeyVersion = rot.keyVersion;
+            updateE2eeStatusUi(rot.keyVersion, true);
+            await updateDoc(doc(db, 'users', state.user.uid), { e2eePublicKey: rot.publicKeyJwk, e2eeKeyVersion: rot.keyVersion }).catch(() => {});
+            await updateDoc(doc(db, 'doctors', d.id), { e2eePublicKey: rot.publicKeyJwk, e2eeKeyVersion: rot.keyVersion }).catch(() => {});
+          } catch (_) {}
+        }
+        showToast('تم فك ارتباط السكرتير وتوليد باركود جديد وتدوير مفتاح التشفير');
         await refreshAllData();
       } catch (err) { showToast('تعذر فك الارتباط: ' + (err.code || err.message), 'error'); }
     });
@@ -1727,7 +1844,8 @@ function renderSecretaryDashboard() {
           <strong>${isApp ? 'حجز موعد (محافظة أخرى)' : 'طلب جديد'} • ${displayPatient} ${!isApp ? `(${b.day})` : ''}</strong>
           <span class="status-pill pending">بانتظار الموافقة</span>
         </div>
-        ${isApp ? `<div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${b.patientPhone || '-'}</strong> • 📍 المحافظة: <strong>${b.patientGovernorate || '-'}</strong></div>` : ''}
+        ${isApp ? `<div class="hint-text" style="margin:0;">📱 الهاتف: <strong dir="ltr">${escapeHtml(b.patientPhone || '-')}</strong> • 📍 المحافظة: <strong>${escapeHtml(b.patientGovernorate || '-')}</strong></div>` : ''}
+        ${b.e2eePayload ? `<div class="hint-text" data-e2ee-bk-id="${escapeHtml(b.id)}" style="margin:2px 0; font-size:11.5px; font-weight:700;">🔒 جاري التحقق من الملاحظة الطبية...</div>` : ''}
         <div>${getPaymentLabelHtml(b)}</div>
         <div class="time-meta"><div>📅 وقت الطلب: ${formatDateTime(b.createdAt)}</div></div>
         ${actionHtml}
@@ -1802,6 +1920,7 @@ function renderSecretaryDashboard() {
     } else {
       pendingEl.innerHTML = pendingList.map(renderPendingCardHtml).join('');
       bindPendingCardListeners(pendingEl);
+      hydrateEncryptedNoteBlocks(pendingEl);
     }
   }
 
@@ -1813,6 +1932,7 @@ function renderSecretaryDashboard() {
     }
     qEl.innerHTML = pendingList.map(renderPendingCardHtml).join('');
     bindPendingCardListeners(qEl);
+    hydrateEncryptedNoteBlocks(qEl);
     return;
   }
 
@@ -2316,6 +2436,75 @@ function renderAdminList() {
         await refreshAllData();
       });
     }
+  } else if (state.adminTab === 'security') {
+    el.innerHTML = `<div class="card-box" style="text-align:center;">جاري تحميل الجلسات وسجل التدقيق الأمني...</div>`;
+    (async () => {
+      try {
+        const [sessSnap, auditSnap] = await Promise.all([
+          getDocs(collection(db, 'admin_sessions')),
+          getDocs(collection(db, 'admin_audit_logs'))
+        ]);
+        const sessions = sessSnap.docs.map(x => ({ id: x.id, ...x.data() }))
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        const logs = auditSnap.docs.map(x => ({ id: x.id, ...x.data() }))
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
+          .slice(0, 25);
+
+        let secHtml = `<h3 class="section-title" style="margin:4px 0;">جلسات الإدارة النشطة والسابقة</h3>`;
+        if (sessions.length === 0) {
+          secHtml += `<div class="card-box" style="text-align:center;">لا توجد جلسات مسجلة بعد.</div>`;
+        } else {
+          secHtml += sessions.slice(0, 12).map(s => {
+            const isCurrent = s.id === state.adminSessionId;
+            const isActive = s.active !== false;
+            return `
+              <div class="doc-card">
+                <div class="doc-name-row">
+                  <strong>${isCurrent ? 'الجلسة الحالية' : 'جلسة إدارة'} (${escapeHtml(s.id.slice(0, 8))})</strong>
+                  <span class="status-pill ${isActive ? 'open' : 'closed'}">${isActive ? 'نشطة' : 'ملغاة'}</span>
+                </div>
+                <div class="hint-text" style="margin:0; font-size:11px;">الجهاز: ${escapeHtml(s.deviceInfo || '-')}</div>
+                <div class="time-meta"><div>📅 البدء: ${formatDateTime(s.createdAt)}</div></div>
+                ${isActive && !isCurrent ? `<button type="button" data-revoke-sid="${escapeHtml(s.id)}" class="btn-danger-soft revoke-admin-sess-btn" style="margin-top:6px;">إلغاء وإيقاف هذه الجلسة</button>` : ''}
+              </div>
+            `;
+          }).join('');
+        }
+
+        secHtml += `<h3 class="section-title" style="margin:12px 0 4px;">سجل التدقيق الأمني (Audit Logs)</h3>`;
+        if (logs.length === 0) {
+          secHtml += `<div class="card-box" style="text-align:center;">لا توجد أحداث مسجلة بعد.</div>`;
+        } else {
+          secHtml += logs.map(l => `
+            <div class="doc-card" style="padding:10px 12px;">
+              <div class="doc-name-row">
+                <strong>${escapeHtml(l.action || '-')}</strong>
+                <span class="pill-badge">${escapeHtml(l.targetType || 'system')}</span>
+              </div>
+              ${l.details ? `<div class="hint-text" style="margin:2px 0 0;">${escapeHtml(l.details)}</div>` : ''}
+              <div class="time-meta"><div>🕒 ${formatDateTime(l.createdAt)}</div></div>
+            </div>
+          `).join('');
+        }
+        el.innerHTML = secHtml;
+        el.querySelectorAll('.revoke-admin-sess-btn').forEach(b => {
+          b.addEventListener('click', async () => {
+            const sid = b.dataset.revokeSid;
+            try {
+              await updateDoc(doc(db, 'admin_sessions', sid), { active: false, revokedAt: serverTimestamp() });
+              await logAdminAudit('revoke_session', 'session', sid, 'إيقاف جلسة إدارة أخرى');
+              showToast('تم إلغاء الجلسة بنجاح');
+              renderAdminList();
+            } catch (err) {
+              showToast('تعذر إلغاء الجلسة: ' + (err.code || err.message), 'error');
+            }
+          });
+        });
+      } catch (err) {
+        el.innerHTML = `<div class="card-box" style="text-align:center; color:#b91c1c;">تعذر تحميل بيانات الأمان: ${escapeHtml(err.code || err.message)}</div>`;
+      }
+    })();
+    return;
   }
 
   el.querySelectorAll('.zoom-trigger').forEach(img => {
@@ -2339,6 +2528,7 @@ function renderAdminList() {
         updates.vipHistory = [{ date: now.toISOString(), amount: 100000, type: 'اشتراك دائم' }];
       }
       await updateDoc(doc(db, 'doctors', docId), updates);
+      await logAdminAudit('approve_doctor', 'doctor', docId, d?.name || docId);
       showToast('تمت الموافقة ونشر الطبيب في محافظته');
       await refreshAllData();
     });
@@ -2607,7 +2797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const photoFile = document.getElementById('profilePhotoInput').files[0];
       if (photoFile) photoUrl = await compressImageFile(photoFile, 300, 0.75);
 
-      const profile = { name, email: u.email || '', phone, gov, photoUrl, role: 'patient', createdAt: serverTimestamp() };
+      const profile = { uid: u.uid, name, email: u.email || '', phone, gov, photoUrl, role: 'patient', createdAt: serverTimestamp() };
       await setDoc(doc(db, 'users', u.uid), profile);
 
       const fullProfile = { uid: u.uid, ...profile };
@@ -2787,9 +2977,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       const lockRef = doc(db, 'booking_locks', `${state.user.uid}_${d.id}`);
       const paymentRef = payMethod === 'superqi' ? `SQ-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}` : '';
 
+      const medicalNote = (document.getElementById('bookMedicalNoteInput')?.value || '').trim();
+      let e2eePayload = null;
+      if (medicalNote) {
+        const recipients = {};
+        if (d.userId && d.e2eePublicKey) recipients[d.userId] = d.e2eePublicKey;
+        try {
+          e2eePayload = await encryptMedicalPayload(state.user.uid, { medicalNote }, recipients);
+        } catch (encErr) {
+          showToast('تعذر تشفير الملاحظة الطبية: ' + (encErr.message || ''), 'error');
+          state.isSubmitting = false;
+          btn.disabled = false;
+          return;
+        }
+      }
+
       const batch = writeBatch(db);
       batch.set(lockRef, { patientId: state.user.uid, doctorId: d.id, bookingId: bookingRef.id, createdAt: serverTimestamp() });
-      batch.set(bookingRef, {
+      const bookingData = {
         doctorId: d.id, doctorName: d.name, clinic: d.clinic,
         bookingType: state.bookingMode,
         patientId: state.user.uid, patientName: state.user.name || 'مريض', patientFullName: fullName,
@@ -2800,9 +3005,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         paymentRef,
         paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
         status: 'pending', createdAt: serverTimestamp()
-      });
+      };
+      if (e2eePayload) bookingData.e2eePayload = e2eePayload;
+      batch.set(bookingRef, bookingData);
       await batch.commit();
 
+      const noteEl = document.getElementById('bookMedicalNoteInput');
+      if (noteEl) noteEl.value = '';
       closeModal('bookingModal');
       showToast('تم إرسال طلب الحجز! انتظر موافقة السكرتير');
       switchTab('viewBookings');
@@ -3142,6 +3351,79 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
   document.getElementById('closeZoomBtn').addEventListener('click', () => closeModal('imageZoomModal'));
+
+  document.getElementById('e2eeExportBackupBtn')?.addEventListener('click', async () => {
+    if (!state.user?.uid) return;
+    const pass = window.prompt('أدخل عبارة مرور قوية (8 أحرف على الأقل) لحماية النسخة الاحتياطية لمفاتيحك:');
+    if (!pass) return;
+    if (pass.length < 8) { showToast('يجب أن تكون عبارة المرور 8 أحرف على الأقل', 'error'); return; }
+    try {
+      showToast('جاري إنشاء النسخة الاحتياطية المشفرة...');
+      const res = await createEncryptedKeyBackup(state.user.uid, pass, (state.e2eeKeyVersion || 1) + 1);
+      state.e2eeKeyVersion = res.keyVersion;
+      updateE2eeStatusUi(res.keyVersion, true);
+      await updateDoc(doc(db, 'users', state.user.uid), { e2eePublicKey: res.publicKeyJwk, e2eeKeyVersion: res.keyVersion }).catch(() => {});
+      if (state.myDoctorProfile?.id) {
+        await updateDoc(doc(db, 'doctors', state.myDoctorProfile.id), { e2eePublicKey: res.publicKeyJwk, e2eeKeyVersion: res.keyVersion }).catch(() => {});
+      }
+      const blob = new Blob([JSON.stringify(res.backupPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `halabik_keys_v${res.keyVersion}.halabik-key.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('تم تنزيل النسخة الاحتياطية المشفرة بنجاح');
+    } catch (err) {
+      showToast('تعذر إنشاء النسخة الاحتياطية: ' + (err.message || ''), 'error');
+    }
+  });
+
+  document.getElementById('e2eeImportBackupBtn')?.addEventListener('click', () => {
+    document.getElementById('e2eeBackupFileInput')?.click();
+  });
+
+  document.getElementById('e2eeBackupFileInput')?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !state.user?.uid) return;
+    const pass = window.prompt('أدخل عبارة المرور الخاصة بهذه النسخة الاحتياطية:');
+    if (!pass) return;
+    try {
+      const text = await file.text();
+      const res = await restoreEncryptedKeyBackup(state.user.uid, text, pass);
+      state.e2eeKeyVersion = res.keyVersion;
+      updateE2eeStatusUi(res.keyVersion, true);
+      await updateDoc(doc(db, 'users', state.user.uid), { e2eePublicKey: res.publicKeyJwk, e2eeKeyVersion: res.keyVersion }).catch(() => {});
+      if (state.myDoctorProfile?.id) {
+        await updateDoc(doc(db, 'doctors', state.myDoctorProfile.id), { e2eePublicKey: res.publicKeyJwk, e2eeKeyVersion: res.keyVersion }).catch(() => {});
+      }
+      showToast('تم استيراد مفاتيح التشفير وتفعيلها بنجاح');
+      renderBookings();
+      renderSecretaryDashboard();
+    } catch (err) {
+      showToast('تعذر استيراد النسخة: ' + (err.message || ''), 'error');
+    }
+  });
+
+  document.getElementById('e2eeRotateKeyBtn')?.addEventListener('click', async () => {
+    if (!state.user?.uid) return;
+    if (!window.confirm('هل تريد تدوير مفاتيح التشفير وتوليد مفتاح جديد؟ ستبقى البيانات القديمة مقروءة إذا احتفظت بنسخة احتياطية.')) return;
+    try {
+      const rot = await rotateIdentityKeys(state.user.uid);
+      state.e2eeKeyVersion = rot.keyVersion;
+      updateE2eeStatusUi(rot.keyVersion, true);
+      await updateDoc(doc(db, 'users', state.user.uid), { e2eePublicKey: rot.publicKeyJwk, e2eeKeyVersion: rot.keyVersion }).catch(() => {});
+      if (state.myDoctorProfile?.id) {
+        await updateDoc(doc(db, 'doctors', state.myDoctorProfile.id), { e2eePublicKey: rot.publicKeyJwk, e2eeKeyVersion: rot.keyVersion }).catch(() => {});
+      }
+      showToast(`تم تدوير المفاتيح إلى الإصدار v${rot.keyVersion}`);
+    } catch (err) {
+      showToast('تعذر تدوير المفاتيح: ' + (err.message || ''), 'error');
+    }
+  });
 
   document.getElementById('logoutBtn').addEventListener('click', async () => {
     if (state.unsubDoctors) { state.unsubDoctors(); state.unsubDoctors = null; }
