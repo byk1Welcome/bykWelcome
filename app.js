@@ -9,6 +9,9 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   query, where, serverTimestamp, writeBatch, onSnapshot, increment
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import {
+  getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 import { normalizeArabic, buildDefaultSpecialtiesList } from './specialties_data.js';
 import {
   escapeHtml, ensureIdentityKeys, rotateIdentityKeys,
@@ -36,6 +39,7 @@ initializeAppCheck(app, {
 });
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
 
 const GOVERNORATES = [
@@ -84,6 +88,7 @@ const state = {
   docSpecialtyGroups: [{ mainSpecialtyId: '', subSpecialtyIds: [], noSub: false, mainOpen: false, subOpen: false, mainQuery: '', subQuery: '' }],
   adminSpecSearch: '',
   currentAd: null,
+  videoAds: { items: [], isPaused: false },
   adShownThisSession: false,
   activeSessionId: null,
   adminSessionId: null,
@@ -244,6 +249,224 @@ function formatRemainingText(remaining) {
   if (remaining <= 10) return `باقي أمامك ${remaining} مراجعين`;
   return `باقي أمامك ${remaining} مراجعاً`;
 }
+
+
+const videoAdEngine = {
+  items: [],
+  isPaused: false,
+  currentIndex: 0,
+  durations: {},
+  leftHomeAt: null,
+  leftVideoTime: 0,
+  initialized: false,
+  retryTimer: null,
+  isUploading: false,
+
+  getPlayer() {
+    return document.getElementById('homeVideoAdPlayer');
+  },
+
+  init() {
+    if (this.initialized) return;
+    const v = this.getPlayer();
+    if (!v) return;
+    this.initialized = true;
+
+    v.addEventListener('loadedmetadata', () => {
+      const item = this.items[this.currentIndex];
+      if (item && Number.isFinite(v.duration) && v.duration > 0) {
+        this.durations[item.id] = v.duration;
+      }
+    });
+
+    v.addEventListener('ended', () => {
+      if (this.isPaused || this.items.length === 0) {
+        this.showCoverOnly();
+        return;
+      }
+      const nextIdx = (this.currentIndex + 1) % this.items.length;
+      this.playIndex(nextIdx, 0);
+    });
+
+    v.addEventListener('error', () => {
+      this.showCoverOnly();
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      if (!this.isPaused && this.items.length > 0 && navigator.onLine) {
+        this.retryTimer = setTimeout(() => {
+          if (this.items.length > 1) {
+            this.playIndex((this.currentIndex + 1) % this.items.length, 0);
+          } else {
+            this.playIndex(this.currentIndex, 0);
+          }
+        }, 4000);
+      }
+    });
+
+    window.addEventListener('online', () => {
+      if (!this.isPaused && this.items.length > 0 && state.currentTab === 'viewHome') {
+        const vEl = this.getPlayer();
+        if (vEl && vEl.classList.contains('hidden')) {
+          this.playIndex(this.currentIndex, 0);
+        }
+      }
+    });
+  },
+
+  showCoverOnly() {
+    const v = this.getPlayer();
+    if (!v) return;
+    v.classList.add('hidden');
+    try { v.pause(); } catch (_) {}
+  },
+
+  syncPlaylist(playlistData) {
+    this.init();
+    const rawItems = Array.isArray(playlistData?.items) ? playlistData.items : [];
+    const sorted = [...rawItems]
+      .filter(x => x && x.url)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
+    const paused = Boolean(playlistData?.isPaused);
+
+    const prevItem = this.items[this.currentIndex];
+    const sameTrackPlaying =
+      !paused &&
+      sorted.length > 0 &&
+      prevItem &&
+      sorted[this.currentIndex]?.id === prevItem.id &&
+      sorted[this.currentIndex]?.url === prevItem.url;
+
+    this.items = sorted;
+    this.isPaused = paused;
+
+    if (this.isPaused || this.items.length === 0) {
+      this.currentIndex = 0;
+      const v = this.getPlayer();
+      if (v) {
+        try { v.removeAttribute('src'); v.load(); } catch (_) {}
+      }
+      this.showCoverOnly();
+      return;
+    }
+
+    if (this.currentIndex >= this.items.length) {
+      this.currentIndex = 0;
+    }
+
+    if (sameTrackPlaying) {
+      const v = this.getPlayer();
+      const cur = this.items[this.currentIndex];
+      if (v && cur) {
+        v.muted = !cur.soundEnabled;
+        v.volume = cur.soundEnabled ? 1 : 0;
+      }
+      return;
+    }
+
+    this.playIndex(this.currentIndex, 0);
+  },
+
+  playIndex(idx, startAtSec = 0) {
+    this.init();
+    const v = this.getPlayer();
+    if (!v) return;
+    if (this.isPaused || this.items.length === 0 || !navigator.onLine) {
+      this.showCoverOnly();
+      return;
+    }
+
+    const safeIdx = ((idx % this.items.length) + this.items.length) % this.items.length;
+    this.currentIndex = safeIdx;
+    const item = this.items[safeIdx];
+    if (!item?.url) {
+      this.showCoverOnly();
+      return;
+    }
+
+    const wantSound = Boolean(item.soundEnabled);
+    v.muted = !wantSound;
+    v.volume = wantSound ? 1 : 0;
+    v.controls = false;
+
+    const sameSrc = v.getAttribute('data-ad-id') === item.id && v.src === item.url;
+    if (!sameSrc) {
+      v.setAttribute('data-ad-id', item.id);
+      v.src = item.url;
+    }
+
+    const seekAndPlay = () => {
+      if (startAtSec > 0.2 && Number.isFinite(v.duration) && v.duration > 1) {
+        v.currentTime = Math.min(startAtSec, Math.max(0, v.duration - 0.3));
+      }
+      v.classList.remove('hidden');
+      const p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          v.muted = true;
+          v.volume = 0;
+          v.play().catch(() => this.showCoverOnly());
+        });
+      }
+    };
+
+    if (sameSrc && v.readyState >= 1) {
+      seekAndPlay();
+    } else {
+      const onMeta = () => {
+        v.removeEventListener('loadedmetadata', onMeta);
+        seekAndPlay();
+      };
+      v.addEventListener('loadedmetadata', onMeta, { once: true });
+      v.classList.remove('hidden');
+      const p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          v.muted = true;
+          v.volume = 0;
+          v.play().catch(() => {});
+        });
+      }
+    }
+  },
+
+  onTabChanged(newTabId) {
+    const v = this.getPlayer();
+    if (!v || this.isPaused || this.items.length === 0) return;
+
+    if (newTabId !== 'viewHome') {
+      if (this.leftHomeAt === null) {
+        this.leftHomeAt = Date.now();
+        this.leftVideoTime = Number.isFinite(v.currentTime) ? v.currentTime : 0;
+      }
+      return;
+    }
+
+    if (this.leftHomeAt !== null) {
+      const elapsedSec = Math.max(0, (Date.now() - this.leftHomeAt) / 1000);
+      const startOffset = this.leftVideoTime;
+      this.leftHomeAt = null;
+
+      if (!v.paused && !v.ended && v.readyState >= 2) {
+        return;
+      }
+
+      let remaining = startOffset + elapsedSec;
+      let idx = this.currentIndex;
+      let guard = 0;
+      while (guard < this.items.length * 4) {
+        const curItem = this.items[idx];
+        const dur = this.durations[curItem?.id] || 15;
+        if (remaining < dur) {
+          this.playIndex(idx, remaining);
+          return;
+        }
+        remaining -= dur;
+        idx = (idx + 1) % this.items.length;
+        guard++;
+      }
+      this.playIndex(idx, 0);
+    }
+  }
+};
 
 function showToast(msg, type = 'info') {
   const el = document.createElement('div');
@@ -820,12 +1043,13 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
       getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
+      getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
       getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
@@ -836,6 +1060,10 @@ async function refreshAllData() {
       state.specialtyRequests = spReqSnap ? spReqSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
     }
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
+    state.videoAds = videoAdSnap && videoAdSnap.exists()
+      ? { items: videoAdSnap.data().items || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
+      : { items: [], isPaused: false };
+    videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
     if (isAdminUser()) {
       const srSnap = await getDocs(collection(db, 'secretary_requests')).catch(() => null);
@@ -2544,7 +2772,64 @@ function renderAdminList() {
           <img src="${ad.imageUrl}" style="width:100%; max-height:280px; object-fit:contain; border-radius:12px; margin-bottom:10px; background:#000;" />
           <button id="deleteCurrentAdBtn" type="button" class="btn-danger-soft full-w">حذف الإعلان الحالي</button>
         </div>
-      ` : `<div class="card-box" style="text-align:center;">لا يوجد إعلان نشط حالياً.</div>`}
+      ` : `<div class="card-box" style="text-align:center;">لا يوجد إعلان مصوّر نشط حالياً.</div>`}
+
+      <div class="card-box" style="margin-top:12px;">
+        <div class="page-head" style="margin-bottom:6px;">
+          <h3 class="section-title" style="margin:0;">إعلانات الفيديو (الصفحة الرئيسية 3:1)</h3>
+          <span class="pill-badge">${(state.videoAds?.items || []).length} فيديو</span>
+        </div>
+        <p class="hint-text">تعمل الفيديوهات تلقائياً بالتسلسل وبشكل دائري. عند إيقافها أو عدم وجود فيديو تظهر صورة الغلاف «هلا بيك».</p>
+
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <button id="toggleVideoAdsPauseBtn" type="button" class="${state.videoAds?.isPaused ? 'btn-book' : 'btn-danger-soft'}" style="width:100%;">
+            ${state.videoAds?.isPaused ? 'استئناف تشغيل إعلانات الفيديو' : 'إيقاف إعلانات الفيديو مؤقتاً'}
+          </button>
+        </div>
+
+        <div class="field-group">
+          <label>رفع فيديو إعلاني جديد (MP4 أو WebM - حد أقصى 25 ميجابايت)</label>
+          <input id="adminVideoFileInput" type="file" accept="video/mp4,video/webm" />
+        </div>
+        <div class="field-group">
+          <label>أو رابط فيديو مباشر (اختياري عند عدم استخدام الرفع المباشر)</label>
+          <input id="adminVideoUrlInput" type="url" placeholder="https://.../ad.mp4" dir="ltr" />
+        </div>
+        <div class="field-group">
+          <label>اسم تعريفي للإعلان (يظهر للإدارة فقط)</label>
+          <input id="adminVideoTitleInput" type="text" placeholder="مثال: إعلان مستشفى الأمل" />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; margin-bottom:10px; cursor:pointer;">
+          <input id="adminVideoSoundCheck" type="checkbox" style="width:auto;" />
+          <span>تفعيل الصوت</span>
+        </label>
+        <div id="adminVideoUploadStatus" class="hint-text hidden" style="margin-bottom:8px; color:#0b6665; font-weight:700;"></div>
+        <button id="publishVideoAdBtn" type="button" class="btn-primary">رفع ونشر الفيديو الإعلاني</button>
+      </div>
+
+      <div id="adminVideoListWrap" class="cards-stack" style="padding:0; margin-top:10px;">
+        ${(state.videoAds?.items || []).length === 0
+          ? `<div class="card-box" style="text-align:center;">لا توجد فيديوهات إعلانية منشورة حالياً (تظهر صورة الغلاف الثابتة).</div>`
+          : [...state.videoAds.items].sort((a, b) => (a.order || 0) - (b.order || 0)).map((vid, idx, arr) => `
+            <div class="doc-card" style="padding:12px;">
+              <div class="doc-name-row">
+                <strong>#${idx + 1} • ${escapeHtml(vid.title || 'فيديو إعلاني')}</strong>
+                <span class="status-pill ${state.videoAds.isPaused ? 'pending' : 'open'}">${state.videoAds.isPaused ? 'متوقف مؤقتاً' : 'منشور'}</span>
+              </div>
+              <div class="hint-text" style="margin:4px 0;">
+                الصوت: <strong>${vid.soundEnabled ? 'مفعّل' : 'صامت (افتراضي)'}</strong>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                <button type="button" data-vid-up="${escapeHtml(vid.id)}" class="btn-secondary vid-move-up-btn" ${idx === 0 ? 'disabled' : ''} style="padding:6px 10px; font-size:11px;">▲ تقديم</button>
+                <button type="button" data-vid-down="${escapeHtml(vid.id)}" class="btn-secondary vid-move-down-btn" ${idx === arr.length - 1 ? 'disabled' : ''} style="padding:6px 10px; font-size:11px;">▼ تأخير</button>
+                <button type="button" data-vid-sound="${escapeHtml(vid.id)}" class="btn-gold vid-sound-btn" style="padding:6px 10px; font-size:11px;">${vid.soundEnabled ? 'كتم الصوت' : 'تفعيل الصوت'}</button>
+                <button type="button" data-vid-replace="${escapeHtml(vid.id)}" class="btn-secondary vid-replace-btn" style="padding:6px 10px; font-size:11px;">استبدال</button>
+                <button type="button" data-vid-del="${escapeHtml(vid.id)}" class="btn-danger-soft vid-del-btn" style="padding:6px 10px; font-size:11px;">حذف</button>
+              </div>
+              <input type="file" accept="video/mp4,video/webm" data-vid-replace-file="${escapeHtml(vid.id)}" class="hidden vid-replace-file-input" />
+            </div>
+          `).join('')}
+      </div>
     `;
 
     document.getElementById('publishAdBtn').addEventListener('click', async () => {
@@ -2577,10 +2862,220 @@ function renderAdminList() {
     if (delAdBtn) {
       delAdBtn.addEventListener('click', async () => {
         await setDoc(doc(db, 'app_ads', 'current'), { adId: '', imageUrl: '', active: false, updatedAt: serverTimestamp() });
+        await logAdminAudit('delete_image_ad', 'app_ads', 'current', 'حذف الإعلان المصور');
         showToast('تم حذف الإعلان الحالي');
         await refreshAllData();
       });
     }
+
+    const saveVideoPlaylist = async (nextItems, nextPaused = state.videoAds?.isPaused) => {
+      const normalized = nextItems.map((x, i) => ({ ...x, order: i + 1 }));
+      await setDoc(doc(db, 'app_ads', 'video_playlist'), {
+        items: normalized,
+        isPaused: Boolean(nextPaused),
+        updatedAt: serverTimestamp()
+      });
+      state.videoAds = { items: normalized, isPaused: Boolean(nextPaused) };
+      videoAdEngine.syncPlaylist(state.videoAds);
+    };
+
+    const uploadValidatedVideo = (file, statusEl) => new Promise((resolve, reject) => {
+      if (!navigator.onLine) {
+        reject(new Error('لا يوجد اتصال بالإنترنت لإتمام الرفع'));
+        return;
+      }
+      const allowedTypes = ['video/mp4', 'video/webm'];
+      if (!allowedTypes.includes(file.type)) {
+        reject(new Error('يرجى اختيار ملف فيديو بصيغة MP4 أو WebM فقط'));
+        return;
+      }
+      const maxBytes = 25 * 1024 * 1024;
+      if (file.size <= 0 || file.size > maxBytes) {
+        reject(new Error('حجم الفيديو يجب أن لا يتجاوز 25 ميجابايت'));
+        return;
+      }
+      const safeExt = file.type === 'video/webm' ? 'webm' : 'mp4';
+      const path = `video_ads/ad_${Date.now()}_${generateSecureToken(6)}.${safeExt}`;
+      const sRef = storageRef(storage, path);
+      const task = uploadBytesResumable(sRef, file, { contentType: file.type });
+
+      task.on('state_changed',
+        snap => {
+          const pct = snap.totalBytes ? Math.round((snap.bytesTransferred / snap.totalBytes) * 100) : 0;
+          if (statusEl) {
+            statusEl.classList.remove('hidden');
+            statusEl.textContent = `جاري رفع الفيديو... ${pct}%`;
+          }
+        },
+        err => reject(new Error('فشل رفع الفيديو: ' + (err.code || err.message))),
+        async () => {
+          try {
+            const url = await getDownloadURL(task.snapshot.ref);
+            resolve({ url, storagePath: path });
+          } catch (e) {
+            reject(e);
+          }
+        }
+      );
+    });
+
+    document.getElementById('toggleVideoAdsPauseBtn')?.addEventListener('click', async () => {
+      if (!isAdminUser()) return;
+      try {
+        const nextPaused = !Boolean(state.videoAds?.isPaused);
+        await saveVideoPlaylist(state.videoAds?.items || [], nextPaused);
+        await logAdminAudit(nextPaused ? 'pause_video_ads' : 'resume_video_ads', 'app_ads', 'video_playlist', '');
+        showToast(nextPaused ? 'تم إيقاف إعلانات الفيديو مؤقتاً' : 'تم استئناف تشغيل إعلانات الفيديو');
+        renderAdminList();
+      } catch (err) {
+        showToast('تعذر تحديث الحالة: ' + (err.code || err.message), 'error');
+      }
+    });
+
+    document.getElementById('publishVideoAdBtn')?.addEventListener('click', async () => {
+      if (!isAdminUser() || videoAdEngine.isUploading) return;
+      if (!navigator.onLine) {
+        showToast('يرجى التأكد من توفر اتصال الإنترنت قبل النشر', 'error');
+        return;
+      }
+      const file = document.getElementById('adminVideoFileInput')?.files?.[0];
+      const directUrl = (document.getElementById('adminVideoUrlInput')?.value || '').trim();
+      const title = (document.getElementById('adminVideoTitleInput')?.value || '').trim() || 'فيديو إعلاني';
+      const soundEnabled = Boolean(document.getElementById('adminVideoSoundCheck')?.checked);
+      const statusEl = document.getElementById('adminVideoUploadStatus');
+      const btn = document.getElementById('publishVideoAdBtn');
+
+      if (!file && !directUrl) {
+        showToast('يرجى اختيار ملف فيديو أو إدخال رابط مباشر', 'error');
+        return;
+      }
+
+      videoAdEngine.isUploading = true;
+      if (btn) btn.disabled = true;
+      try {
+        let finalUrl = directUrl;
+        let storagePath = '';
+        if (file) {
+          const uploaded = await uploadValidatedVideo(file, statusEl);
+          finalUrl = uploaded.url;
+          storagePath = uploaded.storagePath;
+        } else if (!/^https:\/\//i.test(finalUrl)) {
+          throw new Error('يجب أن يبدأ رابط الفيديو بـ https://');
+        }
+
+        const currentItems = [...(state.videoAds?.items || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+        const newEntry = {
+          id: 'vid_' + Date.now() + '_' + generateSecureToken(4),
+          title,
+          url: finalUrl,
+          storagePath,
+          soundEnabled,
+          order: currentItems.length + 1,
+          createdAt: new Date().toISOString()
+        };
+        currentItems.push(newEntry);
+        await saveVideoPlaylist(currentItems, state.videoAds?.isPaused || false);
+        await logAdminAudit('publish_video_ad', 'app_ads', newEntry.id, title);
+        showToast('تم رفع ونشر الفيديو الإعلاني بنجاح');
+        renderAdminList();
+      } catch (err) {
+        showToast(err.message || 'تعذر نشر الفيديو', 'error');
+      } finally {
+        videoAdEngine.isUploading = false;
+        if (btn) btn.disabled = false;
+        if (statusEl) statusEl.classList.add('hidden');
+      }
+    });
+
+    el.querySelectorAll('.vid-move-up-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.vidUp;
+        const arr = [...(state.videoAds?.items || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+        const idx = arr.findIndex(x => x.id === id);
+        if (idx <= 0) return;
+        [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+        await saveVideoPlaylist(arr);
+        await logAdminAudit('reorder_video_ads', 'app_ads', id, 'تقديم الترتيب');
+        renderAdminList();
+      });
+    });
+
+    el.querySelectorAll('.vid-move-down-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.vidDown;
+        const arr = [...(state.videoAds?.items || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+        const idx = arr.findIndex(x => x.id === id);
+        if (idx < 0 || idx >= arr.length - 1) return;
+        [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+        await saveVideoPlaylist(arr);
+        await logAdminAudit('reorder_video_ads', 'app_ads', id, 'تأخير الترتيب');
+        renderAdminList();
+      });
+    });
+
+    el.querySelectorAll('.vid-sound-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.vidSound;
+        const arr = [...(state.videoAds?.items || [])].map(x => x.id === id ? { ...x, soundEnabled: !x.soundEnabled } : x);
+        await saveVideoPlaylist(arr);
+        await logAdminAudit('toggle_video_sound', 'app_ads', id, '');
+        showToast('تم تحديث إعداد الصوت');
+        renderAdminList();
+      });
+    });
+
+    el.querySelectorAll('.vid-replace-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (videoAdEngine.isUploading) return;
+        const id = btn.dataset.vidReplace;
+        el.querySelector(`.vid-replace-file-input[data-vid-replace-file="${id}"]`)?.click();
+      });
+    });
+
+    el.querySelectorAll('.vid-replace-file-input').forEach(inp => {
+      inp.addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file || !isAdminUser() || videoAdEngine.isUploading) return;
+        const id = inp.dataset.vidReplaceFile;
+        const statusEl = document.getElementById('adminVideoUploadStatus');
+        videoAdEngine.isUploading = true;
+        try {
+          const uploaded = await uploadValidatedVideo(file, statusEl);
+          const oldItem = (state.videoAds?.items || []).find(x => x.id === id);
+          const nextArr = (state.videoAds?.items || []).map(x =>
+            x.id === id ? { ...x, url: uploaded.url, storagePath: uploaded.storagePath, updatedAt: new Date().toISOString() } : x
+          );
+          await saveVideoPlaylist(nextArr);
+          if (oldItem?.storagePath) {
+            deleteObject(storageRef(storage, oldItem.storagePath)).catch(() => {});
+          }
+          await logAdminAudit('replace_video_ad', 'app_ads', id, 'استبدال فيديو');
+          showToast('تم استبدال الفيديو بنجاح');
+          renderAdminList();
+        } catch (err) {
+          showToast(err.message || 'فشل استبدال الفيديو؛ بقي الإعلان السابق كما هو', 'error');
+        } finally {
+          videoAdEngine.isUploading = false;
+          if (statusEl) statusEl.classList.add('hidden');
+        }
+      });
+    });
+
+    el.querySelectorAll('.vid-del-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.vidDel;
+        const target = (state.videoAds?.items || []).find(x => x.id === id);
+        const nextArr = (state.videoAds?.items || []).filter(x => x.id !== id);
+        await saveVideoPlaylist(nextArr);
+        if (target?.storagePath) {
+          deleteObject(storageRef(storage, target.storagePath)).catch(() => {});
+        }
+        await logAdminAudit('delete_video_ad', 'app_ads', id, target?.title || '');
+        showToast('تم حذف الفيديو الإعلاني');
+        renderAdminList();
+      });
+    });
 
   }
 
@@ -2776,6 +3271,7 @@ function switchTab(tabId, fromPopState = false) {
   if (tabId === 'viewHospitals' && !state.userCoords) {
     requestUserLocationForHospitals(true);
   }
+  videoAdEngine.onTabChanged(tabId);
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
