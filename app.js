@@ -85,6 +85,7 @@ const state = {
   adminSpecSearch: '',
   currentAd: null,
   adShownThisSession: false,
+  activeSessionId: null,
   adminSessionId: null,
   e2eeKeyVersion: 1
 };
@@ -260,13 +261,59 @@ function isAdminUser() {
   return true;
 }
 
+const SESSION_REF_KEY = 'halabik_session_ref_v1';
+let sessionInitPromise = null;
+
+function readStoredSessionRef() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_REF_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+
+function writeStoredSessionRef(ref) {
+  try {
+    sessionStorage.setItem(SESSION_REF_KEY, JSON.stringify(ref));
+  } catch (_) {}
+}
+
+function clearStoredSessionRef() {
+  try { sessionStorage.removeItem(SESSION_REF_KEY); } catch (_) {}
+}
+
+async function logSecurityAudit(action, targetType = '', targetId = '', details = '', errorCode = '') {
+  try {
+    const cu = auth.currentUser;
+    if (!cu) {
+      if (action !== 'login_failed') return;
+      await addDoc(collection(db, 'security_audit_logs'), {
+        action: 'login_failed',
+        errorCode: String(errorCode || 'unknown').slice(0, 80),
+        deviceInfo: (navigator.userAgent || '').slice(0, 140),
+        createdAt: serverTimestamp()
+      });
+      return;
+    }
+    await addDoc(collection(db, 'security_audit_logs'), {
+      uid: cu.uid,
+      sessionId: state.activeSessionId || 'unknown',
+      action: String(action || '').slice(0, 60),
+      targetType: String(targetType || '').slice(0, 40),
+      targetId: String(targetId || '').slice(0, 80),
+      details: String(details || '').slice(0, 200),
+      deviceInfo: (navigator.userAgent || '').slice(0, 140),
+      createdAt: serverTimestamp()
+    });
+  } catch (_) {}
+}
+
 async function logAdminAudit(action, targetType = '', targetId = '', details = '') {
   if (!isAdminUser()) return;
   try {
     await addDoc(collection(db, 'admin_audit_logs'), {
       adminUid: auth.currentUser.uid,
       adminEmail: auth.currentUser.email,
-      sessionId: state.adminSessionId || 'unknown',
+      sessionId: state.adminSessionId || state.activeSessionId || 'unknown',
       action,
       targetType,
       targetId,
@@ -276,23 +323,121 @@ async function logAdminAudit(action, targetType = '', targetId = '', details = '
   } catch (_) {}
 }
 
-async function ensureAdminSession() {
-  if (!isAdminUser() || state.adminSessionId) return;
+async function isFirestoreSessionValid(collectionName, sid, uid) {
+  if (!sid || !uid) return false;
   try {
-    const sid = generateSecureToken(16);
-    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
-    await setDoc(doc(db, 'admin_sessions', sid), {
-      sessionId: sid,
-      uid: auth.currentUser.uid,
-      email: auth.currentUser.email,
-      deviceInfo: (navigator.userAgent || '').slice(0, 140),
-      active: true,
-      createdAt: serverTimestamp(),
-      expiresAt
-    });
-    state.adminSessionId = sid;
-    await logAdminAudit('admin_login', 'session', sid, 'تسجيل دخول جلسة الإدارة');
-  } catch (_) {}
+    const snap = await getDoc(doc(db, collectionName, sid));
+    if (!snap.exists()) return false;
+    const d = snap.data();
+    if (d.uid !== uid || d.active !== true) return false;
+    if (d.expiresAt && new Date(d.expiresAt).getTime() <= Date.now()) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function ensureUserSession(profile) {
+  const cu = auth.currentUser;
+  if (!cu || !profile?.uid || cu.uid !== profile.uid) return;
+  if (sessionInitPromise) return sessionInitPromise;
+
+  sessionInitPromise = (async () => {
+    try {
+      const stored = readStoredSessionRef();
+      let sid = (stored && stored.uid === cu.uid) ? stored.sid : null;
+      let adminSid = (stored && stored.uid === cu.uid) ? stored.adminSid : null;
+
+      let reusedUserSession = false;
+      if (sid && await isFirestoreSessionValid('security_sessions', sid, cu.uid)) {
+        state.activeSessionId = sid;
+        reusedUserSession = true;
+        updateDoc(doc(db, 'security_sessions', sid), { lastSeenAt: serverTimestamp() }).catch(() => {});
+      }
+
+      if (!reusedUserSession) {
+        sid = generateSecureToken(16);
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        await setDoc(doc(db, 'security_sessions', sid), {
+          sessionId: sid,
+          uid: cu.uid,
+          role: profile.role || 'patient',
+          deviceInfo: (navigator.userAgent || '').slice(0, 140),
+          active: true,
+          createdAt: serverTimestamp(),
+          lastSeenAt: serverTimestamp(),
+          expiresAt
+        });
+        state.activeSessionId = sid;
+        await logSecurityAudit('login_success', 'session', sid, 'تسجيل دخول فعلي');
+      }
+
+      if (isAdminUser()) {
+        let reusedAdminSession = false;
+        if (adminSid && await isFirestoreSessionValid('admin_sessions', adminSid, cu.uid)) {
+          state.adminSessionId = adminSid;
+          reusedAdminSession = true;
+          updateDoc(doc(db, 'admin_sessions', adminSid), { lastSeenAt: serverTimestamp() }).catch(() => {});
+        }
+        if (!reusedAdminSession) {
+          adminSid = generateSecureToken(16);
+          const adminExpiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+          await setDoc(doc(db, 'admin_sessions', adminSid), {
+            sessionId: adminSid,
+            uid: cu.uid,
+            email: cu.email,
+            deviceInfo: (navigator.userAgent || '').slice(0, 140),
+            active: true,
+            createdAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+            expiresAt: adminExpiresAt
+          });
+          state.adminSessionId = adminSid;
+          await logAdminAudit('admin_login', 'session', adminSid, 'بدء جلسة إدارة');
+        }
+      } else {
+        adminSid = null;
+        state.adminSessionId = null;
+      }
+
+      writeStoredSessionRef({ uid: cu.uid, sid, adminSid });
+    } catch (_) {
+    } finally {
+      sessionInitPromise = null;
+    }
+  })();
+
+  return sessionInitPromise;
+}
+
+async function endCurrentSession(reason = 'user_logout') {
+  const stored = readStoredSessionRef();
+  const sid = state.activeSessionId || stored?.sid || null;
+  const adminSid = state.adminSessionId || stored?.adminSid || null;
+  const cu = auth.currentUser;
+
+  if (cu) {
+    if (sid) {
+      await updateDoc(doc(db, 'security_sessions', sid), {
+        active: false,
+        endedAt: serverTimestamp(),
+        endReason: reason
+      }).catch(() => {});
+      await logSecurityAudit('logout', 'session', sid, 'تسجيل خروج المستخدم');
+    }
+    if (isAdminUser() && adminSid) {
+      await updateDoc(doc(db, 'admin_sessions', adminSid), {
+        active: false,
+        revokedAt: serverTimestamp(),
+        endReason: reason
+      }).catch(() => {});
+      await logAdminAudit('admin_logout', 'session', adminSid, 'إنهاء جلسة الإدارة');
+    }
+  }
+
+  clearStoredSessionRef();
+  state.activeSessionId = null;
+  state.adminSessionId = null;
 }
 
 function updateE2eeStatusUi(version, ready) {
@@ -615,7 +760,7 @@ async function enterMainApp(profile, skipFetch = false) {
     await refreshAllData();
     attachRealtimeBookingListeners();
     initUserE2eeKeys(profile);
-    if (isAdminUser()) ensureAdminSession();
+    ensureUserSession(profile);
   }
 }
 
@@ -2436,75 +2581,7 @@ function renderAdminList() {
         await refreshAllData();
       });
     }
-  } else if (state.adminTab === 'security') {
-    el.innerHTML = `<div class="card-box" style="text-align:center;">جاري تحميل الجلسات وسجل التدقيق الأمني...</div>`;
-    (async () => {
-      try {
-        const [sessSnap, auditSnap] = await Promise.all([
-          getDocs(collection(db, 'admin_sessions')),
-          getDocs(collection(db, 'admin_audit_logs'))
-        ]);
-        const sessions = sessSnap.docs.map(x => ({ id: x.id, ...x.data() }))
-          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-        const logs = auditSnap.docs.map(x => ({ id: x.id, ...x.data() }))
-          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
-          .slice(0, 25);
 
-        let secHtml = `<h3 class="section-title" style="margin:4px 0;">جلسات الإدارة النشطة والسابقة</h3>`;
-        if (sessions.length === 0) {
-          secHtml += `<div class="card-box" style="text-align:center;">لا توجد جلسات مسجلة بعد.</div>`;
-        } else {
-          secHtml += sessions.slice(0, 12).map(s => {
-            const isCurrent = s.id === state.adminSessionId;
-            const isActive = s.active !== false;
-            return `
-              <div class="doc-card">
-                <div class="doc-name-row">
-                  <strong>${isCurrent ? 'الجلسة الحالية' : 'جلسة إدارة'} (${escapeHtml(s.id.slice(0, 8))})</strong>
-                  <span class="status-pill ${isActive ? 'open' : 'closed'}">${isActive ? 'نشطة' : 'ملغاة'}</span>
-                </div>
-                <div class="hint-text" style="margin:0; font-size:11px;">الجهاز: ${escapeHtml(s.deviceInfo || '-')}</div>
-                <div class="time-meta"><div>📅 البدء: ${formatDateTime(s.createdAt)}</div></div>
-                ${isActive && !isCurrent ? `<button type="button" data-revoke-sid="${escapeHtml(s.id)}" class="btn-danger-soft revoke-admin-sess-btn" style="margin-top:6px;">إلغاء وإيقاف هذه الجلسة</button>` : ''}
-              </div>
-            `;
-          }).join('');
-        }
-
-        secHtml += `<h3 class="section-title" style="margin:12px 0 4px;">سجل التدقيق الأمني (Audit Logs)</h3>`;
-        if (logs.length === 0) {
-          secHtml += `<div class="card-box" style="text-align:center;">لا توجد أحداث مسجلة بعد.</div>`;
-        } else {
-          secHtml += logs.map(l => `
-            <div class="doc-card" style="padding:10px 12px;">
-              <div class="doc-name-row">
-                <strong>${escapeHtml(l.action || '-')}</strong>
-                <span class="pill-badge">${escapeHtml(l.targetType || 'system')}</span>
-              </div>
-              ${l.details ? `<div class="hint-text" style="margin:2px 0 0;">${escapeHtml(l.details)}</div>` : ''}
-              <div class="time-meta"><div>🕒 ${formatDateTime(l.createdAt)}</div></div>
-            </div>
-          `).join('');
-        }
-        el.innerHTML = secHtml;
-        el.querySelectorAll('.revoke-admin-sess-btn').forEach(b => {
-          b.addEventListener('click', async () => {
-            const sid = b.dataset.revokeSid;
-            try {
-              await updateDoc(doc(db, 'admin_sessions', sid), { active: false, revokedAt: serverTimestamp() });
-              await logAdminAudit('revoke_session', 'session', sid, 'إيقاف جلسة إدارة أخرى');
-              showToast('تم إلغاء الجلسة بنجاح');
-              renderAdminList();
-            } catch (err) {
-              showToast('تعذر إلغاء الجلسة: ' + (err.code || err.message), 'error');
-            }
-          });
-        });
-      } catch (err) {
-        el.innerHTML = `<div class="card-box" style="text-align:center; color:#b91c1c;">تعذر تحميل بيانات الأمان: ${escapeHtml(err.code || err.message)}</div>`;
-      }
-    })();
-    return;
   }
 
   el.querySelectorAll('.zoom-trigger').forEach(img => {
@@ -2759,6 +2836,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }, 5000);
 
   document.getElementById('googleLoginBtn').addEventListener('click', async () => {
+    clearStoredSessionRef();
+    state.activeSessionId = null;
+    state.adminSessionId = null;
     try {
       const res = await signInWithPopup(auth, googleProvider);
       await handleSignedInUser(res.user);
@@ -2767,6 +2847,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
         await signInWithRedirect(auth, googleProvider);
       } else {
+        logSecurityAudit('login_failed', 'auth', 'google_popup', '', code || err.message);
         showToast('تعذر تسجيل الدخول: ' + (code || err.message), 'warn');
       }
     }
@@ -3430,6 +3511,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (state.unsubPatientBookings) { state.unsubPatientBookings(); state.unsubPatientBookings = null; }
     if (state.unsubSecBookings) { state.unsubSecBookings(); state.unsubSecBookings = null; }
     clearProfileCache();
+    await endCurrentSession('user_logout');
     await signOut(auth);
     state.user = null;
     showScreen('authScreen');
@@ -3512,5 +3594,5 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   getRedirectResult(auth)
     .then(redir => { if (redir?.user) handleSignedInUser(redir.user); })
-    .catch(err => { if (err?.code) showToast(err.code || err.message, 'warn'); });
+    .catch(err => { if (err?.code) { logSecurityAudit('login_failed', 'auth', 'google_redirect', '', err.code); showToast(err.code || err.message, 'warn'); } });
 });
