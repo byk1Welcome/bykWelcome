@@ -1022,8 +1022,18 @@ function openBookingModal(docId, mode = 'bus') {
   document.getElementById('bookPhoneGroup').classList.toggle('hidden', !isApp);
   document.getElementById('cashPayOptionLabel').classList.toggle('hidden', isApp);
 
-  const superQiRadio = document.querySelector('input[name="payMethod"][value="superqi"]');
-  if (isApp && superQiRadio) superQiRadio.checked = true;
+  const superQiRadio = document.getElementById('superQiPayRadio') || document.querySelector('input[name="payMethod"][value="superqi"]');
+  const cashRadio = document.getElementById('cashPayRadio') || document.querySelector('input[name="payMethod"][value="cash_clinic"]');
+  if (superQiRadio) {
+    superQiRadio.disabled = true;
+    superQiRadio.checked = false;
+  }
+  if (cashRadio) cashRadio.checked = !isApp;
+  const confirmBookBtn = document.getElementById('confirmBookBtn');
+  if (confirmBookBtn) {
+    confirmBookBtn.disabled = isApp;
+    confirmBookBtn.textContent = isApp ? 'الدفع عبر سوبر كي (SuperQi) – قريباً' : 'إرسال طلب الحجز';
+  }
 
   const phoneInp = document.getElementById('bookPatientPhoneInput');
   if (phoneInp) phoneInp.value = isApp ? (state.user?.phone || '') : '';
@@ -1065,7 +1075,7 @@ function openBookingModal(docId, mode = 'bus') {
       <div>🕒 أوقات الدوام: <strong>${docObj.openTime} – ${docObj.closeTime}</strong></div>
       <div>📍 العنوان: <strong>${docObj.gov} - ${docObj.district} - ${docObj.neighborhood}</strong></div>
       ${!isCrossGov && docObj.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${docObj.phone}</strong></div>` : ''}
-      ${isApp ? `<div>📌 نوع الحجز: <strong>حجز موعد من محافظة ${state.user?.gov || '-'} (الدفع عبر سوبر كي إلزامي)</strong></div>` : ''}
+      ${isApp ? `<div>📌 نوع الحجز: <strong>حجز موعد من محافظة ${state.user?.gov || '-'} (الدفع عبر سوبر كي حصراً – قريباً)</strong></div>` : ''}
       <div>💳 الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong></div>
     </div>
   `;
@@ -1405,8 +1415,8 @@ function renderDoctorSectionState() {
           <label style="display:block; font-size:12px; font-weight:800; color:#084f4e; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
           <button id="upgradeDetectGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
           <input id="upgradeVipLocInput" type="text" value="${d.location || (d.lat && d.lng ? `${d.lat}, ${d.lng}` : '')}" placeholder="أو الصق إحداثيات/رابط خرائط Google" dir="ltr" style="margin-bottom:8px;" />
-          <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w">
-            الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب
+          <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w" disabled style="opacity:0.65; cursor:not-allowed;">
+            الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب – قريباً
           </button>
         </div>
       ` : ''}
@@ -1459,6 +1469,8 @@ function renderDoctorSectionState() {
     const reqVipBtn = document.getElementById('requestVipUpgradeBtn');
     if (reqVipBtn) {
       reqVipBtn.addEventListener('click', async () => {
+        showToast('الدفع عبر سوبر كي غير متاح حالياً (قريباً)', 'warn');
+        return;
         const locRaw = document.getElementById('upgradeVipLocInput')?.value.trim() || '';
         const coords = parseLatLng(locRaw);
         if (!coords) {
@@ -1544,11 +1556,25 @@ function renderSecretaryDashboard() {
         <div style="margin-bottom:14px;">
           ${docCurrentList.length ? docCurrentList.map(renderDocBookingCard).join('') : `<div class="hint-text" style="text-align:center;">لا توجد حجوزات حالية بانتظار الموافقة.</div>`}
         </div>
-        <h3 class="sub-heading" style="margin-bottom:8px;">الحجز السابق (${docPrevList.length})</h3>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+          <h3 class="sub-heading" style="margin:0;">الحجز السابق (${docPrevList.length})</h3>
+          ${docPrevList.length ? `<button id="docSecClearPrevBookingsBtn" type="button" class="btn-danger-soft" style="padding:4px 10px; font-size:11px;">محو سجل الحجوزات</button>` : ''}
+        </div>
         <div>
           ${docPrevList.length ? docPrevList.map(renderDocBookingCard).join('') : `<div class="hint-text" style="text-align:center;">لا توجد حجوزات سابقة.</div>`}
         </div>
       `;
+      document.getElementById('docSecClearPrevBookingsBtn')?.addEventListener('click', async () => {
+        if (!docPrevList.length) return;
+        try {
+          const batch = writeBatch(db);
+          docPrevList.forEach(b => {
+            batch.update(doc(db, 'bookings', b.id), { clearedByClinic: true });
+          });
+          await batch.commit();
+          showToast('تم محو سجل الحجوزات السابقة بنجاح');
+        } catch (err) { showToast('تعذر محو السجل: ' + (err.code || err.message), 'error'); }
+      });
       document.getElementById('docSecToggleCloseBtn')?.addEventListener('click', async () => {
         try {
           if (isClosedDoc) {
@@ -2744,12 +2770,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('bookPatientPhoneInput')?.focus();
       return;
     }
+    const selectedPay = document.querySelector('input[name="payMethod"]:checked')?.value || 'cash_clinic';
+    if (isApp || selectedPay === 'superqi') {
+      showToast('الدفع عبر سوبر كي غير متاح حالياً (قريباً)', 'warn');
+      return;
+    }
     state.isSubmitting = true;
     const btn = document.getElementById('confirmBookBtn');
     btn.disabled = true;
 
     try {
-      const payMethod = isApp ? 'superqi' : document.querySelector('input[name="payMethod"]:checked').value;
+      const payMethod = selectedPay;
       const offsetDays = state.selectedDay === 'غداً' ? 1 : 0;
       const targetDate = isApp ? '' : getLocalDateStr(offsetDays);
       const bookingRef = doc(collection(db, 'bookings'));
@@ -2786,6 +2817,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('docRegForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (state.isSubmitting) return;
+    const chosenPlan = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
+    if (chosenPlan === 'vip') {
+      showToast('الدفع عبر سوبر كي غير متاح حالياً (قريباً)', 'warn');
+      return;
+    }
     const photoFile = document.getElementById('docPhotoInput').files[0];
     const licFile = document.getElementById('docLicenseInput').files[0];
     if (!photoFile || !licFile) { showToast('يرجى إرفاق صورة الطبيب وهوية نقابة الأطباء', 'error'); return; }
@@ -3149,7 +3185,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     r.addEventListener('change', () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
-      if (btn) btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب' : 'إرسال طلب التسجيل';
+      if (btn) {
+        btn.disabled = r.value === 'vip';
+        btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب – قريباً' : 'إرسال طلب التسجيل';
+      }
       if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
     });
   });
