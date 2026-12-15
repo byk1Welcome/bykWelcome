@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b6665" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://www.recaptcha.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.google.com https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://www.recaptcha.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.google.com https://www.gstatic.com; connect-src 'self' https://firebasestorage.googleapis.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://content-firebaseappcheck.googleapis.com; media-src 'self' blob: data: https://firebasestorage.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.github.io; frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://www.recaptcha.net; object-src 'none'; base-uri 'self';" />
   <title>هلا بيك _ Welcome | منصة حجز العيادات والصيدليات</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -116,6 +116,19 @@
           </div>
           <input id="searchDoctorInput" type="text" class="search-input" placeholder="ابحث باسم الطبيب، العيادة، أو القضاء..." />
         </header>
+
+        <!-- مساحة الفيديو الإعلاني الثابتة في الصفحة الرئيسية فقط (3:1) -->
+        <div id="homeVideoAdWrap" class="home-video-ad-wrap">
+          <div id="homeVideoAdBanner" class="home-video-ad-banner">
+            <div id="homeVideoAdCover" class="home-video-ad-cover" aria-label="هلا بيك">
+              <div class="home-video-cover-inner">
+                <span class="home-video-cover-brand">هلا بيك</span>
+                <span class="home-video-cover-sub">WELCOME</span>
+              </div>
+            </div>
+            <video id="homeVideoAdPlayer" class="home-video-ad-player hidden" autoplay muted playsinline preload="metadata" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback"></video>
+          </div>
+        </div>
 
         <div id="specialtyChips" class="chips-row"></div>
 

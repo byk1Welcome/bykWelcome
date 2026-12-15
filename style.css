@@ -1100,3 +1100,73 @@ body {
   pointer-events: none;
   background: #f1f5f9 !important;
 }
+
+/* مساحة الفيديو الإعلاني في الصفحة الرئيسية (3:1) */
+.home-video-ad-wrap {
+  padding: 12px 16px 2px;
+}
+.home-video-ad-banner {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #084f4e 0%, #0b6665 55%, #0e7c7b 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  box-shadow: 0 8px 20px rgba(8, 79, 78, 0.14);
+}
+.home-video-ad-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at top right, rgba(212, 175, 55, 0.22), transparent 55%),
+              linear-gradient(135deg, #074544 0%, #0b6665 55%, #0d7a78 100%);
+  user-select: none;
+  pointer-events: none;
+}
+.home-video-cover-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+.home-video-cover-brand {
+  font-size: clamp(22px, 6.2vw, 32px);
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  line-height: 1.2;
+}
+.home-video-cover-sub {
+  font-size: clamp(9px, 2.3vw, 11px);
+  font-weight: 800;
+  color: #f3d278;
+  letter-spacing: 3px;
+}
+.home-video-ad-player {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  background: transparent;
+}
+.home-video-ad-player::-webkit-media-controls,
+.home-video-ad-player::-webkit-media-controls-enclosure,
+.home-video-ad-player::-webkit-media-controls-panel,
+.home-video-ad-player::-webkit-media-controls-play-button,
+.home-video-ad-player::-webkit-media-controls-start-playback-button {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
