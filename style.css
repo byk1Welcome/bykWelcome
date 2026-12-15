@@ -1091,3 +1091,11 @@ body {
   font-weight: 800;
   flex-shrink: 0;
 }
+
+
+.pay-option-disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+  pointer-events: none;
+  background: #f1f5f9 !important;
+}

@@ -446,12 +446,12 @@
           <input id="bookPatientPhoneInput" type="tel" placeholder="077..." dir="ltr" />
         </div>
         <div class="pay-options">
-          <label class="pay-option">
-            <input type="radio" name="payMethod" value="superqi" checked />
-            <span>الدفع عبر سوبر كي (Super Qi)</span>
+          <label id="superQiPayOptionLabel" class="pay-option pay-option-disabled">
+            <input id="superQiPayRadio" type="radio" name="payMethod" value="superqi" disabled />
+            <span>الدفع عبر سوبر كي (SuperQi) – <strong>قريباً</strong></span>
           </label>
           <label id="cashPayOptionLabel" class="pay-option">
-            <input type="radio" name="payMethod" value="cash_clinic" />
+            <input id="cashPayRadio" type="radio" name="payMethod" value="cash_clinic" checked />
             <span>الدفع نقداً لدى السكرتير في العيادة</span>
           </label>
         </div>
