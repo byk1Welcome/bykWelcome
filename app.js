@@ -1178,7 +1178,10 @@ function renderDoctors() {
   if (approvedList.length === 0) {
     el.innerHTML = `
       <div class="empty-lux-card">
-        <div>لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${state.activeGov} حالياً.</div>
+        <div>${state.activeSpecialty === 'VIP'
+          ? 'يضم قسم VIP أطباء يتمتعون بمميزات خاصة، من أبرزها إمكانية عرض الموقع الخاص بعياداتهم لتسهيل وصول المراجعين إليهم.'
+          : `لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${escapeHtml(state.activeGov)} حالياً.`
+        }</div>
       </div>
       <div class="empty-lux-wave" aria-hidden="true">
         <svg viewBox="0 0 360 150" width="100%" height="140" preserveAspectRatio="none">
