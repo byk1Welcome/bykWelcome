@@ -3343,7 +3343,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await handleSignedInUser(res.user);
     } catch (err) {
       const code = err?.code || '';
-      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+      if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || code === 'auth/internal-error' || code === 'auth/popup-closed-by-user') {
         await signInWithRedirect(auth, googleProvider);
       } else {
         logSecurityAudit('login_failed', 'auth', 'google_popup', '', code || err.message);
