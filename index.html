@@ -241,7 +241,7 @@
                 <label class="pay-option vip-option">
                   <input type="radio" name="docPlan" value="vip" />
                   <div>
-                    <div>التسجيل المميز VIP — 100,000 د.ع <span class="vip-badge-inline">VIP</span></div>
+                    <div>التسجيل المميز VIP <span class="vip-badge-inline">VIP</span></div>
                     <span class="hint-text" style="margin:0;">ظهور دائم ومميز في مقدمة قائمة الأطباء</span>
                   </div>
                 </label>
@@ -310,6 +310,18 @@
           <p class="meta-line">المحافظة: <strong id="accUserGov">-</strong></p>
         </div>
 
+
+        <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
+          <button id="openWalletBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span>💳 محفظتي</span>
+            <span class="pill-badge">قريباً</span>
+          </button>
+          <button id="themeToggleBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span>وضع التطبيق</span>
+            <strong id="themeToggleLabel">وضع ليلي</strong>
+          </button>
+        </div>
+
         <!-- قسم تسجيل سكرتير (مجاناً) -->
         <div id="secRegEntryBox" class="card-box"></div>
 
@@ -325,6 +337,72 @@
         </div>
 
         <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
+      </main>
+
+
+      <!-- المفضلة -->
+      <main id="viewFavorites" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>المفضلة</h2>
+          <span id="favoritesCountBadge" class="pill-badge">0 أطباء</span>
+        </div>
+        <div id="favoritesList" class="cards-stack"></div>
+      </main>
+
+      <!-- تكسي هلا بيك (مستقبلي) -->
+      <main id="viewTaxi" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>تكسي هلا بيك</h2>
+          <span class="pill-badge">قريباً</span>
+        </div>
+        <div class="card-box coming-soon-card">
+          <div class="coming-soon-ico">🚕</div>
+          <h3 class="section-title" style="margin:6px 0;">تكسي هلا بيك</h3>
+          <p class="hint-text" style="margin:0;">هذه الخدمة قيد التجهيز وسيتم تفعيلها قريباً.</p>
+        </div>
+      </main>
+
+      <!-- المزيد -->
+      <main id="viewMore" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>المزيد</h2>
+        </div>
+        <div class="more-grid">
+          <button type="button" data-more-tab="viewPharmacies" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="6" transform="rotate(45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>
+            <span class="more-item-title">الصيدليات</span>
+            <span class="more-item-sub">دليل الصيدليات القريبة</span>
+          </button>
+          <button type="button" data-more-tab="viewHospitals" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M9 21v-4h6v4"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span>
+            <span class="more-item-title">المستشفيات</span>
+            <span class="more-item-sub">دليل المستشفيات القريبة</span>
+          </button>
+          <button id="moreMyDoctorBtn" type="button" data-more-tab="viewDoctorReg" class="more-item-card hidden">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg></span>
+            <span class="more-item-title">ملفي الطبي</span>
+            <span class="more-item-sub">إدارة بيانات العيادة والسكرتير</span>
+          </button>
+          <button type="button" data-more-tab="viewAccount" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg></span>
+            <span class="more-item-title">حسابي</span>
+            <span class="more-item-sub">الملف الشخصي والإعدادات</span>
+          </button>
+        </div>
+      </main>
+
+      <!-- محفظتي (مستقبلية) -->
+      <main id="viewWallet" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>محفظتي</h2>
+          <button id="backFromWalletBtn" type="button" class="btn-gold">عودة إلى حسابي</button>
+        </div>
+        <div class="card-box coming-soon-card">
+          <div class="coming-soon-ico">💳</div>
+          <h3 class="section-title" style="margin:6px 0;">محفظة هلا بيك — قريباً</h3>
+          <p class="hint-text" style="margin:0 0 10px; line-height:1.8;">ستتيح لك هذه الميزة مستقبلاً شحن رصيدك عبر كود استقبال ثابت واستخدامه في الحجوزات والخدمات بكل سهولة، مع إمكانية الربط الآمن بـ SuperQi دون إظهار بيانات حسابك الرسمي.</p>
+          <span class="pill-badge">غير مفعّلة حالياً</span>
+        </div>
       </main>
 
       <!-- لوحة إدارة طلبات الأطباء والصيدليات -->
@@ -349,34 +427,30 @@
       </main>
 
       <!-- شريط التنقل السفلي -->
-      <nav id="bottomNav" class="bottom-nav">
+      <nav id="bottomNav" class="bottom-nav bottom-nav-6">
         <button data-tab="viewHome" class="nav-btn active">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg></span>
           <span>الرئيسية</span>
         </button>
-        <button data-tab="viewPharmacies" class="nav-btn">
-          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="6" transform="rotate(45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>
-          <span>الصيدليات</span>
-        </button>
-        <button data-tab="viewHospitals" class="nav-btn">
-          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M9 21v-4h6v4"/><path d="M12 7v6"/><path d="M9 10h6"/></svg></span>
-          <span>المستشفيات</span>
+        <button data-tab="viewFavorites" class="nav-btn">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+          <span>المفضلة</span>
         </button>
         <button data-tab="viewBookings" class="nav-btn">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="12" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/></svg></span>
           <span>حجوزاتي</span>
         </button>
         <button id="navDoctorTab" data-tab="viewDoctorReg" class="nav-btn">
-          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg></span>
+          <span id="navDoctorIco" class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg></span>
           <span id="navDoctorLabel">تسجيل طبيب</span>
         </button>
-        <button id="navSecretaryTab" data-tab="viewSecretary" class="nav-btn hidden">
-          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="15" y2="14"/></svg></span>
-          <span>السكرتير</span>
+        <button data-tab="viewTaxi" class="nav-btn">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><line x1="9" y1="5" x2="15" y2="5"/></svg></span>
+          <span>تكسي</span>
         </button>
-        <button data-tab="viewAccount" class="nav-btn">
-          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg></span>
-          <span>حسابي</span>
+        <button data-tab="viewMore" class="nav-btn">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></svg></span>
+          <span>المزيد</span>
         </button>
       </nav>
     </div>
@@ -577,6 +651,27 @@
       </div>
     </div>
   </div>
+
+
+    <!-- نافذة تقييم الطبيب -->
+    <div id="rateDoctorModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تقييم الطبيب</h3>
+          <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="rateDocName" class="summary-box" style="text-align:center; font-weight:800;"></div>
+        <div id="rateStarsRow" class="rate-stars-row" dir="ltr">
+          <button type="button" data-star="1" class="rate-star-btn">★</button>
+          <button type="button" data-star="2" class="rate-star-btn">★</button>
+          <button type="button" data-star="3" class="rate-star-btn">★</button>
+          <button type="button" data-star="4" class="rate-star-btn">★</button>
+          <button type="button" data-star="5" class="rate-star-btn">★</button>
+        </div>
+        <p id="rateHintText" class="hint-text" style="text-align:center; margin:0 0 10px;">اختر عدد النجوم لتقييم تجربتك الفعلية</p>
+        <button id="submitRateBtn" type="button" class="btn-primary full-w">إرسال التقييم</button>
+      </div>
+    </div>
 
   <script type="module" src="app.js"></script>
 </body>

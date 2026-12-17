@@ -1170,3 +1170,212 @@ body {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* شريط التنقل السفلي (6 أيقونات) */
+.bottom-nav-6 {
+  grid-template-columns: repeat(6, 1fr) !important;
+  gap: 2px;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+}
+.bottom-nav-6 .nav-btn {
+  font-size: 9.5px !important;
+  padding: 5px 2px !important;
+}
+
+/* قسم المزيد */
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.more-item-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(8, 79, 78, 0.06);
+  font-family: inherit;
+  text-align: center;
+}
+.more-item-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #effaf9;
+  color: #0b6665;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.more-item-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #084f4e;
+}
+.more-item-sub {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* بطاقة قريباً */
+.coming-soon-card {
+  text-align: center;
+  padding: 28px 18px;
+}
+.coming-soon-ico {
+  font-size: 46px;
+  margin-bottom: 6px;
+}
+
+/* أيقونة المفضلة (القلب) */
+.fav-heart-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  color: #64748b;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.fav-heart-btn.active {
+  color: #f97316;
+  border-color: #fdba74;
+  background: #fff7ed;
+}
+
+/* التقييم الحقيقي للأطباء */
+.doc-rating-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fef9c3;
+  border: 1px solid #fde047;
+  color: #854d0e;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.doc-rating-row .star-ico {
+  color: #eab308;
+  font-size: 12px;
+}
+.rate-stars-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+.rate-star-btn {
+  background: none;
+  border: none;
+  font-size: 36px;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+.rate-star-btn.selected {
+  color: #f59e0b;
+  transform: scale(1.1);
+}
+
+/* الوضع الليلي */
+body.dark-mode {
+  background: #071919;
+  color: #e2f1f0;
+}
+body.dark-mode .app-shell,
+body.dark-mode .view-panel {
+  background: #071919;
+  color: #e2f1f0;
+}
+body.dark-mode .card-box,
+body.dark-mode .doc-card,
+body.dark-mode .more-item-card,
+body.dark-mode .modal-sheet,
+body.dark-mode .summary-box,
+body.dark-mode .empty-lux-card {
+  background: #0e2828 !important;
+  border-color: #1c4444 !important;
+  color: #e2f1f0 !important;
+}
+body.dark-mode .top-header {
+  background: linear-gradient(135deg, #052222 0%, #093d3c 100%) !important;
+}
+body.dark-mode .bottom-nav {
+  background: #0b2222 !important;
+  border-top-color: #1c4444 !important;
+}
+body.dark-mode .nav-btn {
+  color: #9bbcb9;
+}
+body.dark-mode .nav-btn.active {
+  color: #f3d278;
+}
+body.dark-mode input,
+body.dark-mode select,
+body.dark-mode textarea {
+  background: #092020 !important;
+  color: #e2f1f0 !important;
+  border-color: #245252 !important;
+}
+body.dark-mode .section-title,
+body.dark-mode .more-item-title,
+body.dark-mode .doc-name-row h3,
+body.dark-mode .page-head h2 {
+  color: #d6f5f2 !important;
+}
+body.dark-mode .hint-text,
+body.dark-mode .more-item-sub,
+body.dark-mode .doc-details,
+body.dark-mode .meta-line {
+  color: #9bbcb9 !important;
+}
+body.dark-mode .more-item-ico {
+  background: #143838;
+  color: #f3d278;
+}
+body.dark-mode .btn-secondary {
+  background: #113232;
+  color: #e2f1f0;
+  border-color: #245252;
+}
+body.dark-mode .fav-heart-btn {
+  background: #092020;
+  border-color: #245252;
+  color: #9bbcb9;
+}
+body.dark-mode .fav-heart-btn.active {
+  background: #3b200a;
+  border-color: #f97316;
+  color: #fb923c;
+}
+body.dark-mode .doc-rating-row {
+  background: #30280b;
+  border-color: #a16207;
+  color: #fde68a;
+}
+body.dark-mode .spec-chip {
+  background: #0e2828;
+  color: #cfe9e7;
+  border-color: #1c4444;
+}
+body.dark-mode .spec-chip.active {
+  background: #0b6665;
+  color: #fff;
+  border-color: #f3d278;
+}
