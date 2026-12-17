@@ -1,26 +1,26 @@
 /**
- * HELA BEEK (هلا بيك) — Taxi Module (تكسي هلا بيك) — Phase 1 + Phase 2
+ * HELA BEEK (هلا بيك) — Taxi Module (تكسي هلا بيك) — Phase 1 + Phase 2 + Phase 3
  * Scope: Basra Governorate only | Cash to driver | 0% commission | No Google Maps API key required
  *
  * Phase 1 (preserved):
- *   - Editable Terms & Conditions with versioned acceptance (passenger & driver)
+ *   - Editable Terms & Conditions with versioned acceptance
  *   - Driver registration (self or promoter-assisted) with source tracking
  *   - Separate Driver Login inside #viewTaxi (phone + PBKDF2-SHA256 hashed password)
- *   - Persistent driver session until manual logout
- *   - Multi-vehicle support per driver (independent docs, expiry alerts, status, edit/replacement requests)
+ *   - Multi-vehicle management per driver with expiry alerts & edit/replacement requests
  *   - Taxi Admin console (strictly for isAdminUser())
  *
- * Phase 2 (added):
- *   - Basra areas & landmarks selector + GPS button (navigator.geolocation) + map links
- *   - Haversine straight-line distance & admin-configurable estimated fare (clearly marked as preliminary)
- *   - Passenger trip request (pickup, destination, passengers, one-way/round-trip, notes, fare preview)
- *   - Single-driver sequential dispatch with expanding radius (5 -> 10 -> 20 -> all Basra)
- *   - Firestore runTransaction lock to guarantee no double-acceptance
- *   - 7-step trip lifecycle & destination lock after trip starts
- *   - Shareable live tracking link via taxi_public_tracks (auto-expires on completion/cancellation)
- *   - Passenger trip history
- *   - Driver online/offline toggle, active vehicle selection, and trip status execution
- *   - Real-time onSnapshot updates for active passenger & driver trips
+ * Phase 2 (preserved):
+ *   - Basra areas/landmarks selector + GPS + map links + preliminary fare estimator
+ *   - Passenger trip request, sequential dispatch with expanding radius & runTransaction lock
+ *   - Shareable live tracking link via taxi_public_tracks (auto-expires on completion/cancel)
+ *   - Passenger trip history & real-time onSnapshot updates
+ *
+ * Phase 3 (added):
+ *   - Post-acceptance direct Phone & WhatsApp links (NO in-app chat; hidden before acceptance)
+ *   - 5-minute free wait timer on 'arrived' + 'الراكب لم يحضر' (No-Show) button
+ *   - Round-trip dual leg confirmation (return_started -> return_reached -> completed)
+ *   - Mutual 5-star ratings after trip completion (taxi_ratings; driver rating hidden before acceptance)
+ *   - Driver daily/weekly/monthly earnings reports + printable Arabic Monthly PDF export
  */
 
 import {
@@ -30,6 +30,7 @@ import {
 
 const DRIVER_SESSION_KEY = 'halabik_taxi_driver_session_v1';
 const PBKDF2_ITERS = 100000;
+const FREE_WAIT_SECONDS = 300; // 5 minutes free wait
 
 const DEFAULT_TERMS_TEXT = `1. تعمل خدمة «تكسي هلا بيك» في مرحلتها الأولى داخل محافظة البصرة حصراً.
 2. الدفع نقداً ومباشرةً من الراكب إلى السائق، ونسبة العمولة لصالح التطبيق 0%.
@@ -37,16 +38,14 @@ const DEFAULT_TERMS_TEXT = `1. تعمل خدمة «تكسي هلا بيك» في
 4. تُستخدم بيانات الموقع فقط لتشغيل الخدمة وأثناء أوقات العمل المعتمدة.
 5. تحتفظ الإدارة بحق إيقاف أي حساب أو سيارة مؤقتاً أو نهائياً عند وجود مخالفة أو انتهاء مستند.`;
 
-// Preliminary fare estimate settings (NOT final per-km pricing)
 const DEFAULT_PRICING = {
-  baseFare: 1500,          // IQD
-  approxPerKm: 500,        // IQD (preliminary estimate)
-  minFare: 2000,           // IQD
-  roundTripFactor: 1.85,   // Multiplier for round-trip
+  baseFare: 1500,
+  approxPerKm: 500,
+  minFare: 2000,
+  roundTripFactor: 1.85,
   note: 'تسعيرة تقديرية مبدئية لحين اعتماد آلية التسعيرة النهائية.'
 };
 
-// Curated Basra Governorate areas & approximate coordinates (works without Google Maps API key)
 const BASRA_AREAS = [
   { id: 'center', name: 'مركز البصرة', lat: 30.5085, lng: 47.7804 },
   { id: 'ashar', name: 'العشار', lat: 30.5112, lng: 47.8289 },
@@ -73,12 +72,23 @@ const BASRA_AREAS = [
 
 const DISPATCH_RADII_KM = [5, 10, 20, 999];
 
-const TRIP_STEPS = [
-  { key: 'searching', label: 'بحث عن سائق' },
-  { key: 'accepted', label: 'تم القبول' },
+const TRIP_STEPS_ONE_WAY = [
+  { key: 'searching', label: 'بحث' },
+  { key: 'accepted', label: 'قبول' },
   { key: 'arrived', label: 'وصل السائق' },
-  { key: 'started', label: 'بدأت الرحلة' },
-  { key: 'destination_reached', label: 'الوصول للوجهة' },
+  { key: 'started', label: 'انطلاق' },
+  { key: 'destination_reached', label: 'وصول' },
+  { key: 'completed', label: 'مكتملة' }
+];
+
+const TRIP_STEPS_ROUND = [
+  { key: 'searching', label: 'بحث' },
+  { key: 'accepted', label: 'قبول' },
+  { key: 'arrived', label: 'وصل' },
+  { key: 'started', label: 'ذهاب' },
+  { key: 'destination_reached', label: 'وصول 1' },
+  { key: 'return_started', label: 'عودة' },
+  { key: 'return_reached', label: 'وصول 2' },
   { key: 'completed', label: 'مكتملة' }
 ];
 
@@ -87,7 +97,9 @@ const TRIP_STATUS_LABELS = {
   accepted: { label: 'تم قبول الطلب — السائق في الطريق', cls: 'taxi-badge-ok' },
   arrived: { label: 'وصل السائق إلى موقع الانطلاق', cls: 'taxi-badge-ok' },
   started: { label: 'بدأت الرحلة', cls: 'taxi-badge-ok' },
-  destination_reached: { label: 'وصلت إلى الوجهة — بانتظار التأكيد', cls: 'taxi-badge-warn' },
+  destination_reached: { label: 'وصلت إلى الوجهة الأولى — بانتظار التأكيد', cls: 'taxi-badge-warn' },
+  return_started: { label: 'بدأت رحلة العودة', cls: 'taxi-badge-ok' },
+  return_reached: { label: 'الوصول لنقطة العودة — بانتظار التأكيد', cls: 'taxi-badge-warn' },
   completed: { label: 'مكتملة', cls: 'taxi-badge-ok' },
   cancelled: { label: 'ملغاة', cls: 'taxi-badge-red' }
 };
@@ -96,6 +108,7 @@ let ctx = null;
 let unsubPassengerTrip = null;
 let unsubDriverTrips = null;
 let unsubPublicTrack = null;
+let waitTimerInterval = null;
 
 const taxiState = {
   subTab: 'passenger', // passenger | driver | admin
@@ -104,7 +117,6 @@ const taxiState = {
   pricing: { ...DEFAULT_PRICING },
   passengerAcceptedVer: 0,
 
-  // Passenger trip form draft
   tripDraft: {
     pickupAreaId: 'center',
     pickupLat: null,
@@ -113,25 +125,26 @@ const taxiState = {
     destAreaId: 'ashar',
     destNote: '',
     passengers: 1,
-    tripType: 'one_way', // one_way | round_trip
+    tripType: 'one_way',
     notes: ''
   },
   passengerActiveTrip: null,
   passengerHistory: [],
+  passengerRatedIds: {}, // tripId -> true
 
-  // Driver state
-  driverSession: null, // { driverId, phone, fullName }
+  driverSession: null,
   driverRecord: null,
   driverVehicles: [],
   driverOfferedTrips: [],
   driverActiveTrip: null,
-  driverMode: 'login', // login | register
+  driverCompletedTrips: [],
+  driverRatedIds: {}, // tripId -> true
+  driverMode: 'login',
+  earningsRange: 'month', // day | week | month
 
-  // Shared live tracking link view
-  trackParams: null, // { tripId, token }
+  trackParams: null,
   trackData: null,
 
-  // Admin state
   adminDrivers: [],
   adminVehicles: [],
   adminRequests: [],
@@ -144,6 +157,14 @@ const taxiState = {
 // ---------------- Utility Helpers ----------------
 function normPhone(val) {
   return String(val || '').replace(/[^\d+]/g, '').trim();
+}
+
+function toWhatsAppUrl(phone, text = '') {
+  let p = String(phone || '').replace(/[^\d]/g, '');
+  if (!p) return '';
+  if (p.startsWith('07') && p.length === 11) p = '964' + p.slice(1);
+  else if (p.startsWith('00')) p = p.slice(2);
+  return `https://wa.me/${p}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
 
 function bytesToB64(bytes) {
@@ -167,21 +188,12 @@ function randomToken(bytesLen = 16) {
 async function hashDriverPassword(password, saltB64 = null) {
   const salt = saltB64 ? b64ToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
   const keyMat = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(String(password)),
-    'PBKDF2',
-    false,
-    ['deriveBits']
+    'raw', new TextEncoder().encode(String(password)), 'PBKDF2', false, ['deriveBits']
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' },
-    keyMat,
-    256
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' }, keyMat, 256
   );
-  return {
-    salt: bytesToB64(salt),
-    hash: bytesToB64(new Uint8Array(bits))
-  };
+  return { salt: bytesToB64(salt), hash: bytesToB64(new Uint8Array(bits)) };
 }
 
 function saveDriverSessionLocal(sess) {
@@ -243,7 +255,6 @@ function calculateEstimate(pickupLat, pickupLng, destLat, destLng, tripType = 'o
   let fare = Number(p.baseFare || 1500) + Math.round(km * Number(p.approxPerKm || 500));
   if (fare < Number(p.minFare || 2000)) fare = Number(p.minFare || 2000);
   if (tripType === 'round_trip') fare = Math.round(fare * Number(p.roundTripFactor || 1.85));
-  // Round to nearest 250 IQD for clean cash payment in Iraq
   fare = Math.round(fare / 250) * 250;
   return { km: dist !== null ? dist : km, fare };
 }
@@ -263,13 +274,34 @@ function makeTrackingShareUrl(tripId, shareToken) {
   return `${base}?taxiTrack=${encodeURIComponent(tripId)}&t=${encodeURIComponent(shareToken)}`;
 }
 
+function tsToDate(ts) {
+  if (!ts) return null;
+  if (typeof ts?.toDate === 'function') return ts.toDate();
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function formatDateTimeAr(ts) {
-  if (!ts) return '';
+  const d = tsToDate(ts);
+  if (!d) return '';
   try {
-    const d = ts?.toDate ? ts.toDate() : new Date(ts);
-    if (Number.isNaN(d.getTime())) return '';
     return d.toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' });
   } catch (_) { return ''; }
+}
+
+function formatTimerMMSS(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function getWaitElapsedSeconds(trip) {
+  const ms = Number(trip?.arrivedAtMs || 0);
+  if (ms > 0) return Math.floor((Date.now() - ms) / 1000);
+  const d = tsToDate(trip?.arrivedAt);
+  if (d) return Math.floor((Date.now() - d.getTime()) / 1000);
+  return 0;
 }
 
 function getCurrentGps() {
@@ -286,10 +318,53 @@ function getCurrentGps() {
   });
 }
 
+function clearWaitTimer() {
+  if (waitTimerInterval) {
+    clearInterval(waitTimerInterval);
+    waitTimerInterval = null;
+  }
+}
+
 function cleanupListeners() {
+  clearWaitTimer();
   if (unsubPassengerTrip) { unsubPassengerTrip(); unsubPassengerTrip = null; }
   if (unsubDriverTrips) { unsubDriverTrips(); unsubDriverTrips = null; }
   if (unsubPublicTrack) { unsubPublicTrack(); unsubPublicTrack = null; }
+}
+
+function startWaitTimerIfNeeded() {
+  clearWaitTimer();
+  const hasArrived =
+    (taxiState.subTab === 'passenger' && taxiState.passengerActiveTrip?.status === 'arrived') ||
+    (taxiState.subTab === 'driver' && taxiState.driverActiveTrip?.status === 'arrived');
+  if (!hasArrived) return;
+
+  waitTimerInterval = setInterval(() => {
+    const trip = taxiState.subTab === 'driver' ? taxiState.driverActiveTrip : taxiState.passengerActiveTrip;
+    if (!trip || trip.status !== 'arrived') {
+      clearWaitTimer();
+      return;
+    }
+    const elapsed = getWaitElapsedSeconds(trip);
+    const remaining = FREE_WAIT_SECONDS - elapsed;
+    const el = document.getElementById('taxiWaitTimerValue');
+    if (el) {
+      if (remaining > 0) {
+        el.textContent = `مهلة الانتظار المجانية المتبقية: ${formatTimerMMSS(remaining)}`;
+        el.className = 'taxi-wait-box';
+      } else {
+        el.textContent = `انتهت مهلة الانتظار المجانية (5 دقائق) — مضى ${formatTimerMMSS(elapsed)}`;
+        el.className = 'taxi-wait-box expired';
+      }
+    }
+    const noShowBtn = document.getElementById('drvNoShowBtn');
+    if (noShowBtn) {
+      noShowBtn.disabled = remaining > 0;
+      if (remaining <= 0) {
+        noShowBtn.textContent = 'الراكب لم يحضر (إلغاء بعد الانتظار)';
+      }
+    }
+  }, 1000);
 }
 
 // ---------------- Data Loading & Listeners ----------------
@@ -323,15 +398,22 @@ async function loadDriverData() {
   if (!sess?.driverId || !ctx?.db) {
     taxiState.driverRecord = null;
     taxiState.driverVehicles = [];
+    taxiState.driverCompletedTrips = [];
     return;
   }
   try {
-    const [dSnap, vSnap] = await Promise.all([
+    const [dSnap, vSnap, ctSnap] = await Promise.all([
       getDoc(doc(ctx.db, 'taxi_drivers', sess.driverId)).catch(() => null),
-      getDocs(query(collection(ctx.db, 'taxi_vehicles'), where('driverId', '==', sess.driverId))).catch(() => null)
+      getDocs(query(collection(ctx.db, 'taxi_vehicles'), where('driverId', '==', sess.driverId))).catch(() => null),
+      getDocs(query(collection(ctx.db, 'taxi_trips'), where('driverId', '==', sess.driverId))).catch(() => null)
     ]);
     taxiState.driverRecord = dSnap && dSnap.exists() ? { id: dSnap.id, ...dSnap.data() } : null;
     taxiState.driverVehicles = vSnap ? vSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
+    taxiState.driverCompletedTrips = ctSnap
+      ? ctSnap.docs.map(x => ({ id: x.id, ...x.data() }))
+          .filter(t => t.status === 'completed')
+          .sort((a, b) => (b.completedAt?.seconds || b.createdAt?.seconds || 0) - (a.completedAt?.seconds || a.createdAt?.seconds || 0))
+      : [];
     if (!taxiState.driverRecord) {
       taxiState.driverSession = null;
       saveDriverSessionLocal(null);
@@ -367,8 +449,9 @@ function attachDriverTripsListener() {
     taxiState.driverActiveTrip = null;
     return;
   }
-  // Listen to active/searching trips relevant to this driver
-  const qAll = query(collection(ctx.db, 'taxi_trips'), where('status', 'in', ['searching', 'accepted', 'arrived', 'started', 'destination_reached']));
+  const qAll = query(collection(ctx.db, 'taxi_trips'), where('status', 'in', [
+    'searching', 'accepted', 'arrived', 'started', 'destination_reached', 'return_started', 'return_reached'
+  ]));
   unsubDriverTrips = onSnapshot(qAll, snap => {
     const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -380,7 +463,6 @@ function attachDriverTripsListener() {
       if (t.status !== 'searching') return false;
       if ((t.declinedDriverIds || []).includes(dId)) return false;
       if (Number(t.passengers || 1) > vehCap) return false;
-      // Sequential dispatch: offered directly to this driver OR fallback when queue exhausted
       return t.offeredDriverId === dId || t.openToAllOnline === true;
     });
     if (taxiState.subTab === 'driver' && !taxiState.trackParams) {
@@ -445,7 +527,6 @@ function getRoot() {
 export function initTaxiModule(deps) {
   ctx = deps;
   taxiState.driverSession = loadDriverSessionLocal();
-  // Detect shareable tracking link (?taxiTrack=...&t=...)
   try {
     const params = new URLSearchParams(window.location.search);
     const tId = params.get('taxiTrack');
@@ -484,10 +565,8 @@ export async function renderTaxiModule() {
 function renderTaxiModuleOnly() {
   const root = getRoot();
   if (!root || !ctx) return;
-
   const esc = ctx.escapeHtml;
 
-  // Shared live tracking link view (overrides normal tabs until closed)
   if (taxiState.trackParams) {
     root.innerHTML = renderTrackingView(esc);
     root.querySelector('#taxiCloseTrackBtn')?.addEventListener('click', () => {
@@ -495,8 +574,7 @@ function renderTaxiModuleOnly() {
       taxiState.trackData = null;
       if (unsubPublicTrack) { unsubPublicTrack(); unsubPublicTrack = null; }
       try {
-        const cleanUrl = window.location.origin + window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
+        window.history.replaceState({}, document.title, window.location.origin + window.location.pathname);
       } catch (_) {}
       renderTaxiModule();
     });
@@ -507,13 +585,9 @@ function renderTaxiModuleOnly() {
   if (taxiState.subTab === 'admin' && !isAdmin) taxiState.subTab = 'passenger';
 
   let bodyHtml = '';
-  if (taxiState.subTab === 'passenger') {
-    bodyHtml = renderPassengerPane(esc);
-  } else if (taxiState.subTab === 'driver') {
-    bodyHtml = renderDriverPane(esc);
-  } else if (taxiState.subTab === 'admin' && isAdmin) {
-    bodyHtml = renderAdminPane(esc);
-  }
+  if (taxiState.subTab === 'passenger') bodyHtml = renderPassengerPane(esc);
+  else if (taxiState.subTab === 'driver') bodyHtml = renderDriverPane(esc);
+  else if (taxiState.subTab === 'admin' && isAdmin) bodyHtml = renderAdminPane(esc);
 
   root.innerHTML = `
     <div class="page-head" style="margin-bottom:10px;">
@@ -547,17 +621,20 @@ function renderTaxiModuleOnly() {
   });
 
   bindTaxiPaneEvents(root);
+  startWaitTimerIfNeeded();
 }
 
-// ---------------- Shared Step Progress Renderer ----------------
-function renderStepsBar(status) {
-  const curIdx = TRIP_STEPS.findIndex(s => s.key === status);
+// ---------------- Shared Step Progress & Contact Buttons ----------------
+function renderStepsBar(trip) {
+  const status = trip.status;
   if (status === 'cancelled') {
-    return `<div class="taxi-alert-mini" style="text-align:center;">تم إلغاء هذه الرحلة</div>`;
+    return `<div class="taxi-alert-mini" style="text-align:center;">تم إلغاء هذه الرحلة${trip.cancelReason ? `: ${ctx.escapeHtml(trip.cancelReason)}` : ''}</div>`;
   }
+  const steps = trip.tripType === 'round_trip' ? TRIP_STEPS_ROUND : TRIP_STEPS_ONE_WAY;
+  const curIdx = steps.findIndex(s => s.key === status);
   return `
     <div class="taxi-steps">
-      ${TRIP_STEPS.map((s, idx) => `
+      ${steps.map((s, idx) => `
         <div class="taxi-step ${idx < curIdx ? 'done' : idx === curIdx ? 'active' : ''}">
           <span class="taxi-step-dot"></span>
           <span class="taxi-step-txt">${s.label}</span>
@@ -567,12 +644,22 @@ function renderStepsBar(status) {
   `;
 }
 
-// ---------------- Tracking View (?taxiTrack=...) ----------------
+function renderPostAcceptanceContact(phone, label, esc) {
+  const clean = normPhone(phone);
+  if (!clean) return '';
+  const wa = toWhatsAppUrl(clean, 'مرحباً، بخصوص رحلة تكسي هلا بيك');
+  return `
+    <div class="taxi-contact-row">
+      <a href="tel:${esc(clean)}" class="btn-book" style="flex:1; text-align:center; text-decoration:none; font-size:12px;">اتصال بـ${esc(label)}</a>
+      ${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener" class="btn-gold" style="flex:1; text-align:center; text-decoration:none; font-size:12px;">واتساب ${esc(label)}</a>` : ''}
+    </div>
+  `;
+}
+
+// ---------------- Tracking View ----------------
 function renderTrackingView(esc) {
   const td = taxiState.trackData;
-  if (!td) {
-    return `<div class="card-box" style="text-align:center;"><p class="hint-text">جاري تحميل بيانات تتبع الرحلة...</p></div>`;
-  }
+  if (!td) return `<div class="card-box" style="text-align:center;"><p class="hint-text">جاري تحميل بيانات تتبع الرحلة...</p></div>`;
   if (td.notFound || td.invalidToken) {
     return `
       <div class="card-box">
@@ -599,7 +686,7 @@ function renderTrackingView(esc) {
         <h3 class="section-title" style="margin:0;">تتبع رحلة مباشرة — البصرة</h3>
         <span class="taxi-badge ${st.cls}">${esc(st.label)}</span>
       </div>
-      ${renderStepsBar(td.status)}
+      ${renderStepsBar(td)}
       <div class="taxi-track-info">
         <div><strong>من:</strong> ${esc(td.pickupLabel || '-')}</div>
         <div><strong>إلى:</strong> ${esc(td.destLabel || '-')}</div>
@@ -626,15 +713,9 @@ function renderPassengerPane(esc) {
       </div>
     `;
   }
-
   const active = taxiState.passengerActiveTrip;
   const activeHtml = active ? renderPassengerActiveTripCard(active, esc) : renderPassengerRequestForm(esc);
-  const historyHtml = renderPassengerHistoryCard(esc);
-
-  return `
-    ${activeHtml}
-    ${historyHtml}
-  `;
+  return `${activeHtml}${renderPassengerHistoryCard(esc)}`;
 }
 
 function renderPassengerRequestForm(esc) {
@@ -652,7 +733,6 @@ function renderPassengerRequestForm(esc) {
   const useLat = typeof d.pickupLat === 'number' ? d.pickupLat : pArea.lat;
   const useLng = typeof d.pickupLng === 'number' ? d.pickupLng : pArea.lng;
   const est = calculateEstimate(useLat, useLng, destArea.lat, destArea.lng, d.tripType);
-
   const areaOptions = selId => BASRA_AREAS.map(a =>
     `<option value="${a.id}" ${a.id === selId ? 'selected' : ''}>${esc(a.name)}</option>`
   ).join('');
@@ -721,7 +801,10 @@ function renderPassengerRequestForm(esc) {
 function renderPassengerActiveTripCard(t, esc) {
   const st = TRIP_STATUS_LABELS[t.status] || TRIP_STATUS_LABELS.searching;
   const shareUrl = t.shareToken ? makeTrackingShareUrl(t.id, t.shareToken) : '';
-  const destLocked = ['started', 'destination_reached', 'completed'].includes(t.status);
+  const destLocked = ['started', 'destination_reached', 'return_started', 'return_reached', 'completed'].includes(t.status);
+  const showDriverDetails = ['accepted', 'arrived', 'started', 'destination_reached', 'return_started', 'return_reached'].includes(t.status);
+  const elapsed = t.status === 'arrived' ? getWaitElapsedSeconds(t) : 0;
+  const remaining = FREE_WAIT_SECONDS - elapsed;
 
   return `
     <div class="card-box taxi-active-card">
@@ -729,18 +812,24 @@ function renderPassengerActiveTripCard(t, esc) {
         <h3 class="section-title" style="margin:0;">رحلتك الحالية</h3>
         <span class="taxi-badge ${st.cls}">${esc(st.label)}</span>
       </div>
-      ${renderStepsBar(t.status)}
+      ${renderStepsBar(t)}
+      ${t.status === 'arrived' ? `
+        <div id="taxiWaitTimerValue" class="taxi-wait-box ${remaining <= 0 ? 'expired' : ''}">
+          ${remaining > 0 ? `مهلة الانتظار المجانية المتبقية: ${formatTimerMMSS(remaining)}` : `انتهت مهلة الانتظار المجانية (5 دقائق) — مضى ${formatTimerMMSS(elapsed)}`}
+        </div>
+      ` : ''}
       <div class="taxi-track-info">
         <div><strong>من:</strong> ${esc(t.pickupLabel || '-')} ${t.pickupNote ? `— ${esc(t.pickupNote)}` : ''}</div>
         <div><strong>إلى:</strong> ${esc(t.destLabel || '-')} ${t.destNote ? `— ${esc(t.destNote)}` : ''} ${destLocked ? '<span class="taxi-badge taxi-badge-warn">الوجهة مقفولة</span>' : ''}</div>
         <div><strong>الركاب:</strong> ${esc(t.passengers || 1)} • <strong>النوع:</strong> ${t.tripType === 'round_trip' ? 'ذهاب وعودة' : 'ذهاب فقط'}</div>
         <div><strong>الأجرة التقديرية:</strong> <strong style="color:#0b6665;">${Number(t.estimatedFare || 0).toLocaleString()} د.ع</strong> (نقداً للسائق)</div>
         ${t.status === 'searching' ? `<div class="hint-text" style="margin:4px 0;">نطاق البحث الحالي: <strong>${t.openToAllOnline ? 'كامل محافظة البصرة' : `${t.dispatchRadiusKm || 5} كم`}</strong>${t.offeredDriverName ? ` • جارٍ عرض الطلب على سائق` : ' • بانتظار توفر سائق متصل'}</div>` : ''}
-        ${t.driverName ? `
+        ${showDriverDetails && t.driverName ? `
           <div class="taxi-driver-strip">
-            <div><strong>السائق:</strong> ${esc(t.driverName)}</div>
+            <div><strong>السائق:</strong> ${esc(t.driverName)} ${Number(t.driverRatingCount || 0) > 0 ? `<span class="taxi-badge taxi-badge-ok">★ ${Number(t.driverRatingAvg || 0).toFixed(1)} (${t.driverRatingCount})</span>` : '<span class="taxi-badge taxi-badge-warn">سائق جديد</span>'}</div>
             <div><strong>السيارة:</strong> ${esc(t.vehicleLabel || '-')} • <strong>اللوحة:</strong> ${esc(t.plateNumber || '-')}</div>
           </div>
+          ${renderPostAcceptanceContact(t.driverPhone, 'السائق', esc)}
         ` : ''}
       </div>
 
@@ -750,7 +839,9 @@ function renderPassengerActiveTripCard(t, esc) {
       </div>
 
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-        ${t.status === 'destination_reached' ? `<button id="tpConfirmDoneBtn" type="button" data-tid="${esc(t.id)}" class="btn-book full-w">تأكيد الوصول واكتمال الرحلة</button>` : ''}
+        ${(t.tripType !== 'round_trip' && t.status === 'destination_reached') ? `<button id="tpConfirmDoneBtn" type="button" data-tid="${esc(t.id)}" class="btn-book full-w">تأكيد الوصول واكتمال الرحلة</button>` : ''}
+        ${(t.tripType === 'round_trip' && t.status === 'destination_reached') ? `<div class="hint-text" style="width:100%; text-align:center;">وصلتم للوجهة الأولى — سيبدأ السائق رحلة العودة عندما تكونون جاهزين.</div>` : ''}
+        ${(t.tripType === 'round_trip' && t.status === 'return_reached') ? `<button id="tpConfirmDoneBtn" type="button" data-tid="${esc(t.id)}" class="btn-book full-w">تأكيد نهاية رحلة العودة واكتمال الرحلة</button>` : ''}
         ${['searching', 'accepted', 'arrived'].includes(t.status) ? `<button id="tpCancelTripBtn" type="button" data-tid="${esc(t.id)}" class="btn-danger-soft full-w">إلغاء الرحلة</button>` : ''}
       </div>
     </div>
@@ -767,6 +858,7 @@ function renderPassengerHistoryCard(esc) {
       </div>
       ${list.length === 0 ? `<div class="hint-text">لا توجد رحلات سابقة بعد.</div>` : list.slice(0, 20).map(t => {
         const st = TRIP_STATUS_LABELS[t.status] || { label: t.status, cls: 'taxi-badge-warn' };
+        const canRate = t.status === 'completed' && t.driverId && !t.passengerRated && !taxiState.passengerRatedIds[t.id];
         return `
           <div class="doc-card" style="padding:10px; margin-bottom:8px;">
             <div class="doc-name-row">
@@ -778,11 +870,105 @@ function renderPassengerHistoryCard(esc) {
               ${t.driverName ? ` • السائق: ${esc(t.driverName)}` : ''}
             </div>
             ${t.cancelReason ? `<div class="taxi-alert-mini">سبب الإلغاء: ${esc(t.cancelReason)}</div>` : ''}
+            ${canRate ? `
+              <div class="taxi-rate-box" data-trip="${esc(t.id)}" data-driver="${esc(t.driverId)}">
+                <span class="hint-text" style="margin:0 0 4px; font-weight:700;">قيّم السائق:</span>
+                <div class="taxi-stars-row">
+                  ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="taxi-star-btn js-p-rate-driver" data-tid="${esc(t.id)}" data-did="${esc(t.driverId)}" data-stars="${n}">★ ${n}</button>`).join('')}
+                </div>
+              </div>
+            ` : (t.passengerRated ? `<span class="taxi-badge taxi-badge-ok" style="margin-top:4px;">تم تقييم السائق ★</span>` : '')}
           </div>
         `;
       }).join('')}
     </div>
   `;
+}
+
+// ---------------- Driver Earnings Helper & PDF Export ----------------
+function computeDriverEarnings(range = 'month') {
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfWeek = startOfDay - 6 * 24 * 60 * 60 * 1000;
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+  const cutoff = range === 'day' ? startOfDay : range === 'week' ? startOfWeek : startOfMonth;
+  const all = taxiState.driverCompletedTrips || [];
+
+  const filtered = all.filter(t => {
+    const d = tsToDate(t.completedAt) || tsToDate(t.createdAt);
+    return d && d.getTime() >= cutoff;
+  });
+
+  const sum = arr => arr.reduce((acc, t) => acc + Number(t.estimatedFare || 0), 0);
+  const byVeh = {};
+  filtered.forEach(t => {
+    const key = t.vehicleLabel || t.plateNumber || 'غير محددة';
+    if (!byVeh[key]) byVeh[key] = { count: 0, total: 0 };
+    byVeh[key].count += 1;
+    byVeh[key].total += Number(t.estimatedFare || 0);
+  });
+
+  return {
+    dayTotal: sum(all.filter(t => ((tsToDate(t.completedAt) || tsToDate(t.createdAt))?.getTime() || 0) >= startOfDay)),
+    weekTotal: sum(all.filter(t => ((tsToDate(t.completedAt) || tsToDate(t.createdAt))?.getTime() || 0) >= startOfWeek)),
+    monthTotal: sum(all.filter(t => ((tsToDate(t.completedAt) || tsToDate(t.createdAt))?.getTime() || 0) >= startOfMonth)),
+    rangeTrips: filtered,
+    rangeTotal: sum(filtered),
+    byVeh
+  };
+}
+
+function exportDriverMonthlyPdf() {
+  const d = taxiState.driverRecord;
+  if (!d) return;
+  const stats = computeDriverEarnings('month');
+  const monthName = new Date().toLocaleDateString('ar-IQ', { year: 'numeric', month: 'long' });
+  const rowsHtml = stats.rangeTrips.length === 0
+    ? '<tr><td colspan="4" style="text-align:center;">لا توجد رحلات مكتملة خلال هذا الشهر</td></tr>'
+    : stats.rangeTrips.map((t, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${ctx.escapeHtml(formatDateTimeAr(t.completedAt || t.createdAt))}</td>
+        <td>${ctx.escapeHtml(t.pickupLabel || '-')} ← ${ctx.escapeHtml(t.destLabel || '-')}</td>
+        <td>${Number(t.estimatedFare || 0).toLocaleString()} د.ع</td>
+      </tr>
+    `).join('');
+
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أرباح تكسي هلا بيك — ${monthName}</title>
+    <style>
+      body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#0f172a;direction:rtl;}
+      h1{color:#084f4e;margin:0 0 6px;font-size:20px;}
+      .meta{font-size:13px;color:#475569;margin-bottom:16px;}
+      .kpi{display:flex;gap:12px;margin-bottom:18px;}
+      .box{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:10px;text-align:center;}
+      table{width:100%;border-collapse:collapse;font-size:12.5px;}
+      th,td{border:1px solid #cbd5e1;padding:7px;text-align:right;}
+      th{background:#084f4e;color:#fff;}
+      .note{font-size:11px;color:#64748b;margin-top:16px;}
+      @media print{.no-print{display:none;}}
+    </style></head><body>
+    <h1>تقرير أرباح «تكسي هلا بيك» — ${monthName}</h1>
+    <div class="meta">السائق: <strong>${ctx.escapeHtml(d.fullName)}</strong> | الهاتف: <span dir="ltr">${ctx.escapeHtml(d.phone)}</span> | العمولة: <strong>0%</strong></div>
+    <div class="kpi">
+      <div class="box"><div>عدد الرحلات المكتملة</div><strong>${stats.rangeTrips.length}</strong></div>
+      <div class="box"><div>إجمالي الأجور النقدية</div><strong>${stats.monthTotal.toLocaleString()} د.ع</strong></div>
+      <div class="box"><div>نسبة العمولة</div><strong>0 د.ع (0%)</strong></div>
+    </div>
+    <table><thead><tr><th>#</th><th>التاريخ</th><th>المسار</th><th>الأجرة</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <div class="note">تم إنشاء هذا التقرير من تطبيق «هلا بيك» (خدمة محافظة البصرة). الأجور مستلمة نقداً من الركاب مباشرةً.</div>
+    <button class="no-print" onclick="window.print()" style="margin-top:16px;padding:10px 18px;background:#084f4e;color:#fff;border:none;border-radius:6px;cursor:pointer;">طباعة / حفظ كـ PDF</button>
+    </body></html>`;
+
+  const w = window.open('', '_blank');
+  if (!w) {
+    ctx.showToast('يرجى السماح بالنوافذ المنبثقة لتصدير التقرير', 'error');
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => { try { w.print(); } catch (_) {} }, 350);
 }
 
 // ---------------- Driver Pane ----------------
@@ -823,6 +1009,7 @@ function renderDriverPane(esc) {
 
     const activeTripHtml = taxiState.driverActiveTrip ? renderDriverActiveTripCard(taxiState.driverActiveTrip, esc) : '';
     const offeredHtml = (d.isOnline && !taxiState.driverActiveTrip) ? renderDriverOfferedTripsCard(esc) : '';
+    const earningsHtml = renderDriverEarningsCard(esc);
 
     const vehiclesHtml = taxiState.driverVehicles.length === 0
       ? `<div class="hint-text" style="text-align:center;">لا توجد سيارات مسجلة بعد.</div>`
@@ -857,7 +1044,7 @@ function renderDriverPane(esc) {
         <div class="page-head" style="margin-bottom:6px;">
           <div>
             <h3 class="section-title" style="margin:0;">${esc(d.fullName)}</h3>
-            <span class="hint-text" style="margin:0;">الهاتف: <strong dir="ltr">${esc(d.phone)}</strong> • المصدر: ${d.source === 'promoter' ? `مروّج (${esc(d.promoterName || '-')})` : 'تسجيل ذاتي'}</span>
+            <span class="hint-text" style="margin:0;">الهاتف: <strong dir="ltr">${esc(d.phone)}</strong> • التقييم: <strong>★ ${Number(d.ratingAvg || 0).toFixed(1)} (${d.ratingCount || 0})</strong></span>
           </div>
           <span class="taxi-badge ${st.cls}">${st.label}</span>
         </div>
@@ -871,6 +1058,7 @@ function renderDriverPane(esc) {
       ${onlineBoxHtml}
       ${activeTripHtml}
       ${offeredHtml}
+      ${earningsHtml}
 
       <div class="card-box">
         <div class="page-head" style="margin-bottom:8px;">
@@ -898,7 +1086,6 @@ function renderDriverPane(esc) {
     `;
   }
 
-  // Not logged in -> toggle between Driver Login and Driver Registration
   const curVer = Number(taxiState.terms.version || 1);
   return `
     <div class="taxi-mode-switch">
@@ -956,6 +1143,45 @@ function renderDriverPane(esc) {
   `;
 }
 
+function renderDriverEarningsCard(esc) {
+  const stats = computeDriverEarnings(taxiState.earningsRange);
+  const unrated = (taxiState.driverCompletedTrips || []).filter(t => !t.driverRated && !taxiState.driverRatedIds[t.id]).slice(0, 3);
+  return `
+    <div class="card-box">
+      <div class="page-head" style="margin-bottom:8px;">
+        <h3 class="section-title" style="margin:0;">أرباحي والتقارير (عمولة 0%)</h3>
+        <button id="drvExportPdfBtn" type="button" class="btn-gold" style="padding:5px 10px; font-size:11px;">تصدير PDF شهري</button>
+      </div>
+      <div class="taxi-earn-grid">
+        <div class="taxi-earn-box"><span>اليوم</span><strong>${stats.dayTotal.toLocaleString()} د.ع</strong></div>
+        <div class="taxi-earn-box"><span>الأسبوع</span><strong>${stats.weekTotal.toLocaleString()} د.ع</strong></div>
+        <div class="taxi-earn-box"><span>الشهر</span><strong>${stats.monthTotal.toLocaleString()} د.ع</strong></div>
+      </div>
+      <div class="taxi-mode-switch" style="margin-top:8px;">
+        <button type="button" data-earn-range="day" class="taxi-mode-btn ${taxiState.earningsRange === 'day' ? 'active' : ''}">اليوم</button>
+        <button type="button" data-earn-range="week" class="taxi-mode-btn ${taxiState.earningsRange === 'week' ? 'active' : ''}">الأسبوع</button>
+        <button type="button" data-earn-range="month" class="taxi-mode-btn ${taxiState.earningsRange === 'month' ? 'active' : ''}">الشهر</button>
+      </div>
+      <div class="hint-text" style="margin:6px 0;">
+        رحلات الفترة: <strong>${stats.rangeTrips.length}</strong> • الإجمالي النقدي: <strong>${stats.rangeTotal.toLocaleString()} د.ع</strong>
+      </div>
+      ${unrated.length > 0 ? `
+        <div style="margin-top:8px;">
+          <strong style="font-size:12px; color:#084f4e;">تقييم الركاب للرحلات المكتملة:</strong>
+          ${unrated.map(t => `
+            <div class="taxi-rate-box" style="margin-top:6px;">
+              <div class="hint-text" style="margin:0 0 4px;">${esc(t.passengerName || 'راكب')} — ${esc(t.pickupLabel)} ← ${esc(t.destLabel)}</div>
+              <div class="taxi-stars-row">
+                ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="taxi-star-btn js-d-rate-pass" data-tid="${esc(t.id)}" data-puid="${esc(t.passengerUid || '')}" data-stars="${n}">★ ${n}</button>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
 function renderDriverOfferedTripsCard(esc) {
   const list = taxiState.driverOfferedTrips || [];
   return `
@@ -987,13 +1213,21 @@ function renderDriverOfferedTripsCard(esc) {
 
 function renderDriverActiveTripCard(t, esc) {
   const st = TRIP_STATUS_LABELS[t.status] || TRIP_STATUS_LABELS.accepted;
+  const elapsed = t.status === 'arrived' ? getWaitElapsedSeconds(t) : 0;
+  const remaining = FREE_WAIT_SECONDS - elapsed;
+
   return `
     <div class="card-box taxi-active-card">
       <div class="page-head" style="margin-bottom:6px;">
         <h3 class="section-title" style="margin:0;">الرحلة النشطة الآن</h3>
         <span class="taxi-badge ${st.cls}">${esc(st.label)}</span>
       </div>
-      ${renderStepsBar(t.status)}
+      ${renderStepsBar(t)}
+      ${t.status === 'arrived' ? `
+        <div id="taxiWaitTimerValue" class="taxi-wait-box ${remaining <= 0 ? 'expired' : ''}">
+          ${remaining > 0 ? `مهلة الانتظار المجانية المتبقية: ${formatTimerMMSS(remaining)}` : `انتهت مهلة الانتظار المجانية (5 دقائق) — مضى ${formatTimerMMSS(elapsed)}`}
+        </div>
+      ` : ''}
       <div class="taxi-track-info">
         <div><strong>الراكب:</strong> ${esc(t.passengerName || 'راكب هلا بيك')}</div>
         <div><strong>من:</strong> ${esc(t.pickupLabel)} ${t.pickupNote ? `— ${esc(t.pickupNote)}` : ''}</div>
@@ -1001,15 +1235,24 @@ function renderDriverActiveTripCard(t, esc) {
         <div><strong>الأجرة التقديرية:</strong> <strong style="color:#0b6665;">${Number(t.estimatedFare || 0).toLocaleString()} د.ع</strong> (نقداً من الراكب • 0% عمولة)</div>
         ${t.notes ? `<div><strong>ملاحظات:</strong> ${esc(t.notes)}</div>` : ''}
       </div>
+      ${renderPostAcceptanceContact(t.passengerPhone, 'الراكب', esc)}
       <div style="display:flex; gap:6px; margin-top:8px;">
         <a class="btn-secondary" style="flex:1; text-align:center; text-decoration:none; font-size:12px;" target="_blank" rel="noopener" href="${esc(makeMapsPointUrl(t.pickupLat, t.pickupLng))}">موقع الانطلاق</a>
         <a class="btn-secondary" style="flex:1; text-align:center; text-decoration:none; font-size:12px;" target="_blank" rel="noopener" href="${esc(makeMapsRouteUrl(t.pickupLat, t.pickupLng, t.destLat, t.destLng))}">المسار الكامل</a>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
         ${t.status === 'accepted' ? `<button type="button" data-tid="${esc(t.id)}" data-next="arrived" class="btn-gold full-w js-drv-step-btn">وصلت إلى موقع الراكب</button>` : ''}
-        ${t.status === 'arrived' ? `<button type="button" data-tid="${esc(t.id)}" data-next="started" class="btn-book full-w js-drv-step-btn">بدء الرحلة (قفل الوجهة)</button>` : ''}
-        ${t.status === 'started' ? `<button type="button" data-tid="${esc(t.id)}" data-next="destination_reached" class="btn-gold full-w js-drv-step-btn">الوصول إلى الوجهة</button>` : ''}
-        ${t.status === 'destination_reached' ? `<button type="button" data-tid="${esc(t.id)}" data-next="completed" class="btn-book full-w js-drv-step-btn">إنهاء الرحلة واستلام الأجرة نقداً</button>` : ''}
+        ${t.status === 'arrived' ? `
+          <button type="button" data-tid="${esc(t.id)}" data-next="started" class="btn-book full-w js-drv-step-btn">بدء الرحلة (قفل الوجهة)</button>
+          <button id="drvNoShowBtn" type="button" data-tid="${esc(t.id)}" class="btn-danger-soft full-w" ${remaining > 0 ? 'disabled' : ''}>
+            ${remaining > 0 ? 'الراكب لم يحضر (يتاح بعد 5 دقائق)' : 'الراكب لم يحضر (إلغاء بعد الانتظار)'}
+          </button>
+        ` : ''}
+        ${t.status === 'started' ? `<button type="button" data-tid="${esc(t.id)}" data-next="destination_reached" class="btn-gold full-w js-drv-step-btn">الوصول إلى الوجهة${t.tripType === 'round_trip' ? ' الأولى' : ''}</button>` : ''}
+        ${(t.tripType !== 'round_trip' && t.status === 'destination_reached') ? `<button type="button" data-tid="${esc(t.id)}" data-next="completed" class="btn-book full-w js-drv-step-btn">إنهاء الرحلة واستلام الأجرة نقداً</button>` : ''}
+        ${(t.tripType === 'round_trip' && t.status === 'destination_reached') ? `<button type="button" data-tid="${esc(t.id)}" data-next="return_started" class="btn-book full-w js-drv-step-btn">بدء رحلة العودة</button>` : ''}
+        ${(t.tripType === 'round_trip' && t.status === 'return_started') ? `<button type="button" data-tid="${esc(t.id)}" data-next="return_reached" class="btn-gold full-w js-drv-step-btn">الوصول إلى نقطة الانطلاق (نهاية العودة)</button>` : ''}
+        ${(t.tripType === 'round_trip' && t.status === 'return_reached') ? `<button type="button" data-tid="${esc(t.id)}" data-next="completed" class="btn-book full-w js-drv-step-btn">إنهاء رحلة الذهاب والعودة واستلام الأجرة</button>` : ''}
         ${['accepted', 'arrived'].includes(t.status) ? `<button type="button" data-tid="${esc(t.id)}" class="btn-danger-soft full-w js-drv-cancel-trip">إلغاء الرحلة مع سبب</button>` : ''}
       </div>
     </div>
@@ -1123,7 +1366,7 @@ function renderAdminPane(esc) {
             <strong>${esc(d.fullName)}</strong>
             <span class="taxi-badge ${d.status === 'approved' ? 'taxi-badge-ok' : d.status === 'suspended' ? 'taxi-badge-red' : 'taxi-badge-warn'}">${esc(d.status)}</span>
           </div>
-          <div class="hint-text" style="margin:2px 0;" dir="ltr">${esc(d.phone)} ${d.isOnline ? '• <strong>متصل</strong>' : ''}</div>
+          <div class="hint-text" style="margin:2px 0;" dir="ltr">${esc(d.phone)} • ★ ${Number(d.ratingAvg || 0).toFixed(1)} (${d.ratingCount || 0}) ${d.isOnline ? '• <strong>متصل</strong>' : ''}</div>
           <div style="display:flex; gap:6px; margin-top:4px;">
             ${d.status === 'approved' ? `<button type="button" data-adm-drv-stop="${esc(d.id)}" class="btn-danger-soft js-adm-drv-stop" style="padding:5px 10px; font-size:11px;">إيقاف مؤقت</button>` : `<button type="button" data-adm-drv-ok="${esc(d.id)}" class="btn-book js-adm-drv-ok" style="padding:5px 10px; font-size:11px;">تفعيل</button>`}
           </div>
@@ -1144,7 +1387,7 @@ function renderAdminPane(esc) {
   `;
 }
 
-// ---------------- Dispatch Helper (Sequential Expanding Radius) ----------------
+// ---------------- Dispatch Helper ----------------
 async function buildDispatchCandidates(pickupLat, pickupLng, passengerCount) {
   try {
     const snap = await getDocs(query(collection(ctx.db, 'taxi_drivers'), where('status', '==', 'approved')));
@@ -1169,7 +1412,6 @@ async function buildDispatchCandidates(pickupLat, pickupLng, passengerCount) {
     if (eligible.length === 0) {
       return { offeredDriverId: '', offeredDriverName: '', dispatchQueue: [], dispatchRadiusKm: 5, openToAllOnline: true };
     }
-
     const first = eligible[0];
     const radius = DISPATCH_RADII_KM.find(r => first.dist <= r) || 999;
     return {
@@ -1186,13 +1428,9 @@ async function buildDispatchCandidates(pickupLat, pickupLng, passengerCount) {
 
 // ---------------- Event Binding ----------------
 function bindTaxiPaneEvents(root) {
-  // Passenger terms accept
   root.querySelector('#taxiAcceptPassengerTermsBtn')?.addEventListener('click', async () => {
     const uid = ctx.state.user?.uid;
-    if (!uid) {
-      ctx.showToast('يرجى تسجيل الدخول أولاً', 'error');
-      return;
-    }
+    if (!uid) { ctx.showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
     const ver = Number(taxiState.terms.version || 1);
     try {
       await setDoc(doc(ctx.db, 'taxi_terms_acceptances', `${uid}_passenger_v${ver}`), {
@@ -1206,7 +1444,7 @@ function bindTaxiPaneEvents(root) {
     }
   });
 
-  // Passenger trip form draft updates
+  // Passenger form drafts
   root.querySelector('#tpPickupArea')?.addEventListener('change', e => {
     taxiState.tripDraft.pickupAreaId = e.target.value;
     taxiState.tripDraft.pickupLat = null;
@@ -1217,9 +1455,7 @@ function bindTaxiPaneEvents(root) {
     taxiState.tripDraft.destAreaId = e.target.value;
     renderTaxiModuleOnly();
   });
-  root.querySelector('#tpPassengers')?.addEventListener('change', e => {
-    taxiState.tripDraft.passengers = Number(e.target.value || 1);
-  });
+  root.querySelector('#tpPassengers')?.addEventListener('change', e => { taxiState.tripDraft.passengers = Number(e.target.value || 1); });
   root.querySelector('#tpTripType')?.addEventListener('change', e => {
     taxiState.tripDraft.tripType = e.target.value;
     renderTaxiModuleOnly();
@@ -1235,19 +1471,14 @@ function bindTaxiPaneEvents(root) {
       taxiState.tripDraft.pickupLng = gps.lng;
       ctx.showToast('تم تحديد موقعك الحالي بنجاح');
       renderTaxiModuleOnly();
-    } catch (err) {
-      ctx.showToast(err.message, 'error');
-    }
+    } catch (err) { ctx.showToast(err.message, 'error'); }
   });
 
   // Submit Passenger Trip Request
   root.querySelector('#taxiRequestTripForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     const uid = ctx.state.user?.uid;
-    if (!uid) {
-      ctx.showToast('يرجى تسجيل الدخول بحسابك لطلب رحلة', 'error');
-      return;
-    }
+    if (!uid) { ctx.showToast('يرجى تسجيل الدخول بحسابك لطلب رحلة', 'error'); return; }
     const btn = root.querySelector('#tpSubmitTripBtn');
     btn.disabled = true;
     try {
@@ -1263,24 +1494,20 @@ function bindTaxiPaneEvents(root) {
       const tripData = {
         passengerUid: uid,
         passengerName: ctx.state.user?.displayName || ctx.state.userProfile?.name || 'راكب هلا بيك',
+        passengerPhone: ctx.state.userProfile?.phone || '',
         gov: 'البصرة',
         pickupAreaId: pArea.id,
         pickupLabel: typeof d.pickupLat === 'number' ? `${pArea.name} (GPS)` : pArea.name,
         pickupNote: d.pickupNote.trim(),
-        pickupLat: pLat,
-        pickupLng: pLng,
-        destAreaId: destArea.id,
-        destLabel: destArea.name,
+        pickupLat: pLat, pickupLng: pLng,
+        destAreaId: destArea.id, destLabel: destArea.name,
         destNote: d.destNote.trim(),
-        destLat: destArea.lat,
-        destLng: destArea.lng,
+        destLat: destArea.lat, destLng: destArea.lng,
         passengers: Number(d.passengers || 1),
         tripType: d.tripType,
         notes: d.notes.trim(),
-        estimatedKm: est.km,
-        estimatedFare: est.fare,
-        commissionPct: 0,
-        paymentMethod: 'cash',
+        estimatedKm: est.km, estimatedFare: est.fare,
+        commissionPct: 0, paymentMethod: 'cash',
         status: 'searching',
         offeredDriverId: dispatch.offeredDriverId,
         offeredDriverName: dispatch.offeredDriverName,
@@ -1288,92 +1515,125 @@ function bindTaxiPaneEvents(root) {
         dispatchRadiusKm: dispatch.dispatchRadiusKm,
         openToAllOnline: dispatch.openToAllOnline,
         declinedDriverIds: [],
-        driverId: '',
-        driverName: '',
-        vehicleId: '',
-        vehicleLabel: '',
-        plateNumber: '',
+        driverId: '', driverName: '', driverPhone: '',
+        driverRatingAvg: 0, driverRatingCount: 0,
+        vehicleId: '', vehicleLabel: '', plateNumber: '',
         destinationLocked: false,
-        shareToken,
-        cancelReason: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        passengerRated: false, driverRated: false,
+        shareToken, cancelReason: '',
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       };
 
       const tRef = await addDoc(collection(ctx.db, 'taxi_trips'), tripData);
-      // Create read-only live tracking document
       await setDoc(doc(ctx.db, 'taxi_public_tracks', tRef.id), {
-        shareToken,
-        status: 'searching',
-        expired: false,
-        pickupLabel: tripData.pickupLabel,
-        destLabel: tripData.destLabel,
-        pickupLat: pLat,
-        pickupLng: pLng,
-        destLat: destArea.lat,
-        destLng: destArea.lng,
-        driverName: '',
-        vehicleLabel: '',
-        plateNumber: '',
-        updatedAt: serverTimestamp()
+        shareToken, status: 'searching', expired: false,
+        pickupLabel: tripData.pickupLabel, destLabel: tripData.destLabel,
+        pickupLat: pLat, pickupLng: pLng, destLat: destArea.lat, destLng: destArea.lng,
+        driverName: '', vehicleLabel: '', plateNumber: '', updatedAt: serverTimestamp()
       });
 
       ctx.showToast('تم إرسال طلب الرحلة وجارٍ البحث عن أقرب سائق');
     } catch (err) {
       ctx.showToast('تعذر إرسال طلب الرحلة: ' + (err.code || err.message), 'error');
-    } finally {
-      btn.disabled = false;
-    }
+    } finally { btn.disabled = false; }
   });
 
   // Passenger Copy Live Tracking Link
   root.querySelector('#tpCopyTrackBtn')?.addEventListener('click', async e => {
     const url = e.currentTarget.dataset.url;
     if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      ctx.showToast('تم نسخ رابط التتبع المباشر');
-    } catch (_) {
-      window.prompt('انسخ رابط التتبع المباشر:', url);
-    }
+    try { await navigator.clipboard.writeText(url); ctx.showToast('تم نسخ رابط التتبع المباشر'); }
+    catch (_) { window.prompt('انسخ رابط التتبع المباشر:', url); }
   });
 
   // Passenger Confirm Trip Completion
   root.querySelector('#tpConfirmDoneBtn')?.addEventListener('click', async e => {
     const tid = e.currentTarget.dataset.tid;
+    const trip = taxiState.passengerActiveTrip;
     try {
       await updateDoc(doc(ctx.db, 'taxi_trips', tid), {
-        status: 'completed',
-        passengerConfirmedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        status: 'completed', passengerConfirmedAt: serverTimestamp(), completedAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
       await syncPublicTrack(tid, { status: 'completed', expired: true });
+      if (trip?.driverId) await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { completedTrips: increment(1) }).catch(() => {});
+      if (trip?.vehicleId) await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), { completedTrips: increment(1), totalEarnings: increment(Number(trip.estimatedFare || 0)) }).catch(() => {});
       ctx.showToast('شكراً لاستخدامك تكسي هلا بيك — اكتملت الرحلة');
-    } catch (err) {
-      ctx.showToast('تعذر تأكيد الاكتمال: ' + err.message, 'error');
-    }
+    } catch (err) { ctx.showToast('تعذر تأكيد الاكتمال: ' + err.message, 'error'); }
   });
 
   // Passenger Cancel Trip
   root.querySelector('#tpCancelTripBtn')?.addEventListener('click', async e => {
     const tid = e.currentTarget.dataset.tid;
-    const reason = window.prompt('اذكر سبب إلغاء الرحلة (اختياري):') ?? '';
+    const reason = window.prompt('اذكر سبب إلغاء الرحلة (اختياري):');
     if (reason === null) return;
     try {
       await updateDoc(doc(ctx.db, 'taxi_trips', tid), {
-        status: 'cancelled',
-        cancelledBy: 'passenger',
-        cancelReason: reason || 'إلغاء من قبل الراكب',
-        updatedAt: serverTimestamp()
+        status: 'cancelled', cancelledBy: 'passenger',
+        cancelReason: reason || 'إلغاء من قبل الراكب', updatedAt: serverTimestamp()
       });
       await syncPublicTrack(tid, { status: 'cancelled', expired: true });
       ctx.showToast('تم إلغاء الرحلة');
-    } catch (err) {
-      ctx.showToast('تعذر إلغاء الرحلة: ' + err.message, 'error');
-    }
+    } catch (err) { ctx.showToast('تعذر إلغاء الرحلة: ' + err.message, 'error'); }
   });
 
-  // Driver Online Toggle & Active Vehicle Selection
+  // Passenger Rates Driver (1-5 stars after completion)
+  root.querySelectorAll('.js-p-rate-driver').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tid = btn.dataset.tid;
+      const did = btn.dataset.did;
+      const stars = Number(btn.dataset.stars || 5);
+      const comment = window.prompt(`تقييمك للسائق (${stars} نجوم) — أضف ملاحظة اختيارية:`) ?? '';
+      try {
+        await setDoc(doc(ctx.db, 'taxi_ratings', `${tid}_passenger`), {
+          tripId: tid, driverId: did, raterRole: 'passenger',
+          raterUid: ctx.state.user?.uid || '', stars, comment: comment.trim(),
+          createdAt: serverTimestamp()
+        });
+        await updateDoc(doc(ctx.db, 'taxi_trips', tid), { passengerRated: true });
+        // Recompute real average rating for the driver
+        const rSnap = await getDocs(query(collection(ctx.db, 'taxi_ratings'), where('driverId', '==', did), where('raterRole', '==', 'passenger')));
+        const vals = rSnap.docs.map(x => Number(x.data().stars || 0)).filter(v => v >= 1 && v <= 5);
+        if (vals.length > 0) {
+          const avg = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+          await updateDoc(doc(ctx.db, 'taxi_drivers', did), { ratingAvg: avg, ratingCount: vals.length }).catch(() => {});
+        }
+        taxiState.passengerRatedIds[tid] = true;
+        ctx.showToast('شكراً لتقييم السائق');
+        renderTaxiModuleOnly();
+      } catch (err) { ctx.showToast('تعذر حفظ التقييم: ' + err.message, 'error'); }
+    });
+  });
+
+  // Driver Rates Passenger (1-5 stars after completion)
+  root.querySelectorAll('.js-d-rate-pass').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tid = btn.dataset.tid;
+      const puid = btn.dataset.puid;
+      const stars = Number(btn.dataset.stars || 5);
+      const comment = window.prompt(`تقييمك للراكب (${stars} نجوم) — أضف ملاحظة اختيارية:`) ?? '';
+      try {
+        await setDoc(doc(ctx.db, 'taxi_ratings', `${tid}_driver`), {
+          tripId: tid, passengerUid: puid, driverId: taxiState.driverSession?.driverId || '',
+          raterRole: 'driver', stars, comment: comment.trim(), createdAt: serverTimestamp()
+        });
+        await updateDoc(doc(ctx.db, 'taxi_trips', tid), { driverRated: true });
+        taxiState.driverRatedIds[tid] = true;
+        ctx.showToast('تم حفظ تقييم الراكب');
+        renderTaxiModuleOnly();
+      } catch (err) { ctx.showToast('تعذر حفظ التقييم: ' + err.message, 'error'); }
+    });
+  });
+
+  // Earnings range switch & PDF export
+  root.querySelectorAll('[data-earn-range]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      taxiState.earningsRange = btn.dataset.earnRange;
+      renderTaxiModuleOnly();
+    });
+  });
+  root.querySelector('#drvExportPdfBtn')?.addEventListener('click', exportDriverMonthlyPdf);
+
+  // Driver Online Toggle & Active Vehicle
   root.querySelector('#tdActiveVehSel')?.addEventListener('change', async e => {
     const vid = e.target.value;
     if (!taxiState.driverSession?.driverId || !vid) return;
@@ -1390,39 +1650,27 @@ function bindTaxiPaneEvents(root) {
     if (!dId) return;
     const nextOnline = !taxiState.driverRecord?.isOnline;
     const vehId = root.querySelector('#tdActiveVehSel')?.value || taxiState.driverRecord?.activeVehicleId;
-    if (nextOnline && !vehId) {
-      ctx.showToast('يرجى اختيار سيارة معتمدة أولاً', 'error');
-      return;
-    }
+    if (nextOnline && !vehId) { ctx.showToast('يرجى اختيار سيارة معتمدة أولاً', 'error'); return; }
     try {
       const updates = { isOnline: nextOnline, activeVehicleId: vehId, lastStatusAt: serverTimestamp() };
       if (nextOnline) {
-        try {
-          const gps = await getCurrentGps();
-          updates.lastLat = gps.lat;
-          updates.lastLng = gps.lng;
-        } catch (_) {}
+        try { const gps = await getCurrentGps(); updates.lastLat = gps.lat; updates.lastLng = gps.lng; } catch (_) {}
       }
       await updateDoc(doc(ctx.db, 'taxi_drivers', dId), updates);
       taxiState.driverRecord = { ...taxiState.driverRecord, ...updates };
       attachDriverTripsListener();
       ctx.showToast(nextOnline ? 'أنت الآن متصل وتستقبل الطلبات' : 'تم إيقاف استقبال الطلبات');
       renderTaxiModuleOnly();
-    } catch (err) {
-      ctx.showToast('تعذر تحديث الحالة: ' + err.message, 'error');
-    }
+    } catch (err) { ctx.showToast('تعذر تحديث الحالة: ' + err.message, 'error'); }
   });
 
-  // Driver Accept Trip — ATOMIC Firestore runTransaction Lock (prevents double-acceptance)
+  // Driver Accept Trip (atomic runTransaction)
   root.querySelectorAll('.js-drv-accept-trip').forEach(btn => {
     btn.addEventListener('click', async () => {
       const tid = btn.dataset.tid;
       const d = taxiState.driverRecord;
       const veh = taxiState.driverVehicles.find(v => v.id === d?.activeVehicleId);
-      if (!d || !veh || isDocExpired(veh)) {
-        ctx.showToast('تأكد من اختيار سيارة معتمدة ومستنداتها سارية', 'error');
-        return;
-      }
+      if (!d || !veh || isDocExpired(veh)) { ctx.showToast('تأكد من اختيار سيارة معتمدة ومستنداتها سارية', 'error'); return; }
       btn.disabled = true;
       try {
         const tripRef = doc(ctx.db, 'taxi_trips', tid);
@@ -1430,13 +1678,14 @@ function bindTaxiPaneEvents(root) {
           const snap = await tx.get(tripRef);
           if (!snap.exists()) throw new Error('الرحلة غير موجودة');
           const cur = snap.data();
-          if (cur.status !== 'searching' || cur.driverId) {
-            throw new Error('تم قبول هذه الرحلة من قبل سائق آخر');
-          }
+          if (cur.status !== 'searching' || cur.driverId) throw new Error('تم قبول هذه الرحلة من قبل سائق آخر');
           tx.update(tripRef, {
             status: 'accepted',
             driverId: d.id,
             driverName: d.fullName || '',
+            driverPhone: d.phone || '',
+            driverRatingAvg: Number(d.ratingAvg || 0),
+            driverRatingCount: Number(d.ratingCount || 0),
             vehicleId: veh.id,
             vehicleLabel: `${veh.model || ''} ${veh.color || ''}`.trim(),
             plateNumber: veh.plateNumber || '',
@@ -1445,21 +1694,16 @@ function bindTaxiPaneEvents(root) {
           });
         });
         await syncPublicTrack(tid, {
-          status: 'accepted',
-          driverName: d.fullName || '',
-          vehicleLabel: `${veh.model || ''} ${veh.color || ''}`.trim(),
-          plateNumber: veh.plateNumber || ''
+          status: 'accepted', driverName: d.fullName || '',
+          vehicleLabel: `${veh.model || ''} ${veh.color || ''}`.trim(), plateNumber: veh.plateNumber || ''
         });
         ctx.showToast('تم قبول الرحلة بنجاح — انطلق إلى موقع الراكب');
-      } catch (err) {
-        ctx.showToast(err.message || 'تعذر قبول الرحلة', 'error');
-      } finally {
-        btn.disabled = false;
-      }
+      } catch (err) { ctx.showToast(err.message || 'تعذر قبول الرحلة', 'error'); }
+      finally { btn.disabled = false; }
     });
   });
 
-  // Driver Decline / Skip Trip -> pass sequentially to next driver in queue
+  // Driver Decline / Skip Trip
   root.querySelectorAll('.js-drv-decline-trip').forEach(btn => {
     btn.addEventListener('click', async () => {
       const tid = btn.dataset.tid;
@@ -1476,19 +1720,14 @@ function bindTaxiPaneEvents(root) {
           const queue = (cur.dispatchQueue || []).filter(id => !declined.includes(id));
           if (queue.length > 0) {
             tx.update(tripRef, {
-              declinedDriverIds: declined,
-              offeredDriverId: queue[0],
-              dispatchQueue: queue.slice(1),
-              dispatchRadiusKm: Math.min(50, Number(cur.dispatchRadiusKm || 5) * 2),
+              declinedDriverIds: declined, offeredDriverId: queue[0],
+              dispatchQueue: queue.slice(1), dispatchRadiusKm: Math.min(50, Number(cur.dispatchRadiusKm || 5) * 2),
               updatedAt: serverTimestamp()
             });
           } else {
             tx.update(tripRef, {
-              declinedDriverIds: declined,
-              offeredDriverId: '',
-              openToAllOnline: true,
-              dispatchRadiusKm: 50,
-              updatedAt: serverTimestamp()
+              declinedDriverIds: declined, offeredDriverId: '',
+              openToAllOnline: true, dispatchRadiusKm: 50, updatedAt: serverTimestamp()
             });
           }
         });
@@ -1497,7 +1736,7 @@ function bindTaxiPaneEvents(root) {
     });
   });
 
-  // Driver Step Transitions (arrived -> started [locks dest] -> destination_reached -> completed)
+  // Driver Step Transitions (includes arrivedAtMs for 5-min timer & round-trip steps)
   root.querySelectorAll('.js-drv-step-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const tid = btn.dataset.tid;
@@ -1506,28 +1745,45 @@ function bindTaxiPaneEvents(root) {
       if (!tid || !next) return;
       try {
         const updates = { status: next, updatedAt: serverTimestamp() };
+        if (next === 'arrived') {
+          updates.arrivedAt = serverTimestamp();
+          updates.arrivedAtMs = Date.now();
+        }
         if (next === 'started') updates.destinationLocked = true;
         if (next === 'completed') updates.completedAt = serverTimestamp();
         await updateDoc(doc(ctx.db, 'taxi_trips', tid), updates);
         await syncPublicTrack(tid, { status: next, expired: next === 'completed' });
-
         if (next === 'completed' && trip) {
           const fare = Number(trip.estimatedFare || 0);
-          if (trip.driverId) {
-            await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { completedTrips: increment(1) }).catch(() => {});
-          }
-          if (trip.vehicleId) {
-            await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), {
-              completedTrips: increment(1),
-              totalEarnings: increment(fare)
-            }).catch(() => {});
-          }
+          if (trip.driverId) await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { completedTrips: increment(1) }).catch(() => {});
+          if (trip.vehicleId) await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), { completedTrips: increment(1), totalEarnings: increment(fare) }).catch(() => {});
+          await loadDriverData();
         }
         ctx.showToast('تم تحديث حالة الرحلة');
-      } catch (err) {
-        ctx.showToast('تعذر تحديث الحالة: ' + err.message, 'error');
-      }
+      } catch (err) { ctx.showToast('تعذر تحديث الحالة: ' + err.message, 'error'); }
     });
+  });
+
+  // Driver No-Show (after 5-minute free wait)
+  root.querySelector('#drvNoShowBtn')?.addEventListener('click', async e => {
+    const tid = e.currentTarget.dataset.tid;
+    const trip = taxiState.driverActiveTrip;
+    if (!trip || getWaitElapsedSeconds(trip) < FREE_WAIT_SECONDS) {
+      ctx.showToast('لم تنتهِ مهلة الانتظار المجانية (5 دقائق) بعد', 'warn');
+      return;
+    }
+    try {
+      await updateDoc(doc(ctx.db, 'taxi_trips', tid), {
+        status: 'cancelled',
+        cancelledBy: 'driver_no_show',
+        cancelReason: 'الراكب لم يحضر بعد انتهاء مهلة الانتظار المجانية (5 دقائق)',
+        updatedAt: serverTimestamp()
+      });
+      await syncPublicTrack(tid, { status: 'cancelled', expired: true });
+      if (trip.driverId) await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { cancelledTrips: increment(1) }).catch(() => {});
+      if (trip.vehicleId) await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), { cancelledTrips: increment(1) }).catch(() => {});
+      ctx.showToast('تم تسجيل عدم حضور الراكب وإلغاء الرحلة');
+    } catch (err) { ctx.showToast('تعذر الإلغاء: ' + err.message, 'error'); }
   });
 
   // Driver Cancel Active Trip with Reason
@@ -1539,38 +1795,23 @@ function bindTaxiPaneEvents(root) {
       const trip = taxiState.driverActiveTrip;
       try {
         await updateDoc(doc(ctx.db, 'taxi_trips', tid), {
-          status: 'cancelled',
-          cancelledBy: 'driver',
-          cancelReason: reason,
-          updatedAt: serverTimestamp()
+          status: 'cancelled', cancelledBy: 'driver', cancelReason: reason, updatedAt: serverTimestamp()
         });
         await syncPublicTrack(tid, { status: 'cancelled', expired: true });
-        if (trip?.driverId) {
-          await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { cancelledTrips: increment(1) }).catch(() => {});
-        }
-        if (trip?.vehicleId) {
-          await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), { cancelledTrips: increment(1) }).catch(() => {});
-        }
+        if (trip?.driverId) await updateDoc(doc(ctx.db, 'taxi_drivers', trip.driverId), { cancelledTrips: increment(1) }).catch(() => {});
+        if (trip?.vehicleId) await updateDoc(doc(ctx.db, 'taxi_vehicles', trip.vehicleId), { cancelledTrips: increment(1) }).catch(() => {});
         ctx.showToast('تم إلغاء الرحلة وتسجيل السبب');
-      } catch (err) {
-        ctx.showToast('تعذر إلغاء الرحلة: ' + err.message, 'error');
-      }
+      } catch (err) { ctx.showToast('تعذر إلغاء الرحلة: ' + err.message, 'error'); }
     });
   });
 
   // Driver login / register mode switch
   root.querySelectorAll('[data-drv-mode]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      taxiState.driverMode = btn.dataset.drvMode;
-      renderTaxiModuleOnly();
-    });
+    btn.addEventListener('click', () => { taxiState.driverMode = btn.dataset.drvMode; renderTaxiModuleOnly(); });
   });
-
   const srcSel = root.querySelector('#tdRegSource');
   const promInp = root.querySelector('#tdRegPromoter');
-  srcSel?.addEventListener('change', () => {
-    promInp?.classList.toggle('hidden', srcSel.value !== 'promoter');
-  });
+  srcSel?.addEventListener('change', () => { promInp?.classList.toggle('hidden', srcSel.value !== 'promoter'); });
 
   // Driver Login
   root.querySelector('#taxiDriverLoginForm')?.addEventListener('submit', async e => {
@@ -1588,18 +1829,14 @@ function bindTaxiPaneEvents(root) {
       if (!data.passwordHash || !data.passwordSalt) throw new Error('الحساب غير مهيأ لتسجيل الدخول');
       const check = await hashDriverPassword(pass, data.passwordSalt);
       if (check.hash !== data.passwordHash) throw new Error('كلمة المرور غير صحيحة');
-
       taxiState.driverSession = { driverId: dDoc.id, phone: data.phone, fullName: data.fullName };
       saveDriverSessionLocal(taxiState.driverSession);
       await loadDriverData();
       attachDriverTripsListener();
       ctx.showToast('تم تسجيل دخول السائق بنجاح');
       renderTaxiModuleOnly();
-    } catch (err) {
-      ctx.showToast(err.message || 'تعذر تسجيل الدخول', 'error');
-    } finally {
-      btn.disabled = false;
-    }
+    } catch (err) { ctx.showToast(err.message || 'تعذر تسجيل الدخول', 'error'); }
+    finally { btn.disabled = false; }
   });
 
   // Driver Registration
@@ -1614,18 +1851,14 @@ function bindTaxiPaneEvents(root) {
       const source = root.querySelector('#tdRegSource').value;
       const promoterName = root.querySelector('#tdRegPromoter').value.trim();
       if (pass.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
-
       const existing = await getDocs(query(collection(ctx.db, 'taxi_drivers'), where('phone', '==', phone)));
       if (!existing.empty) throw new Error('هذا الرقم مسجل مسبقاً كسائق');
-
       const drvPhoto = await ctx.compressImageFile(root.querySelector('#tdRegPhoto').files[0], 400, 0.75);
       const drvLic = await ctx.compressImageFile(root.querySelector('#tdRegLicense').files[0], 800, 0.8);
       const vehPhoto = await ctx.compressImageFile(root.querySelector('#tdVehPhoto').files[0], 600, 0.75);
       const vehDoc = await ctx.compressImageFile(root.querySelector('#tdVehDocPhoto').files[0], 800, 0.8);
-
       const { salt, hash } = await hashDriverPassword(pass);
       const ver = Number(taxiState.terms.version || 1);
-
       const dRef = await addDoc(collection(ctx.db, 'taxi_drivers'), {
         fullName, phone, passwordHash: hash, passwordSalt: salt,
         source, promoterName: source === 'promoter' ? promoterName : '',
@@ -1636,7 +1869,6 @@ function bindTaxiPaneEvents(root) {
         ratingAvg: 0, ratingCount: 0, completedTrips: 0, cancelledTrips: 0,
         createdAt: serverTimestamp()
       });
-
       const vRef = await addDoc(collection(ctx.db, 'taxi_vehicles'), {
         driverId: dRef.id,
         model: root.querySelector('#tdVehModel').value.trim(),
@@ -1646,47 +1878,39 @@ function bindTaxiPaneEvents(root) {
         registrationExpiry: root.querySelector('#tdVehRegExp').value,
         insuranceExpiry: '', carPhotoUrl: vehPhoto, docPhotoUrl: vehDoc,
         status: 'pending', suspendReason: '',
-        completedTrips: 0, cancelledTrips: 0, totalEarnings: 0,
-        createdAt: serverTimestamp()
+        completedTrips: 0, cancelledTrips: 0, totalEarnings: 0, createdAt: serverTimestamp()
       });
       await updateDoc(dRef, { activeVehicleId: vRef.id }).catch(() => {});
-
       taxiState.driverSession = { driverId: dRef.id, phone, fullName };
       saveDriverSessionLocal(taxiState.driverSession);
       await loadDriverData();
       attachDriverTripsListener();
       ctx.showToast('تم إرسال طلب تسجيل السائق والسيارة للمراجعة');
       renderTaxiModuleOnly();
-    } catch (err) {
-      ctx.showToast(err.message || 'تعذر إرسال الطلب', 'error');
-    } finally {
-      btn.disabled = false;
-    }
+    } catch (err) { ctx.showToast(err.message || 'تعذر إرسال الطلب', 'error'); }
+    finally { btn.disabled = false; }
   });
 
   // Driver Logout
   root.querySelector('#taxiDriverLogoutBtn')?.addEventListener('click', async () => {
     const dId = taxiState.driverSession?.driverId;
-    if (dId && taxiState.driverRecord?.isOnline) {
-      await updateDoc(doc(ctx.db, 'taxi_drivers', dId), { isOnline: false }).catch(() => {});
-    }
+    if (dId && taxiState.driverRecord?.isOnline) await updateDoc(doc(ctx.db, 'taxi_drivers', dId), { isOnline: false }).catch(() => {});
     taxiState.driverSession = null;
     taxiState.driverRecord = null;
     taxiState.driverVehicles = [];
     taxiState.driverOfferedTrips = [];
     taxiState.driverActiveTrip = null;
+    taxiState.driverCompletedTrips = [];
     if (unsubDriverTrips) { unsubDriverTrips(); unsubDriverTrips = null; }
     saveDriverSessionLocal(null);
     ctx.showToast('تم تسجيل خروج السائق');
     renderTaxiModuleOnly();
   });
 
-  // Toggle add vehicle form
   root.querySelector('#taxiToggleAddVehicleBtn')?.addEventListener('click', () => {
     root.querySelector('#taxiAddVehicleForm')?.classList.toggle('hidden');
   });
 
-  // Add additional vehicle
   root.querySelector('#taxiAddVehicleForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     if (!taxiState.driverSession?.driverId) return;
@@ -1704,26 +1928,19 @@ function bindTaxiPaneEvents(root) {
         registrationExpiry: root.querySelector('#tvRegExp').value,
         insuranceExpiry: root.querySelector('#tvInsExp').value || '',
         carPhotoUrl, docPhotoUrl, status: 'pending', suspendReason: '',
-        completedTrips: 0, cancelledTrips: 0, totalEarnings: 0,
-        createdAt: serverTimestamp()
+        completedTrips: 0, cancelledTrips: 0, totalEarnings: 0, createdAt: serverTimestamp()
       });
       await loadDriverData();
       ctx.showToast('تم إرسال طلب إضافة السيارة الجديدة للمراجعة');
       renderTaxiModuleOnly();
-    } catch (err) {
-      ctx.showToast(err.message || 'تعذر إضافة السيارة', 'error');
-    } finally {
-      btn.disabled = false;
-    }
+    } catch (err) { ctx.showToast(err.message || 'تعذر إضافة السيارة', 'error'); }
+    finally { btn.disabled = false; }
   });
 
-  // Request profile edit / vehicle replace / review
   root.querySelector('#taxiReqEditProfileBtn')?.addEventListener('click', async () => {
     const details = window.prompt('اكتب تفاصيل التعديل المطلوب على بياناتك:');
     if (!details) return;
-    await addDoc(collection(ctx.db, 'taxi_requests'), {
-      driverId: taxiState.driverSession.driverId, type: 'edit_driver', details, status: 'pending', createdAt: serverTimestamp()
-    });
+    await addDoc(collection(ctx.db, 'taxi_requests'), { driverId: taxiState.driverSession.driverId, type: 'edit_driver', details, status: 'pending', createdAt: serverTimestamp() });
     ctx.showToast('تم إرسال طلب التعديل إلى الإدارة');
   });
 
@@ -1731,9 +1948,7 @@ function bindTaxiPaneEvents(root) {
     btn.addEventListener('click', async () => {
       const details = window.prompt('اكتب بيانات السيارة البديلة المقترحة:');
       if (!details) return;
-      await addDoc(collection(ctx.db, 'taxi_requests'), {
-        driverId: taxiState.driverSession.driverId, vehicleId: btn.dataset.vid, type: 'replace_vehicle', details, status: 'pending', createdAt: serverTimestamp()
-      });
+      await addDoc(collection(ctx.db, 'taxi_requests'), { driverId: taxiState.driverSession.driverId, vehicleId: btn.dataset.vid, type: 'replace_vehicle', details, status: 'pending', createdAt: serverTimestamp() });
       ctx.showToast('تم إرسال طلب استبدال السيارة للإدارة');
     });
   });
@@ -1742,9 +1957,7 @@ function bindTaxiPaneEvents(root) {
     btn.addEventListener('click', async () => {
       const details = window.prompt('اكتب توضيحك أو سبب طلب إعادة المراجعة:');
       if (!details) return;
-      await addDoc(collection(ctx.db, 'taxi_requests'), {
-        driverId: taxiState.driverSession.driverId, vehicleId: btn.dataset.vid, type: 'review_vehicle', details, status: 'pending', createdAt: serverTimestamp()
-      });
+      await addDoc(collection(ctx.db, 'taxi_requests'), { driverId: taxiState.driverSession.driverId, vehicleId: btn.dataset.vid, type: 'review_vehicle', details, status: 'pending', createdAt: serverTimestamp() });
       ctx.showToast('تم إرسال طلب إعادة المراجعة');
     });
   });
@@ -1753,9 +1966,7 @@ function bindTaxiPaneEvents(root) {
   root.querySelector('#taToggleServiceBtn')?.addEventListener('click', async () => {
     const nextActive = !taxiState.serviceStatus.active;
     const pauseMessage = root.querySelector('#taPauseMsgInput')?.value.trim() || '';
-    await setDoc(doc(ctx.db, 'taxi_config', 'service_status'), {
-      active: nextActive, pauseMessage, updatedBy: ctx.auth.currentUser?.email || '', updatedAt: serverTimestamp()
-    });
+    await setDoc(doc(ctx.db, 'taxi_config', 'service_status'), { active: nextActive, pauseMessage, updatedBy: ctx.auth.currentUser?.email || '', updatedAt: serverTimestamp() });
     taxiState.serviceStatus = { active: nextActive, pauseMessage };
     ctx.showToast(nextActive ? 'تم تشغيل خدمة التكسي' : 'تم إيقاف خدمة التكسي مؤقتاً');
     renderTaxiModuleOnly();
@@ -1767,9 +1978,7 @@ function bindTaxiPaneEvents(root) {
       approxPerKm: Number(root.querySelector('#taPerKm')?.value || 500),
       minFare: Number(root.querySelector('#taMinFare')?.value || 2000),
       roundTripFactor: Number(root.querySelector('#taRoundFactor')?.value || 1.85),
-      note: DEFAULT_PRICING.note,
-      updatedBy: ctx.auth.currentUser?.email || '',
-      updatedAt: serverTimestamp()
+      note: DEFAULT_PRICING.note, updatedBy: ctx.auth.currentUser?.email || '', updatedAt: serverTimestamp()
     };
     await setDoc(doc(ctx.db, 'taxi_config', 'pricing'), nextPricing);
     taxiState.pricing = { ...DEFAULT_PRICING, ...nextPricing };
@@ -1781,9 +1990,7 @@ function bindTaxiPaneEvents(root) {
     const content = root.querySelector('#taTermsTextarea')?.value.trim();
     if (!content) return;
     const nextVer = Number(taxiState.terms.version || 1) + 1;
-    await setDoc(doc(ctx.db, 'taxi_config', 'terms'), {
-      version: nextVer, content, updatedBy: ctx.auth.currentUser?.email || '', updatedAt: serverTimestamp()
-    });
+    await setDoc(doc(ctx.db, 'taxi_config', 'terms'), { version: nextVer, content, updatedBy: ctx.auth.currentUser?.email || '', updatedAt: serverTimestamp() });
     taxiState.terms = { version: nextVer, content };
     ctx.showToast(`تم حفظ الشروط وإصدار النسخة v${nextVer}`);
     renderTaxiModuleOnly();
@@ -1792,56 +1999,39 @@ function bindTaxiPaneEvents(root) {
   root.querySelectorAll('.js-adm-drv-ok').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(ctx.db, 'taxi_drivers', btn.dataset.admDrvOk), { status: 'approved', suspendReason: '', approvedAt: serverTimestamp() });
-      await loadAdminTaxiData();
-      ctx.showToast('تمت الموافقة وتفعيل السائق');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تمت الموافقة وتفعيل السائق'); renderTaxiModuleOnly();
     });
   });
-
   root.querySelectorAll('.js-adm-drv-rej').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(ctx.db, 'taxi_drivers', btn.dataset.admDrvRej), { status: 'rejected' });
-      await loadAdminTaxiData();
-      ctx.showToast('تم رفض طلب السائق', 'warn');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تم رفض طلب السائق', 'warn'); renderTaxiModuleOnly();
     });
   });
-
   root.querySelectorAll('.js-adm-drv-stop').forEach(btn => {
     btn.addEventListener('click', async () => {
       const reason = window.prompt('اذكر سبب إيقاف السائق:') || 'إيقاف إداري';
       await updateDoc(doc(ctx.db, 'taxi_drivers', btn.dataset.admDrvStop), { status: 'suspended', isOnline: false, suspendReason: reason });
-      await loadAdminTaxiData();
-      ctx.showToast('تم إيقاف السائق');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تم إيقاف السائق'); renderTaxiModuleOnly();
     });
   });
-
   root.querySelectorAll('.js-adm-veh-ok').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(ctx.db, 'taxi_vehicles', btn.dataset.admVehOk), { status: 'approved', suspendReason: '', approvedAt: serverTimestamp() });
-      await loadAdminTaxiData();
-      ctx.showToast('تم اعتماد السيارة');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تم اعتماد السيارة'); renderTaxiModuleOnly();
     });
   });
-
   root.querySelectorAll('.js-adm-veh-stop').forEach(btn => {
     btn.addEventListener('click', async () => {
       const reason = window.prompt('اذكر سبب إيقاف السيارة:') || 'إيقاف إداري';
       await updateDoc(doc(ctx.db, 'taxi_vehicles', btn.dataset.admVehStop), { status: 'suspended', suspendReason: reason });
-      await loadAdminTaxiData();
-      ctx.showToast('تم إيقاف السيارة');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تم إيقاف السيارة'); renderTaxiModuleOnly();
     });
   });
-
   root.querySelectorAll('.js-adm-req-done').forEach(btn => {
     btn.addEventListener('click', async () => {
       await updateDoc(doc(ctx.db, 'taxi_requests', btn.dataset.admReqDone), { status: 'reviewed', reviewedAt: serverTimestamp() });
-      await loadAdminTaxiData();
-      ctx.showToast('تم تعليم الطلب كمراجَع');
-      renderTaxiModuleOnly();
+      await loadAdminTaxiData(); ctx.showToast('تم تعليم الطلب كمراجَع'); renderTaxiModuleOnly();
     });
   });
 }
