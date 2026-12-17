@@ -1488,3 +1488,119 @@ body.dark-mode .taxi-info-pill {
 body.dark-mode .taxi-lbl {
   color: #b8dfdd;
 }
+
+/* ===== Taxi Module Phase 2 ===== */
+.taxi-fare-box {
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 4px;
+}
+.taxi-fare-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #084f4e;
+  margin-bottom: 4px;
+}
+.taxi-fare-val {
+  font-size: 16px;
+  color: #0b6665;
+}
+.taxi-fare-sub {
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.taxi-map-link {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b6665;
+  text-decoration: none;
+  padding: 6px 0;
+}
+.taxi-active-card {
+  border: 1.5px solid #0b6665;
+}
+.taxi-steps {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 10px 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.taxi-step {
+  flex: 1;
+  min-width: 48px;
+  text-align: center;
+  opacity: 0.45;
+}
+.taxi-step.done,
+.taxi-step.active {
+  opacity: 1;
+}
+.taxi-step-dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  margin: 0 auto 4px;
+}
+.taxi-step.done .taxi-step-dot {
+  background: #16a34a;
+}
+.taxi-step.active .taxi-step-dot {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.25);
+}
+.taxi-step-txt {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+.taxi-track-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #1e293b;
+  line-height: 1.6;
+}
+.taxi-driver-strip {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-top: 6px;
+}
+body.dark-mode .taxi-fare-box {
+  background: #0d2e2e;
+  border-color: #1f5c5c;
+}
+body.dark-mode .taxi-fare-row,
+body.dark-mode .taxi-fare-val {
+  color: #ccfbf1;
+}
+body.dark-mode .taxi-fare-sub {
+  color: #94a3b8;
+}
+body.dark-mode .taxi-map-link {
+  color: #5eead4;
+}
+body.dark-mode .taxi-step-txt,
+body.dark-mode .taxi-track-info {
+  color: #e2f1f0;
+}
+body.dark-mode .taxi-driver-strip {
+  background: #092020;
+  border-color: #1c4444;
+}
