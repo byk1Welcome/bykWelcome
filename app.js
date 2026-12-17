@@ -47,7 +47,7 @@ const GOVERNORATES = [
   'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
   'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
 ];
-const SPECIALTIES = ['الكل', 'VIP', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
+const SPECIALTIES = ['الكل', 'الأعلى تقييماً', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
   user: null,
@@ -92,7 +92,11 @@ const state = {
   adShownThisSession: false,
   activeSessionId: null,
   adminSessionId: null,
-  e2eeKeyVersion: 1
+  e2eeKeyVersion: 1,
+  favoriteDoctorIds: [],
+  doctorRatings: [],
+  ratingTargetDocId: null,
+  selectedRatingStars: 0
 };
 
 const ASSISTANT_QA = [
@@ -955,6 +959,7 @@ async function handleSignedInUser(fbUser) {
 
 async function enterMainApp(profile, skipFetch = false) {
   state.user = profile;
+  state.favoriteDoctorIds = Array.isArray(profile.favoriteDoctorIds) ? [...profile.favoriteDoctorIds] : [];
   state.activeGov = profile.gov || 'البصرة';
   showScreen('mainApp');
   try {
@@ -998,8 +1003,7 @@ function attachRealtimeBookingListeners() {
     const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
     const linkedSecDoc = allDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid) || null;
     state.secDoctor = linkedSecDoc || (isDocOwner ? state.myDoctorProfile : null);
-    document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
-    document.getElementById('navDoctorTab').classList.toggle('hidden', Boolean(linkedSecDoc && !isDocOwner));
+    updateRoleBottomNav();
     renderDoctorSectionState();
     renderDoctors();
     renderBookings();
@@ -1043,14 +1047,15 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap, ratingsSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
       getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
-      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
+      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null),
+      getDocs(collection(db, 'doctor_ratings')).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
     const dbSpecs = specSnap ? specSnap.docs.map(s => ({ id: s.id, ...s.data() })) : [];
@@ -1065,6 +1070,7 @@ async function refreshAllData() {
       : { items: [], isPaused: false };
     videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
+    state.doctorRatings = ratingsSnap ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
     if (isAdminUser()) {
       const srSnap = await getDocs(collection(db, 'secretary_requests')).catch(() => null);
       state.secretaryRequests = srSnap ? srSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
@@ -1084,8 +1090,7 @@ async function refreshAllData() {
     const linkedSecDoc = allDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid) || null;
     state.secDoctor = linkedSecDoc || (isDocOwner ? state.myDoctorProfile : null);
 
-    document.getElementById('navSecretaryTab').classList.toggle('hidden', !state.secDoctor);
-    document.getElementById('navDoctorTab').classList.toggle('hidden', Boolean(linkedSecDoc && !isDocOwner));
+    updateRoleBottomNav();
 
   } catch (err) {
     showToast('تعذر تحديث البيانات: ' + (err.code || err.message), 'warn');
@@ -1093,6 +1098,7 @@ async function refreshAllData() {
 
   renderDocSpecialtyGroups();
   renderDoctors();
+  renderFavorites();
   renderPharmacies();
   renderHospitals();
   renderBookings();
@@ -1113,9 +1119,216 @@ function checkFullscreenAd() {
   openModal('adFullscreenModal');
 }
 
+
+const THEME_KEY = 'halabik_theme_v1';
+
+function applyTheme(mode) {
+  const isDark = mode === 'dark';
+  document.body.classList.toggle('dark-mode', isDark);
+  const lbl = document.getElementById('themeToggleLabel');
+  if (lbl) lbl.textContent = isDark ? 'وضع نهاري' : 'وضع ليلي';
+  try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
+}
+
+function initThemeFromStorage() {
+  let saved = 'light';
+  try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch (_) {}
+  applyTheme(saved);
+}
+
+function updateRoleBottomNav() {
+  const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
+  const linkedSecDoc = state.doctors.find(d => d.status === 'approved' && d.secretaryUserId === state.user?.uid) || null;
+  const isSec = Boolean(linkedSecDoc && !isDocOwner);
+
+  const slotBtn = document.getElementById('navDoctorTab');
+  const slotLbl = document.getElementById('navDoctorLabel');
+  const slotIco = document.getElementById('navDoctorIco');
+  const moreMyDoc = document.getElementById('moreMyDoctorBtn');
+
+  if (moreMyDoc) {
+    moreMyDoc.classList.toggle('hidden', !isDocOwner);
+  }
+
+  if (slotBtn && slotLbl && slotIco) {
+    slotBtn.classList.remove('hidden');
+    if (isDocOwner || isSec) {
+      slotBtn.dataset.tab = 'viewSecretary';
+      slotLbl.textContent = 'السكرتير';
+      slotIco.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="15" y2="14"/></svg>`;
+    } else {
+      slotBtn.dataset.tab = 'viewDoctorReg';
+      slotLbl.textContent = 'تسجيل طبيب';
+      slotIco.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg>`;
+    }
+    slotBtn.classList.toggle('active', slotBtn.dataset.tab === state.currentTab);
+  }
+}
+
+function getDoctorRatingStats(doctorId) {
+  const list = state.doctorRatings.filter(r => r.doctorId === doctorId && r.stars >= 1 && r.stars <= 5);
+  if (list.length === 0) return { avg: 0, count: 0, avgText: '0.0' };
+  const sum = list.reduce((acc, r) => acc + Number(r.stars || 0), 0);
+  const avg = sum / list.length;
+  return { avg, count: list.length, avgText: avg.toFixed(1) };
+}
+
+function isDoctorFavorite(doctorId) {
+  return Array.isArray(state.favoriteDoctorIds) && state.favoriteDoctorIds.includes(doctorId);
+}
+
+async function toggleFavoriteDoctor(doctorId) {
+  if (!state.user?.uid || !doctorId) return;
+  const set = new Set(state.favoriteDoctorIds || []);
+  let added = false;
+  if (set.has(doctorId)) {
+    set.delete(doctorId);
+  } else {
+    set.add(doctorId);
+    added = true;
+  }
+  state.favoriteDoctorIds = Array.from(set);
+  try {
+    await updateDoc(doc(db, 'users', state.user.uid), { favoriteDoctorIds: state.favoriteDoctorIds });
+  } catch (_) {}
+  showToast(added ? 'تمت إضافة الطبيب إلى المفضلة' : 'تمت إزالة الطبيب من المفضلة');
+  renderDoctors();
+  renderFavorites();
+}
+
+function updateRateStarsUi(stars) {
+  state.selectedRatingStars = stars;
+  document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
+    const val = Number(btn.dataset.star || 0);
+    btn.classList.toggle('selected', val <= stars);
+  });
+}
+
+function openRateDoctorModal(docId) {
+  const d = state.doctors.find(x => x.id === docId);
+  if (!d || !state.user?.uid) return;
+  state.ratingTargetDocId = docId;
+  const existing = state.doctorRatings.find(r => r.doctorId === docId && r.userId === state.user.uid);
+  const stats = getDoctorRatingStats(docId);
+  const nameEl = document.getElementById('rateDocName');
+  const hintEl = document.getElementById('rateHintText');
+  if (nameEl) nameEl.textContent = getDoctorDisplayName(d);
+  if (hintEl) {
+    hintEl.textContent = stats.count > 0
+      ? `التقييم الحالي: ${stats.avgText} (${stats.count} تقييم) — اختر تقييمك الفعلي`
+      : 'لا توجد تقييمات بعد (0.0) — كن أول من يقيّم الطبيب';
+  }
+  updateRateStarsUi(existing ? Number(existing.stars || 0) : 0);
+  openModal('rateDoctorModal');
+}
+
+function renderFavorites() {
+  const el = document.getElementById('favoritesList');
+  const badge = document.getElementById('favoritesCountBadge');
+  if (!el) return;
+  const favDocs = state.doctors.filter(d => d.status === 'approved' && d.isActive === true && isDoctorFavorite(d.id));
+  if (badge) badge.textContent = `${favDocs.length} أطباء`;
+  if (favDocs.length === 0) {
+    el.innerHTML = `<div class="card-box" style="text-align:center;">لا يوجد أطباء في المفضلة حالياً. اضغط على أيقونة القلب بجانب أي طبيب لإضافته هنا.</div>`;
+    return;
+  }
+  el.innerHTML = favDocs.map(d => buildDoctorCardHtml(d)).join('');
+  bindDoctorCardEvents(el);
+}
+
+function buildDoctorCardHtml(d) {
+  const adminFlag = isAdminUser();
+  const initials = (d.name || 'ط').replace('د.', '').trim().slice(0, 2);
+  const avatarHtml = d.photoUrl ? `<img src="${escapeHtml(d.photoUrl)}" alt="${escapeHtml(d.name)}" />` : escapeHtml(initials);
+  const isClosed = d.isOpenNow === false;
+  const isPaused = d.isPaused === true;
+  const isDelayed = d.isDelayed === true;
+  const isCrossGov = Boolean(state.user?.gov && d.gov !== state.user.gov);
+  const hasPendingBooking = state.bookings.some(b => b.doctorId === d.id && b.status === 'pending');
+
+  const hasActiveSecretary = Boolean(d.secretaryUserId);
+  let btnClass = 'btn-book';
+  let btnText = isCrossGov ? 'حجز موعد' : 'حجز';
+  let btnDisabled = '';
+  if (!hasActiveSecretary) {
+    btnClass = 'btn-book waiting';
+    btnText = 'لا يمكن الحجز';
+    btnDisabled = 'disabled';
+  } else if (hasPendingBooking) {
+    btnClass = 'btn-book waiting';
+    btnText = 'انتظر موافقة السكرتير';
+    btnDisabled = 'disabled';
+  } else if (isPaused) {
+    btnClass = 'btn-book waiting';
+    btnText = 'الحجز متوقف مؤقتاً';
+    btnDisabled = 'disabled';
+  } else if (!isCrossGov && isClosed) {
+    btnClass = 'btn-book tomorrow';
+    btnText = 'حجز ليوم غد';
+  }
+
+  const vipFlag = isVipActive(d);
+  const favFlag = isDoctorFavorite(d.id);
+  const rStats = getDoctorRatingStats(d.id);
+
+  return `
+    <article class="doc-card ${vipFlag ? 'vip-card' : ''}">
+      <div class="doc-top">
+        <div class="doc-avatar">${avatarHtml}</div>
+        <div class="doc-info">
+          <div class="doc-name-row">
+            <h3>${escapeHtml(getDoctorDisplayName(d))}</h3>
+            ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
+          </div>
+          <div style="font-size:13px; font-weight:800; color:#084f4e; margin:2px 0;">${escapeHtml(d.clinic)}</div>
+          <div class="doc-spec">${escapeHtml(d.specialty)}${d.subSpecialtyNames ? ` — ${escapeHtml(d.subSpecialtyNames)}` : ''}</div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:4px;">
+            <span class="status-pill ${isClosed ? 'closed' : 'open'}">
+              ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
+            </span>
+            <button type="button" class="doc-rating-row js-rate-doc" data-rate-doc-id="${escapeHtml(d.id)}" title="اضغط لتقييم الطبيب">
+              <span class="star-ico">★</span>
+              <span>${rStats.avgText}</span>
+              <span>(${rStats.count})</span>
+            </button>
+            ${isPaused ? `<span class="status-pill pending">تم إيقاف استقبال الحجوزات مؤقتاً</span>` : ''}
+            ${isDelayed ? `<span class="status-pill closed">الطبيب متأخر عن موعده</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="doc-details">
+        <div>🕒 أوقات الدوام: ${escapeHtml(d.openTime)} – ${escapeHtml(d.closeTime)}</div>
+        <div>📍 العنوان: ${escapeHtml(d.gov)} - ${escapeHtml(d.district)} - ${escapeHtml(d.neighborhood)}</div>
+        ${!isCrossGov && d.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${escapeHtml(d.phone)}</strong></div>` : ''}
+        ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;">${renderMapActionButtons(d, d.clinic || d.name, true)}</div>` : ''}
+      </div>
+      <div class="doc-footer">
+        <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          ${adminFlag ? `<span class="admin-count-badge" title="حجوزات المقاعد">${d.approvedCount || 0}</span>` : ''}
+          <button type="button" class="fav-heart-btn js-fav-doc ${favFlag ? 'active' : ''}" data-fav-doc-id="${escapeHtml(d.id)}" aria-label="إضافة إلى المفضلة">${favFlag ? '♥' : '♡'}</button>
+          <button type="button" data-book-id="${escapeHtml(d.id)}" data-mode="${isCrossGov ? 'appointment' : 'bus'}" class="${btnClass}" ${btnDisabled}>${btnText}</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function bindDoctorCardEvents(container) {
+  container.querySelectorAll('.btn-book:not(:disabled)').forEach(btn => {
+    btn.addEventListener('click', () => openBookingModal(btn.dataset.bookId, btn.dataset.mode || 'bus'));
+  });
+  container.querySelectorAll('.js-fav-doc').forEach(btn => {
+    btn.addEventListener('click', () => toggleFavoriteDoctor(btn.dataset.favDocId));
+  });
+  container.querySelectorAll('.js-rate-doc').forEach(btn => {
+    btn.addEventListener('click', () => openRateDoctorModal(btn.dataset.rateDocId));
+  });
+}
+
 const SPEC_ICONS = {
   'الكل': `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>`,
-  'VIP': `<svg viewBox="0 0 24 24" fill="#d4af37"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>`,
+  'الأعلى تقييماً': `<svg viewBox="0 0 24 24" fill="#d4af37"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>`,
   'باطنية': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M10 12v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/><line x1="5" y1="3" x2="7" y2="3"/><line x1="13" y1="3" x2="15" y2="3"/></svg>`,
   'أطفال': `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="7" r="2.8"/><path d="M3.5 19c0-2.8 2.2-4.8 5-4.8s5 2 5 4.8v1H3.5v-1z"/><circle cx="16.5" cy="8.5" r="2.3"/><path d="M13 19c0-2.2 1.6-3.8 3.8-3.8s3.7 1.6 3.7 3.8v1H13v-1z"/></svg>`,
   'أسنان': `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 3C5 3 3.5 5 3.5 8c0 2.7 1.2 4.8 2 7.5.6 2.1 1.1 5.5 2.4 5.5 1.1 0 1.6-2.8 2.3-4.6.4-1.1 1-1.6 1.8-1.6s1.4.5 1.8 1.6c.7 1.8 1.2 4.6 2.3 4.6 1.3 0 1.8-3.4 2.4-5.5.8-2.7 2-4.8 2-7.5 0-3-1.5-5-4-5-1.5 0-2.7.7-3.5 1.4-.5.4-1.1.4-1.6 0C10.2 3.7 9 3 7.5 3z"/></svg>`,
@@ -1153,7 +1366,7 @@ const HOME_SPECIALTY_GROUPS = {
 
 function matchesHomeSpecialtyChip(d, activeChip) {
   if (!activeChip || activeChip === 'الكل') return true;
-  if (activeChip === 'VIP') return isVipActive(d);
+  if (activeChip === 'الأعلى تقييماً') return true;
   const targets = HOME_SPECIALTY_GROUPS[activeChip] || [activeChip];
   if (targets.includes(d.specialty) || targets.includes(d.mainSpecialtyId)) return true;
   if (Array.isArray(d.specialties)) {
@@ -1178,10 +1391,7 @@ function renderDoctors() {
   if (approvedList.length === 0) {
     el.innerHTML = `
       <div class="empty-lux-card">
-        <div>${state.activeSpecialty === 'VIP'
-          ? 'يضم قسم VIP أطباء يتمتعون بمميزات خاصة، من أبرزها إمكانية عرض الموقع الخاص بعياداتهم لتسهيل وصول المراجعين إليهم.'
-          : `لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${escapeHtml(state.activeGov)} حالياً.`
-        }</div>
+        <div>لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${escapeHtml(state.activeGov)} حالياً.</div>
       </div>
       <div class="empty-lux-wave" aria-hidden="true">
         <svg viewBox="0 0 360 150" width="100%" height="140" preserveAspectRatio="none">
@@ -1207,82 +1417,22 @@ function renderDoctors() {
     return;
   }
 
-  const vipList = approvedList.filter(d => isVipActive(d));
-  const regularList = approvedList.filter(d => !isVipActive(d));
-  const orderedList = [...vipList, ...regularList];
+  let orderedList;
+  if (state.activeSpecialty === 'الأعلى تقييماً') {
+    orderedList = [...approvedList].sort((a, b) => {
+      const ra = getDoctorRatingStats(a.id);
+      const rb = getDoctorRatingStats(b.id);
+      if (rb.avg !== ra.avg) return rb.avg - ra.avg;
+      return rb.count - ra.count;
+    });
+  } else {
+    const vipList = approvedList.filter(d => isVipActive(d));
+    const regularList = approvedList.filter(d => !isVipActive(d));
+    orderedList = [...vipList, ...regularList];
+  }
 
-  const adminFlag = isAdminUser();
-  el.innerHTML = orderedList.map(d => {
-    const initials = (d.name || 'ط').replace('د.', '').trim().slice(0, 2);
-    const avatarHtml = d.photoUrl ? `<img src="${d.photoUrl}" alt="${d.name}" />` : initials;
-    const isClosed = d.isOpenNow === false;
-    const isPaused = d.isPaused === true;
-    const isDelayed = d.isDelayed === true;
-    const isCrossGov = Boolean(state.user?.gov && d.gov !== state.user.gov);
-    const hasPendingBooking = state.bookings.some(b => b.doctorId === d.id && b.status === 'pending');
-
-    const hasActiveSecretary = Boolean(d.secretaryUserId);
-    let btnClass = 'btn-book';
-    let btnText = isCrossGov ? 'حجز موعد' : 'حجز';
-    let btnDisabled = '';
-    if (!hasActiveSecretary) {
-      btnClass = 'btn-book waiting';
-      btnText = 'لا يمكن الحجز';
-      btnDisabled = 'disabled';
-    } else if (hasPendingBooking) {
-      btnClass = 'btn-book waiting';
-      btnText = 'انتظر موافقة السكرتير';
-      btnDisabled = 'disabled';
-    } else if (isPaused) {
-      btnClass = 'btn-book waiting';
-      btnText = 'الحجز متوقف مؤقتاً';
-      btnDisabled = 'disabled';
-    } else if (!isCrossGov && isClosed) {
-      btnClass = 'btn-book tomorrow';
-      btnText = 'حجز ليوم غد';
-    }
-
-    const vipFlag = isVipActive(d);
-    return `
-      <article class="doc-card ${vipFlag ? 'vip-card' : ''}">
-        <div class="doc-top">
-          <div class="doc-avatar">${avatarHtml}</div>
-          <div class="doc-info">
-            <div class="doc-name-row">
-              <h3>${getDoctorDisplayName(d)}</h3>
-              ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
-            </div>
-            <div style="font-size:13px; font-weight:800; color:#084f4e; margin:2px 0;">${d.clinic}</div>
-            <div class="doc-spec">${d.specialty}${d.subSpecialtyNames ? ` — ${d.subSpecialtyNames}` : ''}</div>
-            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
-              <span class="status-pill ${isClosed ? 'closed' : 'open'}">
-                ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
-              </span>
-              ${isPaused ? `<span class="status-pill pending">تم إيقاف استقبال الحجوزات مؤقتاً</span>` : ''}
-              ${isDelayed ? `<span class="status-pill closed">الطبيب متأخر عن موعده</span>` : ''}
-            </div>
-          </div>
-        </div>
-        <div class="doc-details">
-          <div>🕒 أوقات الدوام: ${d.openTime} – ${d.closeTime}</div>
-          <div>📍 العنوان: ${d.gov} - ${d.district} - ${d.neighborhood}</div>
-          ${!isCrossGov && d.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${d.phone}</strong></div>` : ''}
-          ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;">${renderMapActionButtons(d, d.clinic || d.name, true)}</div>` : ''}
-        </div>
-        <div class="doc-footer">
-          <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
-          <div style="display:flex; align-items:center; gap:6px;">
-            ${adminFlag ? `<span class="admin-count-badge" title="حجوزات المقاعد">${d.approvedCount || 0}</span>` : ''}
-            <button type="button" data-book-id="${d.id}" data-mode="${isCrossGov ? 'appointment' : 'bus'}" class="${btnClass}" ${btnDisabled}>${btnText}</button>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join('');
-
-  el.querySelectorAll('.btn-book:not(:disabled)').forEach(btn => {
-    btn.addEventListener('click', () => openBookingModal(btn.dataset.bookId, btn.dataset.mode || 'bus'));
-  });
+  el.innerHTML = orderedList.map(d => buildDoctorCardHtml(d)).join('');
+  bindDoctorCardEvents(el);
 }
 
 function renderPharmacyApplyButton() {
@@ -1899,9 +2049,7 @@ function renderDoctorSectionState() {
           <label style="display:block; font-size:12px; font-weight:800; color:#084f4e; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
           <button id="upgradeDetectGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
           <input id="upgradeVipLocInput" type="text" value="${d.location || (d.lat && d.lng ? `${d.lat}, ${d.lng}` : '')}" placeholder="أو الصق إحداثيات/رابط خرائط Google" dir="ltr" style="margin-bottom:8px;" />
-          <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w" disabled style="opacity:0.65; cursor:not-allowed;">
-            الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب – قريباً
-          </button>
+          <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w">إرسال طلب الترقية إلى VIP</button>
         </div>
       ` : ''}
     `;
@@ -1973,13 +2121,13 @@ function renderDoctorSectionState() {
         try {
           await updateDoc(doc(db, 'doctors', d.id), {
             vipStatus: 'pending',
-            vipFee: 100000,
+            vipFee: 0,
             location: locRaw,
             lat: coords.lat,
             lng: coords.lng,
             vipRequestedAt: serverTimestamp()
           });
-          showToast('تم إرسال طلب الاشتراك المميز VIP بمبلغ 100,000 د.ع للإدارة');
+          showToast('تم إرسال طلب الاشتراك المميز VIP للإدارة');
           await refreshAllData();
         } catch (err) { showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error'); }
       });
@@ -2383,7 +2531,7 @@ function renderAdminList() {
             <strong>${d.name} (${d.specialty})</strong>
             <span class="vip-badge">طلب VIP جديد</span>
           </div>
-          <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • قيمة الاشتراك: <strong>100,000 د.ع (دائم)</strong></div>
+          <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الباقة: <strong>VIP دائم</strong></div>
           <div class="grid-2">
             <button type="button" data-vip-approve="${d.id}" class="btn-book vip-approve-btn">تفعيل VIP الدائم</button>
             <button type="button" data-vip-reject="${d.id}" class="btn-danger-soft vip-reject-btn">رفض الطلب</button>
@@ -2404,7 +2552,7 @@ function renderAdminList() {
               <strong>${getDoctorDisplayName(d)} (${d.specialty})</strong>
               <span class="status-pill ${activeNow ? 'open' : 'closed'}">${activeNow ? 'VIP دائم نشط' : 'متوقف'}</span>
             </div>
-            <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الاشتراك: <strong>100,000 د.ع (دائم)</strong></div>
+            <div class="hint-text" style="margin:0;">${d.gov} • ${d.clinic} • الباقة: <strong>VIP دائم</strong></div>
             <div class="time-meta">
               <div>📅 تاريخ التفعيل: ${formatDateTime(d.vipStartAt)}</div>
             </div>
@@ -3097,10 +3245,10 @@ function renderAdminList() {
         const now = new Date();
         updates.isVip = true;
         updates.vipStatus = 'active';
-        updates.vipFee = 100000;
+        updates.vipFee = 0;
         updates.vipStartAt = now.toISOString();
         updates.vipExpiresAt = null;
-        updates.vipHistory = [{ date: now.toISOString(), amount: 100000, type: 'اشتراك دائم' }];
+        updates.vipHistory = [{ date: now.toISOString(), amount: 0, type: 'اشتراك دائم' }];
       }
       await updateDoc(doc(db, 'doctors', docId), updates);
       await logAdminAudit('approve_doctor', 'doctor', docId, d?.name || docId);
@@ -3143,11 +3291,11 @@ function renderAdminList() {
       const d = state.doctors.find(x => x.id === docId);
       const now = new Date();
       const prevHist = Array.isArray(d?.vipHistory) ? d.vipHistory : [];
-      const newEntry = { date: now.toISOString(), amount: 100000, type: 'تفعيل اشتراك دائم' };
+      const newEntry = { date: now.toISOString(), amount: 0, type: 'تفعيل اشتراك دائم' };
       await updateDoc(doc(db, 'doctors', docId), {
         isVip: true,
         vipStatus: 'active',
-        vipFee: 100000,
+        vipFee: 0,
         vipStartAt: d?.vipStartAt || now.toISOString(),
         vipExpiresAt: null,
         vipHistory: [...prevHist, newEntry]
@@ -3267,10 +3415,17 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewTaxi', 'viewMore', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewWallet'];
+  const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
+  if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    const match = b.dataset.tab === tabId || (b.dataset.tab === 'viewMore' && moreGroup.includes(tabId));
+    b.classList.toggle('active', match);
+  });
+  if (tabId === 'viewFavorites') renderFavorites();
   if (tabId === 'viewHospitals' && !state.userCoords) {
     requestUserLocationForHospitals(true);
   }
@@ -3278,7 +3433,48 @@ function switchTab(tabId, fromPopState = false) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  initThemeFromStorage();
   populateSelects();
+
+  document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
+    const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+    applyTheme(next);
+  });
+  document.getElementById('openWalletBtn')?.addEventListener('click', () => switchTab('viewWallet'));
+  document.getElementById('backFromWalletBtn')?.addEventListener('click', () => switchTab('viewAccount'));
+  document.querySelectorAll('[data-more-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.moreTab));
+  });
+  document.getElementById('closeRateModalBtn')?.addEventListener('click', () => closeModal('rateDoctorModal'));
+  document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
+    btn.addEventListener('click', () => updateRateStarsUi(Number(btn.dataset.star || 0)));
+  });
+  document.getElementById('submitRateBtn')?.addEventListener('click', async () => {
+    if (!state.user?.uid || !state.ratingTargetDocId) return;
+    if (state.selectedRatingStars < 1 || state.selectedRatingStars > 5) {
+      showToast('يرجى اختيار عدد النجوم أولاً', 'error');
+      return;
+    }
+    try {
+      const rId = `${state.ratingTargetDocId}_${state.user.uid}`;
+      const payload = {
+        doctorId: state.ratingTargetDocId,
+        userId: state.user.uid,
+        stars: state.selectedRatingStars,
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, 'doctor_ratings', rId), payload);
+      const idx = state.doctorRatings.findIndex(x => x.id === rId);
+      if (idx >= 0) state.doctorRatings[idx] = { id: rId, ...payload };
+      else state.doctorRatings.push({ id: rId, ...payload });
+      closeModal('rateDoctorModal');
+      showToast('تم حفظ تقييمك بنجاح');
+      renderDoctors();
+      renderFavorites();
+    } catch (err) {
+      showToast('تعذر حفظ التقييم: ' + (err.code || err.message), 'error');
+    }
+  });
 
   document.addEventListener('click', e => {
     const openBtn = e.target.closest('.js-open-map');
@@ -3607,10 +3803,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     if (state.isSubmitting) return;
     const chosenPlan = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
-    if (chosenPlan === 'vip') {
-      showToast('الدفع عبر سوبر كي غير متاح حالياً (قريباً)', 'warn');
-      return;
-    }
+
     const photoFile = document.getElementById('docPhotoInput').files[0];
     const licFile = document.getElementById('docLicenseInput').files[0];
     if (!photoFile || !licFile) { showToast('يرجى إرفاق صورة الطبيب وهوية نقابة الأطباء', 'error'); return; }
@@ -3644,7 +3837,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const primarySpec = specsPayload[0];
 
       const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
-      const regFee = planType === 'vip' ? 100000 : 0;
+      const regFee = 0;
       const docLocRaw = (document.getElementById('docLocationInput')?.value || '').trim();
       const docCoords = state.tempDocCoords || parseLatLng(docLocRaw);
       if (planType === 'vip' && !docCoords) {
@@ -4049,8 +4242,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
       if (btn) {
-        btn.disabled = r.value === 'vip';
-        btn.textContent = r.value === 'vip' ? 'الدفع عبر سوبر كي (100,000 د.ع) وإرسال الطلب – قريباً' : 'إرسال طلب التسجيل';
+        btn.disabled = false;
+        btn.textContent = 'إرسال طلب التسجيل';
       }
       if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
     });
