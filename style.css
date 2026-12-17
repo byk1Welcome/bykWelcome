@@ -1604,3 +1604,94 @@ body.dark-mode .taxi-driver-strip {
   background: #092020;
   border-color: #1c4444;
 }
+
+/* ===== Taxi Module Phase 3 ===== */
+.taxi-contact-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.taxi-wait-box {
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  margin: 8px 0;
+}
+.taxi-wait-box.expired {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+.taxi-earn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.taxi-earn-box {
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+}
+.taxi-earn-box span {
+  display: block;
+  font-size: 11px;
+  color: #475569;
+  margin-bottom: 2px;
+}
+.taxi-earn-box strong {
+  font-size: 12.5px;
+  color: #084f4e;
+}
+.taxi-rate-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 8px;
+  margin-top: 6px;
+}
+.taxi-stars-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.taxi-star-btn {
+  flex: 1;
+  min-width: 44px;
+  background: #fff;
+  border: 1px solid #f59e0b;
+  color: #b45309;
+  border-radius: 8px;
+  padding: 5px 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.taxi-star-btn:hover {
+  background: #fef3c7;
+}
+body.dark-mode .taxi-earn-box {
+  background: #0d2e2e;
+  border-color: #1f5c5c;
+}
+body.dark-mode .taxi-earn-box span {
+  color: #94a3b8;
+}
+body.dark-mode .taxi-earn-box strong {
+  color: #ccfbf1;
+}
+body.dark-mode .taxi-rate-box {
+  background: #092020;
+  border-color: #1c4444;
+}
+body.dark-mode .taxi-star-btn {
+  background: #0e2828;
+  color: #fbbf24;
+  border-color: #b45309;
+}
