@@ -3380,32 +3380,54 @@ function renderAdminList() {
 }
 
 function renderSecretaryRegBox() {
-  const box = document.getElementById('secRegEntryBox');
-  if (!box || !state.user) return;
+  const sub = document.getElementById('moreSecRegSub');
+  if (!sub || !state.user) return;
   if (state.secDoctor && state.secDoctor.secretaryUserId === state.user.uid) {
-    box.innerHTML = `
-      <h2 class="section-title" style="margin-bottom:4px;">حساب السكرتير المرتبط</h2>
-      <p class="hint-text" style="margin:0;">أنت تعمل حالياً بصفة سكرتير لدى: <strong>${getDoctorDisplayName(state.secDoctor)}</strong> (${state.secDoctor.clinic})</p>
-    `;
+    sub.textContent = `مرتبط لدى: ${getDoctorDisplayName(state.secDoctor)}`;
     return;
   }
   const req = state.mySecRequest;
   if (req && req.status === 'pending') {
-    box.innerHTML = `
-      <h2 class="section-title" style="margin-bottom:4px;">طلب تسجيل سكرتير</h2>
-      <p class="hint-text" style="margin:0;">طلبك للربط مع عيادة <strong>${req.doctorName}</strong> قيد مراجعة الإدارة حالياً.</p>
-    `;
+    sub.textContent = `طلبك قيد المراجعة (${req.doctorName || ''})`;
     return;
   }
-  box.innerHTML = `
-    <h2 class="section-title" style="margin-bottom:4px;">تسجيل سكرتير</h2>
-    <p class="hint-text" style="margin-bottom:8px;">إذا كنت تعمل سكرتيراً لدى أحد الأطباء، سجّل حسابك باستخدام باركود التفعيل الخاص بالدكتور.</p>
-    ${req?.status === 'rejected' ? `<p class="hint-text" style="color:#b91c1c; margin-bottom:8px;">تم رفض طلبك السابق؛ يمكنك إعادة التقديم بباركود صحيح.</p>` : ''}
-    <button id="openSecRegBtn" type="button" class="btn-secondary">تسجيل سكرتير والربط بالباركود</button>
-  `;
-  document.getElementById('openSecRegBtn')?.addEventListener('click', () => {
-    openModal('secretaryRegModal');
-  });
+  if (req && req.status === 'rejected') {
+    sub.textContent = 'رُفض الطلب السابق — أعد المحاولة بباركود صحيح';
+    return;
+  }
+  sub.textContent = 'الربط المباشر بعيادة الطبيب';
+}
+
+function syncSettingsLinksFromAbout() {
+  const about = document.getElementById('aboutModal');
+  if (!about) return;
+  const waContact = about.querySelector('a[href*="wa.me/"]')?.getAttribute('href') || '';
+  const waChannel = about.querySelector('a[href*="whatsapp.com/channel/"]')?.getAttribute('href') || '';
+  const fbPage = about.querySelector('a[href*="facebook.com/"]')?.getAttribute('href') || '';
+  const cEl = document.getElementById('settingsWaContactLink');
+  const chEl = document.getElementById('settingsWaChannelLink');
+  const fbEl = document.getElementById('settingsFbPageLink');
+  if (cEl && waContact) cEl.href = waContact;
+  if (chEl && waChannel) chEl.href = waChannel;
+  if (fbEl && fbPage) fbEl.href = fbPage;
+}
+
+let gpsDismissedThisVisit = false;
+function checkGpsOnEntry(forceShow = false) {
+  if (!navigator.geolocation) return;
+  if (!forceShow && gpsDismissedThisVisit) return;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      closeModal('gpsPromptModal');
+    },
+    () => {
+      if (!gpsDismissedThisVisit || forceShow) {
+        openModal('gpsPromptModal');
+      }
+    },
+    { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+  );
 }
 
 function switchTab(tabId, fromPopState = false) {
@@ -3415,10 +3437,10 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewFavorites', 'viewMore', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewWallet'];
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet'];
   const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
   if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -3441,7 +3463,50 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyTheme(next);
   });
   document.getElementById('openWalletBtn')?.addEventListener('click', () => switchTab('viewWallet'));
-  document.getElementById('backFromWalletBtn')?.addEventListener('click', () => switchTab('viewAccount'));
+  document.getElementById('backFromWalletBtn')?.addEventListener('click', () => switchTab('viewSettings'));
+  document.getElementById('backFromSettingsBtn')?.addEventListener('click', () => switchTab('viewMore'));
+  document.getElementById('moreSecRegBtn')?.addEventListener('click', () => {
+    if (state.secDoctor && state.secDoctor.secretaryUserId === state.user?.uid) {
+      showToast(`أنت مرتبط بالفعل كسكرتير لدى ${getDoctorDisplayName(state.secDoctor)}`);
+      return;
+    }
+    if (state.mySecRequest && state.mySecRequest.status === 'pending') {
+      showToast('طلبك للربط كسكرتير قيد مراجعة الإدارة حالياً');
+      return;
+    }
+    openModal('secretaryRegModal');
+  });
+  syncSettingsLinksFromAbout();
+  document.getElementById('gpsEnableBtn')?.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showToast('تحديد الموقع غير مدعوم على هذا الجهاز', 'error');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        closeModal('gpsPromptModal');
+        showToast('تم تفعيل الموقع بنجاح');
+      },
+      () => {
+        showToast('يرجى تفعيل خدمة الموقع (GPS) من إعدادات الهاتف والسماح للمتصفح بالوصول', 'warn');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+  const dismissGps = () => {
+    gpsDismissedThisVisit = true;
+    closeModal('gpsPromptModal');
+  };
+  document.getElementById('gpsSkipBtn')?.addEventListener('click', dismissGps);
+  document.getElementById('closeGpsPromptBtn')?.addEventListener('click', dismissGps);
+  setTimeout(() => checkGpsOnEntry(false), 1200);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      gpsDismissedThisVisit = false;
+      checkGpsOnEntry(false);
+    }
+  });
   document.querySelectorAll('[data-more-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.moreTab));
   });
