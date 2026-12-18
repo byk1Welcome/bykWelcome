@@ -311,19 +311,6 @@
         </div>
 
 
-        <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
-          <button id="openWalletBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span>💳 محفظتي</span>
-            <span class="pill-badge">قريباً</span>
-          </button>
-          <button id="themeToggleBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span>وضع التطبيق</span>
-            <strong id="themeToggleLabel">وضع ليلي</strong>
-          </button>
-        </div>
-
-        <!-- قسم تسجيل سكرتير (مجاناً) -->
-        <div id="secRegEntryBox" class="card-box"></div>
 
 
         <!-- قسم الإدارة الحصري لبريد bykwelcome@gmail.com -->
@@ -336,7 +323,6 @@
           <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة إدارة طلبات الأطباء والصيدليات</button>
         </div>
 
-        <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
 
@@ -373,16 +359,54 @@
           <button type="button" data-more-tab="viewAccount" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg></span>
             <span class="more-item-title">حسابي</span>
-            <span class="more-item-sub">الملف الشخصي والإعدادات</span>
+            <span class="more-item-sub">الملف الشخصي</span>
+          </button>
+          <button id="moreSecRegBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M14 20h2"/></svg></span>
+            <span class="more-item-title">تسجيل سكرتير والربط بالباركود</span>
+            <span id="moreSecRegSub" class="more-item-sub">الربط المباشر بعيادة الطبيب</span>
+          </button>
+          <button type="button" data-more-tab="viewSettings" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+            <span class="more-item-title">الإعدادات</span>
+            <span class="more-item-sub">محفظتي، وضع التطبيق، التواصل والخروج</span>
           </button>
         </div>
+      </main>
+
+      <!-- الإعدادات -->
+      <main id="viewSettings" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>الإعدادات</h2>
+          <button id="backFromSettingsBtn" type="button" class="btn-gold">عودة إلى المزيد</button>
+        </div>
+
+        <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
+          <button id="openWalletBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span>💳 محفظتي</span>
+            <span class="pill-badge">قريباً</span>
+          </button>
+          <button id="themeToggleBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span>وضع التطبيق</span>
+            <strong id="themeToggleLabel">وضع ليلي</strong>
+          </button>
+        </div>
+
+        <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
+          <h3 class="section-title" style="margin:0 0 2px;">التواصل والقنوات الرسمية</h3>
+          <a id="settingsWaContactLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-whatsapp full-w" style="text-align:center; text-decoration:none;">التواصل معنا عبر الواتساب</a>
+          <a id="settingsWaChannelLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary full-w" style="text-align:center; text-decoration:none;">قناة تطبيق هلا بيك عبر الواتساب</a>
+          <a id="settingsFbPageLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary full-w" style="text-align:center; text-decoration:none;">صفحة تطبيق هلا بيك عبر الفيسبوك</a>
+        </div>
+
+        <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
       <!-- محفظتي (مستقبلية) -->
       <main id="viewWallet" class="view-panel hidden pad-page">
         <div class="page-head">
           <h2>محفظتي</h2>
-          <button id="backFromWalletBtn" type="button" class="btn-gold">عودة إلى حسابي</button>
+          <button id="backFromWalletBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
         </div>
         <div class="card-box coming-soon-card">
           <div class="coming-soon-ico">💳</div>
@@ -536,6 +560,24 @@
       <div class="ad-card-wrap">
         <button id="closeAdFullscreenBtn" type="button" class="ad-close-x" aria-label="إغلاق الإعلان">✕</button>
         <img id="adFullscreenImg" src="" alt="" class="ad-fullscreen-img" />
+      </div>
+    </div>
+
+    <!-- نافذة طلب إذن تفعيل الموقع (GPS) — اختيارية -->
+    <div id="gpsPromptModal" class="modal-backdrop hidden">
+      <div class="modal-sheet" style="text-align:center;">
+        <div class="modal-head">
+          <h3>تفعيل خدمة الموقع (GPS)</h3>
+          <button id="closeGpsPromptBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div style="font-size:34px; margin:6px 0;">📍</div>
+        <p class="hint-text" style="margin:0 0 12px; line-height:1.8;">
+          لتسهيل العثور على أقرب العيادات والصيدليات والمستشفيات إليك، يُفضّل تفعيل خدمة الموقع (GPS). يمكنك أيضاً المتابعة بدون تفعيل الموقع.
+        </p>
+        <div class="form-stack">
+          <button id="gpsEnableBtn" type="button" class="btn-primary full-w">تفعيل الموقع</button>
+          <button id="gpsSkipBtn" type="button" class="btn-secondary full-w">متابعة بدون موقع</button>
+        </div>
       </div>
     </div>
 
