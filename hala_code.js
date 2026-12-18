@@ -7,6 +7,7 @@
  *   - Single atomic Firestore runTransaction deduction on accept with `charged: true` idempotency guard.
  *   - Zero audio recording or audio file storage.
  *   - No fixed call duration limit.
+ *   - 100% Free Spark-compatible WebRTC audio fixes (STUN pool, ICE queue, Autoplay unlock, live ICE state).
  */
 
 import {
@@ -17,8 +18,19 @@ import {
 const STUN_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' }
   ]
+};
+
+const AUDIO_CONSTRAINTS = {
+  audio: {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true
+  },
+  video: false
 };
 
 const NO_VOUCHER_MSG = 'ليس لديك قسائم هلا كودي الصوتية';
@@ -35,6 +47,8 @@ let localStream = null;
 let remoteAudioEl = null;
 let callTimerId = null;
 let callStartedAtMs = 0;
+let pendingIceCandidates = [];
+let remoteDescReady = false;
 
 const halaState = {
   userVouchers: [],
@@ -56,7 +70,6 @@ function normCode(val) {
 }
 
 function generateDeterministicSecCode(uid) {
-  // Stable unique 6-digit code per secretary UID: bykXXXXXX
   let h = 2166136261;
   const s = String(uid || 'sec');
   for (let i = 0; i < s.length; i++) {
@@ -102,10 +115,34 @@ function getRemoteAudio() {
       remoteAudioEl.id = 'halaRemoteAudio';
       remoteAudioEl.autoplay = true;
       remoteAudioEl.playsInline = true;
+      remoteAudioEl.setAttribute('playsinline', '');
+      remoteAudioEl.setAttribute('webkit-playsinline', '');
+      remoteAudioEl.muted = false;
+      remoteAudioEl.style.display = 'none';
       document.body.appendChild(remoteAudioEl);
     }
   }
   return remoteAudioEl;
+}
+
+function unlockRemoteAudioGesture() {
+  // Called directly inside user click handler to bypass mobile Chrome/Safari autoplay blocking
+  try {
+    const audio = getRemoteAudio();
+    audio.muted = false;
+    audio.volume = halaState.isSpeakerLoud ? 1 : 0.45;
+    if (!audio.srcObject) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!halaState.ringAudioCtx) halaState.ringAudioCtx = new AC();
+        if (halaState.ringAudioCtx.state === 'suspended') {
+          halaState.ringAudioCtx.resume().catch(() => {});
+        }
+      }
+    } else {
+      audio.play().catch(() => {});
+    }
+  } catch (_) {}
 }
 
 function playSoftRingBeep() {
@@ -127,14 +164,89 @@ function playSoftRingBeep() {
   } catch (_) {}
 }
 
+function attachRemoteTrackHandler(peerConn) {
+  peerConn.ontrack = ev => {
+    const audio = getRemoteAudio();
+    const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+    audio.srcObject = stream;
+    audio.muted = false;
+    audio.volume = halaState.isSpeakerLoud ? 1 : 0.45;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        setCallStatusUI('اضغط على زر «مكبر الصوت» لتشغيل الصوت', 'المتصفح يحتاج نقرة لتفعيل السماعة');
+      });
+    }
+  };
+}
+
+function queueOrAddIceCandidate(candidateObj) {
+  if (!pc || !candidateObj) return;
+  if (remoteDescReady && pc.remoteDescription) {
+    pc.addIceCandidate(new RTCIceCandidate(candidateObj)).catch(err => {
+      console.warn('HalaCode ICE add failed:', err?.message || err);
+    });
+  } else {
+    pendingIceCandidates.push(candidateObj);
+  }
+}
+
+async function flushPendingIceCandidates() {
+  if (!pc || !pc.remoteDescription) return;
+  remoteDescReady = true;
+  const list = [...pendingIceCandidates];
+  pendingIceCandidates = [];
+  for (const c of list) {
+    try {
+      await pc.addIceCandidate(new RTCIceCandidate(c));
+    } catch (err) {
+      console.warn('HalaCode queued ICE failed:', err?.message || err);
+    }
+  }
+}
+
+function setCallStatusUI(statusText, subText) {
+  const stEl = document.getElementById('halaCallStatusText');
+  const subEl = document.getElementById('halaCallSubText');
+  if (stEl && statusText) stEl.textContent = statusText;
+  if (subEl && subText) subEl.textContent = subText;
+}
+
+function bindConnectionStateMonitor(peerConn) {
+  const onState = () => {
+    const ice = peerConn.iceConnectionState;
+    const conn = peerConn.connectionState;
+    if (ice === 'connected' || ice === 'completed' || conn === 'connected') {
+      setCallStatusUI('متصل بصوت مباشر', 'تحدث الآن — لا يتم تسجيل أو حفظ الصوت');
+      if (!callTimerId) startCallTimer();
+    } else if (ice === 'checking' || conn === 'connecting') {
+      setCallStatusUI('جاري ربط الصوت...', 'يرجى الانتظار لحظات');
+    } else if (ice === 'disconnected') {
+      setCallStatusUI('تقطع مؤقت في الشبكة...', 'جاري محاولة إعادة ربط الصوت لنفس الجلسة');
+    } else if (ice === 'failed' || conn === 'failed') {
+      setCallStatusUI('تعذر ربط الصوت عبر الشبكة الحالية', 'جرّب شبكة Wi-Fi أو أعد المحاولة (بدون خصم مكرر)');
+    }
+  };
+  peerConn.oniceconnectionstatechange = onState;
+  peerConn.onconnectionstatechange = onState;
+}
+
 function cleanupCallMedia() {
   if (callTimerId) { clearInterval(callTimerId); callTimerId = null; }
   callStartedAtMs = 0;
+  pendingIceCandidates = [];
+  remoteDescReady = false;
   if (unsubCallerIce) { unsubCallerIce(); unsubCallerIce = null; }
   if (unsubCalleeIce) { unsubCalleeIce(); unsubCalleeIce = null; }
   if (unsubActiveCall) { unsubActiveCall(); unsubActiveCall = null; }
   if (pc) {
-    try { pc.ontrack = null; pc.onicecandidate = null; pc.onconnectionstatechange = null; pc.close(); } catch (_) {}
+    try {
+      pc.ontrack = null;
+      pc.onicecandidate = null;
+      pc.oniceconnectionstatechange = null;
+      pc.onconnectionstatechange = null;
+      pc.close();
+    } catch (_) {}
     pc = null;
   }
   if (localStream) {
@@ -388,6 +500,7 @@ function attachSecretaryIncomingListener() {
 
 // ---------------- WebRTC Call Flow: Patient Initiates ----------------
 export async function startPatientCallByCode(rawCode) {
+  unlockRemoteAudioGesture();
   if (!ctx?.state.user?.uid) {
     ctx?.showToast('يرجى تسجيل الدخول أولاً', 'error');
     return;
@@ -397,14 +510,12 @@ export async function startPatientCallByCode(rawCode) {
     ctx.showToast('يرجى إدخال رمز السكرتير أولاً', 'error');
     return;
   }
-  // 1. Check active voucher (strict message required by spec)
   const voucher = getBestActiveVoucher();
   if (!voucher) {
     ctx.showToast(NO_VOUCHER_MSG, 'error');
     alert(NO_VOUCHER_MSG);
     return;
   }
-  // 2. Lookup secretary code
   let secData = null;
   try {
     const snap = await getDoc(doc(ctx.db, 'hala_secretary_codes', code));
@@ -413,7 +524,7 @@ export async function startPatientCallByCode(rawCode) {
       return;
     }
     secData = snap.data();
-  } catch (err) {
+  } catch (_) {
     ctx.showToast('تعذر التحقق من رمز السكرتير', 'error');
     return;
   }
@@ -422,25 +533,21 @@ export async function startPatientCallByCode(rawCode) {
     return;
   }
 
-  // 3. Request microphone permission
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   } catch (_) {
     ctx.showToast('يرجى السماح بالوصول إلى المايكروفون لإجراء المحادثة الصوتية', 'error');
     return;
   }
 
-  // 4. Create WebRTC PeerConnection & SDP Offer (NO deduction yet!)
+  pendingIceCandidates = [];
+  remoteDescReady = false;
   pc = new RTCPeerConnection(STUN_CONFIG);
   localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
-  pc.ontrack = ev => {
-    const audio = getRemoteAudio();
-    audio.srcObject = ev.streams[0];
-    audio.volume = halaState.isSpeakerLoud ? 1 : 0.45;
-    audio.play().catch(() => {});
-  };
+  attachRemoteTrackHandler(pc);
+  bindConnectionStateMonitor(pc);
 
-  const offer = await pc.createOffer();
+  const offer = await pc.createOffer({ offerToReceiveAudio: true });
   await pc.setLocalDescription(offer);
 
   const patientName = ctx.state.userProfile?.name || ctx.state.user?.displayName || 'مراجع عيادة';
@@ -452,7 +559,7 @@ export async function startPatientCallByCode(rawCode) {
     doctorId: secData.doctorId || '',
     doctorName: secData.doctorName || '',
     voucherId: voucher.id,
-    charged: false, // ATOMIC idempotency flag — ONLY charged when accepted!
+    charged: false,
     status: 'ringing',
     offer: { type: offer.type, sdp: offer.sdp },
     answer: null,
@@ -463,14 +570,12 @@ export async function startPatientCallByCode(rawCode) {
   halaState.activeCallRole = 'patient';
   showCallOverlay(secData.secretaryName || 'سكرتير العيادة', 'جاري الاتصال بالسكرتير...', 'بانتظار الرد (لا يتم الخصم قبل القبول)');
 
-  // Send caller ICE candidates
   pc.onicecandidate = ev => {
     if (ev.candidate) {
       addDoc(collection(ctx.db, 'hala_calls', callRef.id, 'callerCandidates'), ev.candidate.toJSON()).catch(() => {});
     }
   };
 
-  // Listen for call document updates (answer / rejected / ended)
   unsubActiveCall = onSnapshot(callRef, async snap => {
     if (!snap.exists()) return;
     const data = snap.data();
@@ -484,40 +589,39 @@ export async function startPatientCallByCode(rawCode) {
       cleanupCallMedia();
       return;
     }
-    if (data.answer && pc && !pc.currentRemoteDescription) {
+    if (data.answer && pc && !pc.remoteDescription) {
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-        showCallOverlay(data.secretaryName || 'سكرتير العيادة', 'محادثة صوتية نشطة', 'الصوت مباشر بين الطرفين');
-        startCallTimer();
-      } catch (_) {}
+        await flushPendingIceCandidates();
+        setCallStatusUI('جاري ربط الصوت...', 'تم قبول المكالمة — جاري تجهيز المسار الصوتي');
+      } catch (err) {
+        console.warn('HalaCode setRemoteDescription answer failed:', err);
+      }
     }
   });
 
-  // Listen for secretary ICE candidates
   unsubCalleeIce = onSnapshot(collection(ctx.db, 'hala_calls', callRef.id, 'calleeCandidates'), snap => {
     snap.docChanges().forEach(ch => {
-      if (ch.type === 'added' && pc) {
-        pc.addIceCandidate(new RTCIceCandidate(ch.doc.data())).catch(() => {});
-      }
+      if (ch.type === 'added') queueOrAddIceCandidate(ch.doc.data());
     });
-  });
+  }, err => console.warn('HalaCode calleeCandidates error:', err?.message || err));
 }
 
 // ---------------- WebRTC Call Flow: Secretary Accepts (Atomic Charge!) ----------------
 async function acceptIncomingCall() {
+  unlockRemoteAudioGesture();
   const incoming = halaState.incomingCall;
   if (!incoming || !ctx?.db) return;
   hideIncomingModal();
 
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   } catch (_) {
     ctx.showToast('يرجى السماح بالوصول إلى المايكروفون لقبول المكالمة', 'error');
     await updateDoc(doc(ctx.db, 'hala_calls', incoming.id), { status: 'failed' }).catch(() => {});
     return;
   }
 
-  // ATOMIC deduction with idempotency lock (`charged: true`) so reconnect/retry NEVER double-charges!
   const callRef = doc(ctx.db, 'hala_calls', incoming.id);
   const voucherRef = doc(ctx.db, 'hala_vouchers', incoming.voucherId);
   try {
@@ -558,15 +662,12 @@ async function acceptIncomingCall() {
     return;
   }
 
-  // WebRTC Answer setup
+  pendingIceCandidates = [];
+  remoteDescReady = false;
   pc = new RTCPeerConnection(STUN_CONFIG);
   localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
-  pc.ontrack = ev => {
-    const audio = getRemoteAudio();
-    audio.srcObject = ev.streams[0];
-    audio.volume = halaState.isSpeakerLoud ? 1 : 0.45;
-    audio.play().catch(() => {});
-  };
+  attachRemoteTrackHandler(pc);
+  bindConnectionStateMonitor(pc);
 
   pc.onicecandidate = ev => {
     if (ev.candidate) {
@@ -574,8 +675,20 @@ async function acceptIncomingCall() {
     }
   };
 
+  halaState.activeCall = { id: incoming.id, peerName: incoming.patientName || 'مراجع عيادة' };
+  halaState.activeCallRole = 'secretary';
+  showCallOverlay(incoming.patientName || 'مراجع عيادة', 'جاري ربط الصوت...', 'تم قبول المكالمة');
+
+  // Subscribe to caller ICE candidates immediately so none are missed (queued until remoteDescReady)
+  unsubCallerIce = onSnapshot(collection(ctx.db, 'hala_calls', incoming.id, 'callerCandidates'), snap => {
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'added') queueOrAddIceCandidate(ch.doc.data());
+    });
+  }, err => console.warn('HalaCode callerCandidates error:', err?.message || err));
+
   try {
     await pc.setRemoteDescription(new RTCSessionDescription(incoming.offer));
+    await flushPendingIceCandidates();
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await updateDoc(callRef, {
@@ -586,19 +699,6 @@ async function acceptIncomingCall() {
     cleanupCallMedia();
     return;
   }
-
-  halaState.activeCall = { id: incoming.id, peerName: incoming.patientName || 'مراجع عيادة' };
-  halaState.activeCallRole = 'secretary';
-  showCallOverlay(incoming.patientName || 'مراجع عيادة', 'محادثة صوتية نشطة', 'الصوت مباشر بين الطرفين');
-  startCallTimer();
-
-  unsubCallerIce = onSnapshot(collection(ctx.db, 'hala_calls', incoming.id, 'callerCandidates'), snap => {
-    snap.docChanges().forEach(ch => {
-      if (ch.type === 'added' && pc) {
-        pc.addIceCandidate(new RTCIceCandidate(ch.doc.data())).catch(() => {});
-      }
-    });
-  });
 
   unsubActiveCall = onSnapshot(callRef, snap => {
     if (!snap.exists()) return;
@@ -614,7 +714,6 @@ async function rejectIncomingCall() {
   const incoming = halaState.incomingCall;
   if (!incoming || !ctx?.db) return;
   hideIncomingModal();
-  // NO charge on rejection!
   await updateDoc(doc(ctx.db, 'hala_calls', incoming.id), {
     status: 'rejected',
     endedAt: serverTimestamp()
@@ -647,7 +746,9 @@ function toggleMute() {
 function toggleSpeaker() {
   halaState.isSpeakerLoud = !halaState.isSpeakerLoud;
   const audio = getRemoteAudio();
+  audio.muted = false;
   audio.volume = halaState.isSpeakerLoud ? 1 : 0.45;
+  if (audio.srcObject) audio.play().catch(() => {});
   const btn = document.getElementById('halaSpeakerBtn');
   if (btn) btn.textContent = halaState.isSpeakerLoud ? 'مكبر الصوت' : 'صوت خافت';
 }
@@ -716,7 +817,6 @@ export async function renderAdminHalaCodePanel(container) {
     btn.disabled = true;
     try {
       const uSnap = await getDocs(collection(ctx.db, 'users'));
-      // Deduplicate by UID
       const uniqueMap = new Map();
       uSnap.docs.forEach(d => {
         const data = d.data();
