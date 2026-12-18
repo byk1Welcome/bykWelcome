@@ -1379,3 +1379,199 @@ body.dark-mode .spec-chip.active {
   color: #fff;
   border-color: #f3d278;
 }
+
+/* ===== Hala Code (هلا كودي) Live Voice Module ===== */
+.hala-voucher-summary {
+  text-align: center;
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+  border: 1.5px solid #34d399;
+  border-radius: 14px;
+  padding: 12px;
+}
+.hala-v-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #084f4e;
+}
+.hala-v-big {
+  font-size: 28px;
+  font-weight: 900;
+  color: #059669;
+  margin: 4px 0;
+}
+.hala-voucher-item {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.hala-voucher-item.is-active {
+  border-color: #10b981;
+}
+.hala-voucher-item.is-used {
+  opacity: 0.72;
+}
+.hala-v-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-top: 8px;
+}
+.hala-v-bars span {
+  height: 7px;
+  border-radius: 6px;
+  background: #e2e8f0;
+}
+.hala-v-bars span.filled {
+  background: #10b981;
+}
+.hala-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.hala-badge.ok { background: #dcfce7; color: #166534; }
+.hala-badge.done { background: #f1f5f9; color: #64748b; }
+.hala-sec-card {
+  background: linear-gradient(135deg, #f0fdfa 0%, #fffbeb 100%);
+  border: 1.5px solid #f3d278;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.hala-code-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.hala-code-display strong {
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: #084f4e;
+}
+.hala-book-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f0fdfa;
+  border: 1.5px solid #5eead4;
+}
+.hala-book-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #084f4e;
+}
+.hala-incoming-card,
+.hala-call-card {
+  background: linear-gradient(160deg, #063d3d 0%, #0b2239 100%) !important;
+  color: #fff !important;
+  text-align: center;
+  padding: 24px 18px !important;
+  border: 2px solid #f3d278 !important;
+}
+.hala-ring-ico {
+  font-size: 46px;
+  margin-bottom: 8px;
+}
+.hala-incoming-title {
+  color: #fde68a;
+  font-size: 17px;
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+.hala-caller-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  margin: 6px 0;
+}
+.hala-incoming-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+.hala-btn-accept,
+.hala-btn-reject {
+  flex: 1;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 12px;
+  font-family: 'Cairo', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  color: #fff;
+}
+.hala-btn-accept { background: #16a34a; }
+.hala-btn-reject { background: #dc2626; }
+.hala-call-status {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5eead4;
+}
+.hala-call-timer {
+  font-size: 26px;
+  font-weight: 900;
+  color: #fff;
+  margin: 4px 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hala-call-avatar {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  margin: 0 auto 10px;
+  border: 2px solid rgba(243, 210, 120, 0.6);
+}
+.hala-call-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.hala-ctrl-btn {
+  flex: 1;
+  padding: 11px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: 'Cairo', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hala-ctrl-btn.active {
+  background: #f59e0b;
+  color: #111827;
+  border-color: #fde68a;
+}
+.hala-ctrl-end {
+  background: #dc2626;
+  border-color: #f87171;
+}
+body.dark-mode .hala-voucher-summary,
+body.dark-mode .hala-sec-card,
+body.dark-mode .hala-book-box {
+  background: #0d2e2e;
+  border-color: #1f5c5c;
+}
+body.dark-mode .hala-v-title,
+body.dark-mode .hala-book-title,
+body.dark-mode .hala-code-display strong {
+  color: #ccfbf1;
+}
+body.dark-mode .hala-voucher-item,
+body.dark-mode .hala-code-display {
+  background: #092020;
+  border-color: #1c4444;
+}

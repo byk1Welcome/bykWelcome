@@ -279,6 +279,7 @@
       <!-- لوحة السكرتير -->
       <main id="viewSecretary" class="view-panel hidden pad-page">
         <div id="secClinicHeader" class="card-box"></div>
+        <div id="secHalaCodeBox"></div>
         <div id="secManageArea">
           <h3 class="sub-heading">طلبات الحجز الجديدة (بانتظار الموافقة)</h3>
           <div id="secPendingList" class="cards-stack"></div>
@@ -408,6 +409,7 @@
           <h2>محفظتي</h2>
           <button id="backFromWalletBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
         </div>
+        <div id="walletHalaVouchersBox" class="card-box"></div>
         <div class="card-box coming-soon-card">
           <div class="coming-soon-ico">💳</div>
           <h3 class="section-title" style="margin:6px 0;">محفظة هلا بيك — قريباً</h3>
@@ -432,6 +434,7 @@
           <button type="button" data-atab="hospitals" class="atab-btn">المستشفيات</button>
           <button type="button" data-atab="specialties" class="atab-btn">التخصصات الطبية</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
+          <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -552,6 +555,14 @@
           </label>
         </div>
         <button id="confirmBookBtn" type="button" class="btn-primary">إرسال طلب الحجز</button>
+        <div class="hala-book-box">
+          <div class="hala-book-title">📞 التواصل مع سكرتير العيادة (هلا كودي)</div>
+          <p class="hint-text" style="margin:2px 0 8px;">أدخل رمز السكرتير الظاهر لدى العيادة لإجراء محادثة صوتية مباشرة:</p>
+          <div style="display:flex; gap:6px;">
+            <input id="bookSecCodeInput" type="text" placeholder="مثال: byk845451" dir="ltr" style="flex:1; margin:0;" />
+            <button id="bookCallSecBtn" type="button" class="btn-book" style="white-space:nowrap;">اتصال بالسكرتير</button>
+          </div>
+        </div>
       </div>
     </div>
 
