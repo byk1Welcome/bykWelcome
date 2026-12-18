@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByCode } from './hala_code.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
   getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
@@ -2905,6 +2906,9 @@ function renderAdminList() {
         await refreshAllData();
       });
     });
+  } else if (state.adminTab === 'hala_code') {
+    renderAdminHalaCodePanel(listEl);
+    return;
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -3380,6 +3384,7 @@ function renderAdminList() {
 }
 
 function renderSecretaryRegBox() {
+  try { refreshHalaCodeListeners(); } catch (_) {}
   const sub = document.getElementById('moreSecRegSub');
   if (!sub || !state.user) return;
   if (state.secDoctor && state.secDoctor.secretaryUserId === state.user.uid) {
@@ -3448,6 +3453,8 @@ function switchTab(tabId, fromPopState = false) {
     b.classList.toggle('active', match);
   });
   if (tabId === 'viewFavorites') renderFavorites();
+  if (tabId === 'viewWallet') { refreshHalaCodeListeners(); renderWalletHalaSection(); }
+  if (tabId === 'viewSecretary') { refreshHalaCodeListeners(); renderSecretaryHalaCard(); }
   if (tabId === 'viewHospitals' && !state.userCoords) {
     requestUserLocationForHospitals(true);
   }
@@ -3456,6 +3463,11 @@ function switchTab(tabId, fromPopState = false) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initThemeFromStorage();
+  initHalaCodeModule({ db, auth, state, showToast, isAdminUser, escapeHtml, getDoctorDisplayName });
+  document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
+    const code = document.getElementById('bookSecCodeInput')?.value || '';
+    startPatientCallByCode(code);
+  });
   populateSelects();
 
   document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
