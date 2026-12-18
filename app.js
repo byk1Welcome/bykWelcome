@@ -13,7 +13,6 @@ import {
   getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 import { normalizeArabic, buildDefaultSpecialtiesList } from './specialties_data.js';
-import { initTaxiModule, renderTaxiModule } from './taxi_module.js';
 import {
   escapeHtml, ensureIdentityKeys, rotateIdentityKeys,
   encryptMedicalPayload, decryptMedicalPayload,
@@ -3416,7 +3415,7 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewFavorites', 'viewTaxi', 'viewMore', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewMore', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
   const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewWallet'];
@@ -3427,7 +3426,6 @@ function switchTab(tabId, fromPopState = false) {
     b.classList.toggle('active', match);
   });
   if (tabId === 'viewFavorites') renderFavorites();
-  if (tabId === 'viewTaxi') renderTaxiModule();
   if (tabId === 'viewHospitals' && !state.userCoords) {
     requestUserLocationForHospitals(true);
   }
@@ -3436,7 +3434,6 @@ function switchTab(tabId, fromPopState = false) {
 
 document.addEventListener('DOMContentLoaded', async () => {
   initThemeFromStorage();
-  initTaxiModule({ db, auth, state, showToast, isAdminUser, escapeHtml, compressImageFile });
   populateSelects();
 
   document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
