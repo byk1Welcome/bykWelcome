@@ -2907,7 +2907,7 @@ function renderAdminList() {
       });
     });
   } else if (state.adminTab === 'hala_code') {
-    renderAdminHalaCodePanel(listEl);
+    renderAdminHalaCodePanel(el);
     return;
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
