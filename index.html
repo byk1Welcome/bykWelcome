@@ -261,7 +261,7 @@
         <div id="docPendingCard" class="card-box hidden center-card">
           <div class="status-icon-lg">⏳</div>
           <h2 class="section-title">سيتم مراجعة طلبك من قبل الإدارة</h2>
-          <p class="hint-text">تم استلام بياناتك والدفع عبر سوبر كي بنجاح. فور التحقق من هوية نقابة الأطباء وموافقة الإدارة سيظهر حسابك رسمياً في محافظتك.</p>
+          <p class="hint-text">تم استلام بياناتك بنجاح. فور التحقق من هوية نقابة الأطباء وموافقة الإدارة ستظهر عيادتك رسمياً في محافظتك.</p>
         </div>
 
         <!-- حالة 3: مرفوض -->
@@ -316,12 +316,10 @@
 
         <!-- قسم الإدارة الحصري لبريد bykwelcome@gmail.com -->
         <div id="adminEntryBox" class="card-box hidden admin-box">
-          <div class="page-head" style="margin-bottom:6px;">
-            <h2 class="section-title" style="margin:0;">إدارة طلبات الأطباء</h2>
+          <div class="page-head" style="margin-bottom:10px; justify-content:flex-end;">
             <span class="pill-badge">حساب الإدارة</span>
           </div>
-          <p class="hint-text">مراجعة طلبات الأطباء والصيدليات الجديدة، الموافقة أو الرفض، إيقاف الظهور أو الحذف، ومتابعة طلبات الاسترجاع.</p>
-          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة إدارة طلبات الأطباء والصيدليات</button>
+          <button id="openAdminPanelBtn" type="button" class="btn-primary">فتح لوحة الإدارة</button>
         </div>
 
       </main>
@@ -386,6 +384,9 @@
             <span>💳 محفظتي</span>
             <span class="pill-badge">قريباً</span>
           </button>
+          <button id="openHalaVouchersBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span>🎫 قسائم هلا كودي</span>
+          </button>
           <button id="themeToggleBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
             <span>وضع التطبيق</span>
             <strong id="themeToggleLabel">وضع ليلي</strong>
@@ -402,13 +403,21 @@
         <button id="logoutBtn" type="button" class="btn-danger-soft full-w">تسجيل الخروج</button>
       </main>
 
+      <!-- قسائم هلا كودي -->
+      <main id="viewHalaVouchers" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>قسائم هلا كودي</h2>
+          <button id="backFromHalaVouchersBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
+        </div>
+        <div id="walletHalaVouchersBox" class="card-box"></div>
+      </main>
+
       <!-- محفظتي (مستقبلية) -->
       <main id="viewWallet" class="view-panel hidden pad-page">
         <div class="page-head">
           <h2>محفظتي</h2>
           <button id="backFromWalletBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
         </div>
-        <div id="walletHalaVouchersBox" class="card-box"></div>
         <div class="card-box coming-soon-card">
           <div class="coming-soon-ico">💳</div>
           <h3 class="section-title" style="margin:6px 0;">محفظة هلا بيك — قريباً</h3>
@@ -555,9 +564,9 @@
         </div>
         <button id="confirmBookBtn" type="button" class="btn-primary">إرسال طلب الحجز</button>
         <div id="bookHalaCallBox" class="hala-book-box">
-          <div class="hala-book-title">📞 التواصل مع سكرتير العيادة – هلا كودي</div>
-          <p id="bookHalaCallHint" class="hint-text" style="margin:2px 0 8px;">إجراء محادثة صوتية مباشرة مع سكرتير هذه العيادة:</p>
-          <button id="bookCallSecBtn" type="button" class="btn-book full-w">الاتصال بسكرتير العيادة – هلا كودي</button>
+          <div class="hala-book-title">📞 التواصل مع سكرتير العيادة - هلا بيك</div>
+          <p id="bookHalaCallHint" class="hint-text" style="margin:2px 0 8px;">خدمة اتصال مجاناً</p>
+          <button id="bookCallSecBtn" type="button" class="btn-book full-w">الاتصال بسكرتير العيادة - مجاناً</button>
         </div>
       </div>
     </div>
