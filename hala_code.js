@@ -11,7 +11,7 @@
  */
 
 import {
-  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc,
+  collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   serverTimestamp, query, where, runTransaction, onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
@@ -61,7 +61,9 @@ const halaState = {
   adminBatches: [],
   adminEligibleCount: 0,
   ringAudioCtx: null,
-  listenersKey: ''
+  listenersKey: '',
+  swReg: null,
+  pendingNotifAction: null
 };
 
 // ---------------- Helpers ----------------
@@ -267,32 +269,41 @@ function ensureOverlayElements() {
 
   const wrap = document.createElement('div');
   wrap.innerHTML = `
-    <!-- شاشة المكالمة الواردة للسكرتير -->
-    <div id="halaIncomingModal" class="modal-backdrop hidden" style="z-index:1200;">
-      <div class="modal-sheet hala-incoming-card">
-        <div class="hala-ring-ico">🔔</div>
-        <h3 class="hala-incoming-title">مكالمة واردة من مراجع عيادة</h3>
-        <div id="halaIncomingPatientName" class="hala-caller-name">اسم المريض</div>
-        <p class="hint-text" style="color:#dbeafe; margin:0 0 18px;">يتصل بك الآن...</p>
-        <div class="hala-incoming-actions">
-          <button id="halaAcceptCallBtn" type="button" class="hala-btn-accept">قبول</button>
-          <button id="halaRejectCallBtn" type="button" class="hala-btn-reject">رفض</button>
+    <!-- إشعار عائم مصغّر للمكالمة الواردة للسكرتير (أعلى الشاشة بدون حجب التطبيق) -->
+    <div id="halaIncomingModal" class="hala-floating-banner hidden" style="z-index:1200;">
+      <div class="hala-banner-card hala-incoming-card">
+        <div class="hala-banner-top">
+          <div class="hala-banner-avatar">🔔</div>
+          <div class="hala-banner-info">
+            <div class="hala-incoming-title">مكالمة واردة من مراجع</div>
+            <div id="halaIncomingPatientName" class="hala-caller-name">اسم المريض</div>
+          </div>
+          <div class="hala-incoming-actions">
+            <button id="halaAcceptCallBtn" type="button" class="hala-btn-accept">رد</button>
+            <button id="halaRejectCallBtn" type="button" class="hala-btn-reject">رفض</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- شاشة المحادثة الصوتية المباشرة للطرفين -->
-    <div id="halaCallOverlay" class="modal-backdrop hidden" style="z-index:1210;">
-      <div class="modal-sheet hala-call-card">
-        <div id="halaCallStatusText" class="hala-call-status">جاري الاتصال...</div>
-        <div id="halaCallTimer" class="hala-call-timer">00:00</div>
-        <div class="hala-call-avatar">🎙️</div>
-        <div id="halaCallPeerName" class="hala-caller-name">-</div>
-        <div id="halaCallSubText" class="hint-text" style="color:#cbd5e1; margin:4px 0 22px;">محادثة صوتية مباشرة</div>
+    <!-- شريط عائم مصغّر للمحادثة الصوتية المباشرة (أعلى الشاشة بدون حجب التطبيق) -->
+    <div id="halaCallOverlay" class="hala-floating-banner hidden" style="z-index:1210;">
+      <div class="hala-banner-card hala-call-card">
+        <div class="hala-banner-top">
+          <div class="hala-banner-avatar">🎙️</div>
+          <div class="hala-banner-info">
+            <div class="hala-banner-name-row">
+              <div id="halaCallPeerName" class="hala-caller-name">-</div>
+              <div id="halaCallTimer" class="hala-call-timer">00:00</div>
+            </div>
+            <div id="halaCallStatusText" class="hala-call-status">جاري الاتصال...</div>
+            <div id="halaCallSubText" class="hala-call-sub">محادثة صوتية مباشرة</div>
+          </div>
+        </div>
         <div class="hala-call-controls">
           <button id="halaMuteBtn" type="button" class="hala-ctrl-btn">كتم المايك</button>
-          <button id="halaEndCallBtn" type="button" class="hala-ctrl-btn hala-ctrl-end">إنهاء</button>
           <button id="halaSpeakerBtn" type="button" class="hala-ctrl-btn">مكبر الصوت</button>
+          <button id="halaEndCallBtn" type="button" class="hala-ctrl-btn hala-ctrl-end">إنهاء</button>
         </div>
       </div>
     </div>
@@ -439,36 +450,140 @@ export function renderWalletHalaSection() {
   `;
 }
 
-// ---------------- Secretary Panel Card (اتصال مراجع) ----------------
+// ---------------- Service Worker & External Notifications ----------------
+async function registerHalaServiceWorker() {
+  if (!('serviceWorker' in navigator)) return null;
+  if (halaState.swReg) return halaState.swReg;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    halaState.swReg = reg;
+    return reg;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function requestSecretaryNotificationPermission() {
+  if (!('Notification' in window)) return 'unsupported';
+  try {
+    if (Notification.permission === 'default') {
+      return await Notification.requestPermission();
+    }
+    return Notification.permission;
+  } catch (_) {
+    return 'denied';
+  }
+}
+
+async function showIncomingOsNotification(callData) {
+  if (!callData?.id || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await registerHalaServiceWorker();
+  const title = 'مكالمة واردة من مراجع';
+  const body = `${callData.patientName || 'مراجع عيادة'} يتصل بك الآن عبر هلا كودي`;
+  const opts = {
+    body,
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: `hala-call-${callData.id}`,
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [250, 120, 250, 120, 250],
+    data: {
+      callId: callData.id,
+      url: `./?hala_call_id=${encodeURIComponent(callData.id)}`
+    },
+    actions: [
+      { action: 'accept', title: 'رد' },
+      { action: 'reject', title: 'رفض' }
+    ]
+  };
+  try {
+    if (reg && typeof reg.showNotification === 'function') {
+      await reg.showNotification(title, opts);
+    } else if (document.hidden) {
+      new Notification(title, { body, icon: './icon-192.png', tag: opts.tag });
+    }
+  } catch (_) {}
+}
+
+async function closeCallOsNotifications(callId) {
+  try {
+    const reg = halaState.swReg || (await navigator.serviceWorker?.getRegistration?.());
+    if (!reg || typeof reg.getNotifications !== 'function') return;
+    const list = await reg.getNotifications(callId ? { tag: `hala-call-${callId}` } : {});
+    list.forEach(n => { try { n.close(); } catch (_) {} });
+  } catch (_) {}
+}
+
+function capturePendingNotifFromUrl() {
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const callId = p.get('hala_call_id');
+    const action = p.get('hala_action');
+    if (callId && (action === 'accept' || action === 'reject' || action === 'open')) {
+      halaState.pendingNotifAction = { callId, action };
+      p.delete('hala_call_id');
+      p.delete('hala_action');
+      const qs = p.toString();
+      const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+  } catch (_) {}
+}
+
+function bindServiceWorkerMessages() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('message', ev => {
+    const msg = ev.data || {};
+    if (msg.type !== 'HALA_CALL_ACTION') return;
+    const callId = msg.callId || '';
+    const action = msg.action || 'open';
+    if (halaState.incomingCall && (!callId || halaState.incomingCall.id === callId)) {
+      if (action === 'reject') {
+        rejectIncomingCall();
+      } else if (action === 'accept') {
+        showIncomingModal(halaState.incomingCall);
+      }
+    } else if (callId) {
+      halaState.pendingNotifAction = { callId, action };
+    }
+  });
+}
+
+// ---------------- Secretary Panel Card (اتصال مراجع — بدون رمز يدوي) ----------------
 export function renderSecretaryHalaCard() {
   const box = document.getElementById('secHalaCodeBox');
   if (!box || !ctx) return;
-  const esc = ctx.escapeHtml;
-  const code = halaState.secretaryCode;
-  if (!code) {
+  const uid = ctx.state.user?.uid;
+  const isSec = Boolean(uid && ctx.state.secDoctor && ctx.state.secDoctor.secretaryUserId === uid);
+  if (!isSec) {
     box.innerHTML = '';
     return;
   }
+  const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const notifBtnHtml = notifPerm === 'default'
+    ? `<button id="enableHalaNotifBtn" type="button" class="btn-gold" style="margin-top:8px; padding:6px 12px; font-size:11.5px;">تفعيل إشعارات المكالمات</button>`
+    : notifPerm === 'granted'
+      ? `<div class="hint-text" style="margin:6px 0 0; color:#15803d; font-weight:700;">✓ إشعارات المكالمات الخارجية مفعّلة</div>`
+      : notifPerm === 'denied'
+        ? `<div class="hint-text" style="margin:6px 0 0; color:#b91c1c;">الإشعارات محظورة من إعدادات المتصفح</div>`
+        : '';
+
   box.innerHTML = `
     <div class="hala-sec-card">
       <div class="doc-name-row">
-        <strong style="color:#084f4e;">📞 اتصال مراجع (هلا كودي)</strong>
+        <strong style="color:#084f4e;">📞 اتصال مراجع — جاهز للاستقبال</strong>
         <span class="hala-badge ok">جاهز للاستقبال</span>
       </div>
-      <p class="hint-text" style="margin:4px 0 8px;">شارك هذا الرمز الثابت مع مراجعي العيادة ليتمكنوا من الاتصال الصوتي المباشر بك من داخل قسم الحجز:</p>
-      <div class="hala-code-display">
-        <strong dir="ltr">${esc(code)}</strong>
-        <button id="copySecHalaCodeBtn" type="button" class="btn-gold" style="padding:5px 12px; font-size:11.5px;">نسخ الرمز</button>
-      </div>
+      <p class="hint-text" style="margin:4px 0 0;">يستطيع المراجعون الاتصال الصوتي المباشر بك مباشرة من داخل صفحة حجز العيادة دون الحاجة إلى إدخال رمز.</p>
+      ${notifBtnHtml}
     </div>
   `;
-  document.getElementById('copySecHalaCodeBtn')?.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      ctx.showToast('تم نسخ رمز السكرتير');
-    } catch (_) {
-      window.prompt('انسخ رمز السكرتير:', code);
-    }
+  document.getElementById('enableHalaNotifBtn')?.addEventListener('click', async () => {
+    const res = await requestSecretaryNotificationPermission();
+    await registerHalaServiceWorker();
+    if (res === 'granted') ctx.showToast('تم تفعيل إشعارات المكالمات الواردة');
+    renderSecretaryHalaCard();
   });
 }
 
@@ -487,18 +602,133 @@ function attachSecretaryIncomingListener() {
   unsubIncomingCalls = onSnapshot(qCalls, snap => {
     if (halaState.activeCall) return;
     if (snap.empty) {
+      if (halaState.incomingCall?.id) closeCallOsNotifications(halaState.incomingCall.id);
       halaState.incomingCall = null;
       hideIncomingModal();
       return;
     }
     const newest = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0];
+    const isNewCall = !halaState.incomingCall || halaState.incomingCall.id !== newest.id;
     halaState.incomingCall = newest;
     showIncomingModal(newest);
+    if (isNewCall) {
+      showIncomingOsNotification(newest);
+    }
+    if (halaState.pendingNotifAction && halaState.pendingNotifAction.callId === newest.id) {
+      const act = halaState.pendingNotifAction.action;
+      halaState.pendingNotifAction = null;
+      if (act === 'reject') {
+        rejectIncomingCall();
+      } else {
+        showIncomingModal(newest);
+      }
+    }
   }, () => {});
 }
 
-// ---------------- WebRTC Call Flow: Patient Initiates ----------------
+// ---------------- WebRTC Call Flow: Patient Initiates (Automatic by Doctor) ----------------
+export async function startPatientCallByDoctor(doctorObj) {
+  unlockRemoteAudioGesture();
+  if (!ctx?.state.user?.uid) {
+    ctx?.showToast('يرجى تسجيل الدخول أولاً', 'error');
+    return;
+  }
+  if (!doctorObj || !doctorObj.secretaryUserId) {
+    ctx.showToast('لا يوجد سكرتير مرتبط بهذه العيادة حالياً', 'warn');
+    return;
+  }
+  const voucher = getBestActiveVoucher();
+  if (!voucher) {
+    ctx.showToast(NO_VOUCHER_MSG, 'error');
+    alert(NO_VOUCHER_MSG);
+    return;
+  }
+  const secData = {
+    secretaryUid: doctorObj.secretaryUserId,
+    secretaryName: doctorObj.secretaryName || 'سكرتير العيادة',
+    doctorId: doctorObj.id || '',
+    doctorName: ctx.getDoctorDisplayName ? ctx.getDoctorDisplayName(doctorObj) : (doctorObj.name || '')
+  };
+  await startPatientCallWithSecretaryData(secData, voucher);
+}
+
+async function startPatientCallWithSecretaryData(secData, voucher) {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
+  } catch (_) {
+    ctx.showToast('يرجى السماح بالوصول إلى المايكروفون لإجراء المحادثة الصوتية', 'error');
+    return;
+  }
+
+  pendingIceCandidates = [];
+  remoteDescReady = false;
+  pc = new RTCPeerConnection(STUN_CONFIG);
+  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+  attachRemoteTrackHandler(pc);
+  bindConnectionStateMonitor(pc);
+
+  const offer = await pc.createOffer({ offerToReceiveAudio: true });
+  await pc.setLocalDescription(offer);
+
+  const patientName = ctx.state.userProfile?.name || ctx.state.user?.displayName || 'مراجع عيادة';
+  const callRef = await addDoc(collection(ctx.db, 'hala_calls'), {
+    patientUid: ctx.state.user.uid,
+    patientName,
+    secretaryUid: secData.secretaryUid,
+    secretaryName: secData.secretaryName || 'سكرتير العيادة',
+    doctorId: secData.doctorId || '',
+    doctorName: secData.doctorName || '',
+    voucherId: voucher.id,
+    charged: false,
+    status: 'ringing',
+    offer: { type: offer.type, sdp: offer.sdp },
+    answer: null,
+    createdAt: serverTimestamp()
+  });
+
+  halaState.activeCall = { id: callRef.id, peerName: secData.secretaryName || 'سكرتير العيادة', voucherId: voucher.id };
+  halaState.activeCallRole = 'patient';
+  showCallOverlay(secData.secretaryName || 'سكرتير العيادة', 'جاري الاتصال بالسكرتير...', 'بانتظار الرد (لا يتم الخصم قبل القبول)');
+
+  pc.onicecandidate = ev => {
+    if (ev.candidate) {
+      addDoc(collection(ctx.db, 'hala_calls', callRef.id, 'callerCandidates'), ev.candidate.toJSON()).catch(() => {});
+    }
+  };
+
+  unsubActiveCall = onSnapshot(callRef, async snap => {
+    if (!snap.exists()) return;
+    const data = snap.data();
+    if (data.status === 'rejected') {
+      ctx.showToast('تم رفض المكالمة — لم يتم خصم أي استخدام من قسيمتك', 'warn');
+      cleanupCallMedia();
+      return;
+    }
+    if (data.status === 'ended' || data.status === 'cancelled' || data.status === 'failed') {
+      ctx.showToast(data.status === 'failed' ? 'تعذر بدء المحادثة — لم يتم خصم أي استخدام' : 'انتهت المحادثة الصوتية');
+      cleanupCallMedia();
+      return;
+    }
+    if (data.answer && pc && !pc.remoteDescription) {
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        await flushPendingIceCandidates();
+        setCallStatusUI('جاري ربط الصوت...', 'تم قبول المكالمة — جاري تجهيز المسار الصوتي');
+      } catch (err) {
+        console.warn('HalaCode setRemoteDescription answer failed:', err);
+      }
+    }
+  });
+
+  unsubCalleeIce = onSnapshot(collection(ctx.db, 'hala_calls', callRef.id, 'calleeCandidates'), snap => {
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'added') queueOrAddIceCandidate(ch.doc.data());
+    });
+  }, err => console.warn('HalaCode calleeCandidates error:', err?.message || err));
+}
+
+// ---------------- WebRTC Call Flow: Patient Initiates (Legacy by Code) ----------------
 export async function startPatientCallByCode(rawCode) {
   unlockRemoteAudioGesture();
   if (!ctx?.state.user?.uid) {
@@ -613,6 +843,7 @@ async function acceptIncomingCall() {
   const incoming = halaState.incomingCall;
   if (!incoming || !ctx?.db) return;
   hideIncomingModal();
+  closeCallOsNotifications(incoming.id);
 
   try {
     localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
@@ -714,6 +945,7 @@ async function rejectIncomingCall() {
   const incoming = halaState.incomingCall;
   if (!incoming || !ctx?.db) return;
   hideIncomingModal();
+  closeCallOsNotifications(incoming.id);
   await updateDoc(doc(ctx.db, 'hala_calls', incoming.id), {
     status: 'rejected',
     endedAt: serverTimestamp()
@@ -789,7 +1021,10 @@ export async function renderAdminHalaCodePanel(container) {
     </div>
 
     <div class="card-box">
-      <h3 class="section-title" style="margin-top:0;">سجل عمليات الإهداء (${halaState.adminBatches.length})</h3>
+      <div class="page-head" style="margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+        <h3 class="section-title" style="margin:0;">سجل عمليات الإهداء (${halaState.adminBatches.length})</h3>
+        <button id="halaClearHistoryBtn" type="button" class="btn-danger" style="padding:6px 12px; font-size:11.5px; border-radius:10px;">محو السجل وحذف القسائم</button>
+      </div>
       ${halaState.adminBatches.length === 0 ? `<p class="hint-text">لا توجد عمليات إهداء بعد.</p>` : halaState.adminBatches.map(b => `
         <div class="doc-card" style="padding:10px; margin-bottom:8px;">
           <div class="doc-name-row">
@@ -860,11 +1095,36 @@ export async function renderAdminHalaCodePanel(container) {
       btn.disabled = false;
     }
   });
+
+  document.getElementById('halaClearHistoryBtn')?.addEventListener('click', async () => {
+    const ok = window.confirm('هل أنت متأكد من محو سجل عمليات الإهداء وحذف جميع قسائم هلا كودي المرسلة للمستخدمين؟ لا يمكن التراجع عن هذا الإجراء.');
+    if (!ok) return;
+    const clearBtn = document.getElementById('halaClearHistoryBtn');
+    if (clearBtn) clearBtn.disabled = true;
+    try {
+      const [vSnap, bSnap] = await Promise.all([
+        getDocs(collection(ctx.db, 'hala_vouchers')),
+        getDocs(collection(ctx.db, 'hala_gift_batches'))
+      ]);
+      const deletes = [];
+      vSnap.docs.forEach(d => deletes.push(deleteDoc(doc(ctx.db, 'hala_vouchers', d.id))));
+      bSnap.docs.forEach(d => deletes.push(deleteDoc(doc(ctx.db, 'hala_gift_batches', d.id))));
+      await Promise.all(deletes);
+      ctx.showToast(`تم محو السجل وحذف ${vSnap.size} قسيمة و${bSnap.size} عملية إهداء`);
+      renderAdminHalaCodePanel(container);
+    } catch (err) {
+      ctx.showToast('تعذر محو السجل: ' + (err.message || err.code || ''), 'error');
+      if (clearBtn) clearBtn.disabled = false;
+    }
+  });
 }
 
 // ---------------- Init Hook ----------------
 export function initHalaCodeModule(deps) {
   ctx = deps;
+  capturePendingNotifFromUrl();
+  bindServiceWorkerMessages();
+  registerHalaServiceWorker();
   ensureOverlayElements();
   refreshHalaCodeListeners();
 }
