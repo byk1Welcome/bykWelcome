@@ -370,7 +370,6 @@
           <button type="button" data-more-tab="viewSettings" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
             <span class="more-item-title">الإعدادات</span>
-            <span class="more-item-sub">محفظتي، وضع التطبيق، التواصل والخروج</span>
           </button>
         </div>
       </main>
@@ -555,13 +554,10 @@
           </label>
         </div>
         <button id="confirmBookBtn" type="button" class="btn-primary">إرسال طلب الحجز</button>
-        <div class="hala-book-box">
-          <div class="hala-book-title">📞 التواصل مع سكرتير العيادة (هلا كودي)</div>
-          <p class="hint-text" style="margin:2px 0 8px;">أدخل رمز السكرتير الظاهر لدى العيادة لإجراء محادثة صوتية مباشرة:</p>
-          <div style="display:flex; gap:6px;">
-            <input id="bookSecCodeInput" type="text" placeholder="مثال: byk845451" dir="ltr" style="flex:1; margin:0;" />
-            <button id="bookCallSecBtn" type="button" class="btn-book" style="white-space:nowrap;">اتصال بالسكرتير</button>
-          </div>
+        <div id="bookHalaCallBox" class="hala-book-box">
+          <div class="hala-book-title">📞 التواصل مع سكرتير العيادة – هلا كودي</div>
+          <p id="bookHalaCallHint" class="hint-text" style="margin:2px 0 8px;">إجراء محادثة صوتية مباشرة مع سكرتير هذه العيادة:</p>
+          <button id="bookCallSecBtn" type="button" class="btn-book full-w">الاتصال بسكرتير العيادة – هلا كودي</button>
         </div>
       </div>
     </div>
@@ -689,25 +685,7 @@
   </div>
 
 
-    <!-- نافذة تقييم الطبيب -->
-    <div id="rateDoctorModal" class="modal-backdrop hidden">
-      <div class="modal-sheet">
-        <div class="modal-head">
-          <h3>تقييم الطبيب</h3>
-          <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
-        </div>
-        <div id="rateDocName" class="summary-box" style="text-align:center; font-weight:800;"></div>
-        <div id="rateStarsRow" class="rate-stars-row" dir="ltr">
-          <button type="button" data-star="1" class="rate-star-btn">★</button>
-          <button type="button" data-star="2" class="rate-star-btn">★</button>
-          <button type="button" data-star="3" class="rate-star-btn">★</button>
-          <button type="button" data-star="4" class="rate-star-btn">★</button>
-          <button type="button" data-star="5" class="rate-star-btn">★</button>
-        </div>
-        <p id="rateHintText" class="hint-text" style="text-align:center; margin:0 0 10px;">اختر عدد النجوم لتقييم تجربتك الفعلية</p>
-        <button id="submitRateBtn" type="button" class="btn-primary full-w">إرسال التقييم</button>
-      </div>
-    </div>
+
 
   <script type="module" src="app.js"></script>
 </body>
