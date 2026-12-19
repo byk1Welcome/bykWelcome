@@ -1609,3 +1609,77 @@ body.dark-mode .hala-code-display {
   background: #092020;
   border-color: #1c4444;
 }
+
+/* === مفاتيح التبديل الموحدة (Pill Toggle Switches) === */
+.pill-toggle-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.pill-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #1b2028 0%, #101318 100%);
+  color: #ffffff;
+  font-family: 'Cairo', sans-serif;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  transition: transform 0.12s ease, box-shadow 0.18s ease;
+}
+.pill-toggle-row:active {
+  transform: scale(0.985);
+}
+.pill-toggle-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.3;
+}
+.pill-toggle-divider {
+  width: 1.5px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.34);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.pill-toggle-switch {
+  width: 52px;
+  height: 28px;
+  border-radius: 999px;
+  background: #dc2626;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.22s ease;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+.pill-toggle-row.is-on .pill-toggle-switch {
+  background: #0070f3;
+}
+.pill-toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+  transform: translateX(24px);
+  transition: transform 0.22s ease;
+}
+.pill-toggle-row.is-on .pill-toggle-knob {
+  transform: translateX(0);
+}

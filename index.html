@@ -387,10 +387,18 @@
           <button id="openHalaVouchersBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
             <span>🎫 قسائم هلا كودي</span>
           </button>
-          <button id="themeToggleBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span>وضع التطبيق</span>
-            <strong id="themeToggleLabel">وضع ليلي</strong>
-          </button>
+          <div class="pill-toggle-stack">
+            <button id="darkModeToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
+              <span class="pill-toggle-label">وضع ليلي</span>
+              <span class="pill-toggle-divider" aria-hidden="true"></span>
+              <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
+            </button>
+            <button id="lightModeToggleBtn" type="button" class="pill-toggle-row is-on" aria-pressed="true">
+              <span class="pill-toggle-label">وضع نهاري</span>
+              <span class="pill-toggle-divider" aria-hidden="true"></span>
+              <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
+            </button>
+          </div>
         </div>
 
         <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
