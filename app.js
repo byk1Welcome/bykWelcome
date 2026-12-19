@@ -1122,8 +1122,16 @@ const THEME_KEY = 'halabik_theme_v1';
 function applyTheme(mode) {
   const isDark = mode === 'dark';
   document.body.classList.toggle('dark-mode', isDark);
-  const lbl = document.getElementById('themeToggleLabel');
-  if (lbl) lbl.textContent = isDark ? 'وضع نهاري' : 'وضع ليلي';
+  const darkBtn = document.getElementById('darkModeToggleBtn');
+  const lightBtn = document.getElementById('lightModeToggleBtn');
+  if (darkBtn) {
+    darkBtn.classList.toggle('is-on', isDark);
+    darkBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+  }
+  if (lightBtn) {
+    lightBtn.classList.toggle('is-on', !isDark);
+    lightBtn.setAttribute('aria-pressed', !isDark ? 'true' : 'false');
+  }
   try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
 }
 
@@ -1990,7 +1998,7 @@ function renderDoctorSectionState() {
       </div>
       <div class="meta-line">
         السكرتير المرتبط بالعيادة: <strong>${d.secretaryUserId ? `${d.secretaryName || 'سكرتير معتمد'} (${d.secretaryPhone || '-'})` : 'لا يوجد سكرتير مرتبط حالياً'}</strong>
-        ${d.secretaryUserId ? `<button id="unlinkSecBtn" type="button" class="btn-danger-soft" style="margin-top:6px; width:100%;">فك ارتباط السكرتير وتجديد الباركود</button>` : ''}
+        ${d.secretaryUserId ? `<button id="unlinkSecBtn" type="button" class="btn-danger-soft" style="margin-top:6px; width:100%; line-height:1.5; padding:10px 12px;"><span style="display:block; font-weight:800;">هل تريد إبعاد السكرتير من العيادة وتجديد الباركود؟</span><span style="display:block; font-size:11.5px; opacity:0.88; margin-top:2px;">اضغط هنا...</span></button>` : ''}
       </div>
       <div class="meta-line">العنوان: <strong>${d.gov} - ${d.district} - ${d.neighborhood}</strong></div>
       <div class="meta-line">أوقات الدوام: <strong>${d.openTime} – ${d.closeTime}</strong></div>
@@ -2141,9 +2149,16 @@ function renderSecretaryDashboard() {
           <div class="seat-counter-title"><span>حجوزات الباص لهذا اليوم (${d.approvedCount || 0})</span></div>
           <div class="seat-counter-num">${d.approvedCount || 0}</div>
         </div>
-        <div style="margin:10px 0 14px;">
-          <button id="docSecToggleCloseBtn" type="button" class="${isClosedDoc ? 'btn-open-soft' : 'btn-danger-soft'}" style="width:100%;">
-            ${isClosedDoc ? 'فتح العيادة' : 'إغلاق العيادة'}
+        <div class="pill-toggle-stack" style="margin:10px 0 14px;">
+          <button id="docSecOpenClinicBtn" type="button" class="pill-toggle-row ${!isClosedDoc ? 'is-on' : ''}" aria-pressed="${!isClosedDoc ? 'true' : 'false'}">
+            <span class="pill-toggle-label">فتح العيادة</span>
+            <span class="pill-toggle-divider" aria-hidden="true"></span>
+            <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
+          </button>
+          <button id="docSecCloseClinicBtn" type="button" class="pill-toggle-row ${isClosedDoc ? 'is-on' : ''}" aria-pressed="${isClosedDoc ? 'true' : 'false'}">
+            <span class="pill-toggle-label">إغلاق العيادة</span>
+            <span class="pill-toggle-divider" aria-hidden="true"></span>
+            <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
           </button>
         </div>
         <h3 class="sub-heading" style="margin-bottom:8px;">الحجز الحالي (${docCurrentList.length})</h3>
@@ -2169,21 +2184,24 @@ function renderSecretaryDashboard() {
           showToast('تم محو سجل الحجوزات السابقة بنجاح');
         } catch (err) { showToast('تعذر محو السجل: ' + (err.code || err.message), 'error'); }
       });
-      document.getElementById('docSecToggleCloseBtn')?.addEventListener('click', async () => {
+      document.getElementById('docSecOpenClinicBtn')?.addEventListener('click', async () => {
+        if (!isClosedDoc) return;
         try {
-          if (isClosedDoc) {
-            await updateDoc(doc(db, 'doctors', d.id), {
-              isOpenNow: true,
-              approvedCount: 0,
-              isPaused: false,
-              isDelayed: false,
-              currentSessionId: String(Date.now())
-            });
-            showToast('تم فتح العيادة');
-          } else {
-            await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: false });
-            showToast('تم إغلاق العيادة', 'warn');
-          }
+          await updateDoc(doc(db, 'doctors', d.id), {
+            isOpenNow: true,
+            approvedCount: 0,
+            isPaused: false,
+            isDelayed: false,
+            currentSessionId: String(Date.now())
+          });
+          showToast('تم فتح العيادة');
+        } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
+      });
+      document.getElementById('docSecCloseClinicBtn')?.addEventListener('click', async () => {
+        if (isClosedDoc) return;
+        try {
+          await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: false });
+          showToast('تم إغلاق العيادة', 'warn');
         } catch (err) { showToast('تعذر التحديث: ' + (err.code || err.message), 'error'); }
       });
     }
@@ -2224,19 +2242,26 @@ function renderSecretaryDashboard() {
     </div>
     <button id="secSaveClinicBtn" type="button" class="btn-primary" style="padding:10px; font-size:12px;">حفظ أوقات الدوام والكشفية</button>
 
-    <div class="status-toggle-box">
-      <div><strong>حالة العيادة الحالية</strong></div>
-      <button id="secToggleCloseBtn" type="button" class="${isClosed ? 'btn-open-soft' : 'btn-danger-soft'}">
-        ${isClosed ? 'فتح العيادة' : 'إغلاق العيادة'}
+    <div class="pill-toggle-stack" style="margin-top:8px;">
+      <button id="secOpenClinicBtn" type="button" class="pill-toggle-row ${!isClosed ? 'is-on' : ''}" aria-pressed="${!isClosed ? 'true' : 'false'}">
+        <span class="pill-toggle-label">فتح العيادة</span>
+        <span class="pill-toggle-divider" aria-hidden="true"></span>
+        <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
       </button>
-    </div>
-
-    <div class="sec-controls-grid">
-      <button id="secPauseBtn" type="button" class="btn-warn-soft ${isPaused ? 'active' : ''}">
-        ${isPaused ? 'استئناف استقبال الحجوزات' : 'إيقاف استقبال الحجوزات مؤقتاً'}
+      <button id="secCloseClinicBtn" type="button" class="pill-toggle-row ${isClosed ? 'is-on' : ''}" aria-pressed="${isClosed ? 'true' : 'false'}">
+        <span class="pill-toggle-label">إغلاق العيادة</span>
+        <span class="pill-toggle-divider" aria-hidden="true"></span>
+        <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
       </button>
-      <button id="secDelayBtn" type="button" class="btn-warn-soft ${isDelayed ? 'active' : ''}">
-        ${isDelayed ? 'إلغاء تنبيه التأخير' : 'الطبيب متأخر عن موعده'}
+      <button id="secPauseBtn" type="button" class="pill-toggle-row ${isPaused ? 'is-on' : ''}" aria-pressed="${isPaused ? 'true' : 'false'}">
+        <span class="pill-toggle-label">إيقاف استقبال الحجوزات مؤقتاً</span>
+        <span class="pill-toggle-divider" aria-hidden="true"></span>
+        <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
+      </button>
+      <button id="secDelayBtn" type="button" class="pill-toggle-row ${isDelayed ? 'is-on' : ''}" aria-pressed="${isDelayed ? 'true' : 'false'}">
+        <span class="pill-toggle-label">الطبيب متأخر عن موعده</span>
+        <span class="pill-toggle-divider" aria-hidden="true"></span>
+        <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
       </button>
     </div>
   `;
@@ -2252,21 +2277,25 @@ function renderSecretaryDashboard() {
     } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
   });
 
-  document.getElementById('secToggleCloseBtn').addEventListener('click', async () => {
+  document.getElementById('secOpenClinicBtn')?.addEventListener('click', async () => {
+    if (!isClosed) return;
     try {
-      if (isClosed) {
-        await updateDoc(doc(db, 'doctors', d.id), {
-          isOpenNow: true,
-          approvedCount: 0,
-          isPaused: false,
-          isDelayed: false,
-          currentSessionId: String(Date.now())
-        });
-        showToast('تم فتح العيادة وبدء عداد جديد للفترة الحالية');
-      } else {
-        await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: false });
-        showToast('تم إغلاق العيادة وحفظ إحصائية الفترة الحالية', 'warn');
-      }
+      await updateDoc(doc(db, 'doctors', d.id), {
+        isOpenNow: true,
+        approvedCount: 0,
+        isPaused: false,
+        isDelayed: false,
+        currentSessionId: String(Date.now())
+      });
+      showToast('تم فتح العيادة وبدء عداد جديد للفترة الحالية');
+    } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
+  });
+
+  document.getElementById('secCloseClinicBtn')?.addEventListener('click', async () => {
+    if (isClosed) return;
+    try {
+      await updateDoc(doc(db, 'doctors', d.id), { isOpenNow: false });
+      showToast('تم إغلاق العيادة وحفظ إحصائية الفترة الحالية', 'warn');
     } catch (err) { showToast('غير مصرح لك بهذا الإجراء: ' + (err.code || err.message), 'error'); }
   });
 
@@ -3421,10 +3450,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   populateSelects();
 
-  document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
-    const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
-    applyTheme(next);
-  });
+  document.getElementById('darkModeToggleBtn')?.addEventListener('click', () => applyTheme('dark'));
+  document.getElementById('lightModeToggleBtn')?.addEventListener('click', () => applyTheme('light'));
   document.getElementById('openWalletBtn')?.addEventListener('click', () => switchTab('viewWallet'));
   document.getElementById('openHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewHalaVouchers'));
   document.getElementById('backFromHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewSettings'));
