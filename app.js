@@ -1663,7 +1663,7 @@ function openBookingModal(docId, mode = 'bus') {
     halaBtn.disabled = !hasSec;
     halaBtn.style.opacity = hasSec ? '1' : '0.55';
     halaHint.textContent = hasSec
-      ? 'إجراء محادثة صوتية مباشرة مع سكرتير هذه العيادة (بدون الحاجة إلى إدخال رمز):'
+      ? 'خدمة اتصال مجاناً'
       : 'لا يوجد سكرتير مرتبط بهذه العيادة حالياً لإجراء مكالمة صوتية.';
   }
   openModal('bookingModal');
@@ -3394,10 +3394,10 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet'];
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers'];
   const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
   if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -3405,7 +3405,7 @@ function switchTab(tabId, fromPopState = false) {
     b.classList.toggle('active', match);
   });
   if (tabId === 'viewFavorites') renderFavorites();
-  if (tabId === 'viewWallet') { refreshHalaCodeListeners(); renderWalletHalaSection(); }
+  if (tabId === 'viewHalaVouchers') { refreshHalaCodeListeners(); renderWalletHalaSection(); }
   if (tabId === 'viewSecretary') { refreshHalaCodeListeners(); renderSecretaryHalaCard(); }
   if (tabId === 'viewHospitals' && !state.userCoords) {
     requestUserLocationForHospitals(true);
@@ -3426,6 +3426,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyTheme(next);
   });
   document.getElementById('openWalletBtn')?.addEventListener('click', () => switchTab('viewWallet'));
+  document.getElementById('openHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewHalaVouchers'));
+  document.getElementById('backFromHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewSettings'));
   document.getElementById('backFromWalletBtn')?.addEventListener('click', () => switchTab('viewSettings'));
   document.getElementById('backFromSettingsBtn')?.addEventListener('click', () => switchTab('viewMore'));
   document.getElementById('moreSecRegBtn')?.addEventListener('click', () => {
@@ -3451,8 +3453,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         closeModal('gpsPromptModal');
         showToast('تم تفعيل الموقع بنجاح');
       },
-      () => {
-        showToast('يرجى تفعيل خدمة الموقع (GPS) من إعدادات الهاتف والسماح للمتصفح بالوصول', 'warn');
+      err => {
+        const msg = err && err.code === 1
+          ? 'تم رفض إذن الموقع — يرجى السماح بالوصول للموقع من إعدادات المتصفح'
+          : 'مفتاح الموقع (GPS) مطفأ في الهاتف — لا يمكن للمتصفح تشغيله تلقائياً، يرجى تفعيله من شريط الإشعارات ثم إعادة المحاولة';
+        showToast(msg, 'warn');
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
