@@ -479,7 +479,7 @@ async function showIncomingOsNotification(callData) {
   if (!callData?.id || !('Notification' in window) || Notification.permission !== 'granted') return;
   const reg = await registerHalaServiceWorker();
   const title = 'مكالمة واردة من مراجع';
-  const body = `${callData.patientName || 'مراجع عيادة'} يتصل بك الآن عبر هلا كودي`;
+  const body = `${callData.patientName || 'مراجع عيادة'} يتصل بك الآن عبر هلا بيك`;
   const opts = {
     body,
     icon: './icon-192.png',
@@ -551,6 +551,24 @@ function bindServiceWorkerMessages() {
 }
 
 // ---------------- Secretary Panel Card (اتصال مراجع — بدون رمز يدوي) ----------------
+const SEC_NOTIF_PREF_KEY = 'halabik_sec_call_notif_enabled';
+
+function isSecretaryCallNotifEnabled() {
+  try {
+    const val = localStorage.getItem(SEC_NOTIF_PREF_KEY);
+    if (val === null) return true;
+    return val === '1';
+  } catch (_) {
+    return true;
+  }
+}
+
+function setSecretaryCallNotifEnabled(enabled) {
+  try {
+    localStorage.setItem(SEC_NOTIF_PREF_KEY, enabled ? '1' : '0');
+  } catch (_) {}
+}
+
 export function renderSecretaryHalaCard() {
   const box = document.getElementById('secHalaCodeBox');
   if (!box || !ctx) return;
@@ -560,14 +578,9 @@ export function renderSecretaryHalaCard() {
     box.innerHTML = '';
     return;
   }
-  const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
-  const notifBtnHtml = notifPerm === 'default'
-    ? `<button id="enableHalaNotifBtn" type="button" class="btn-gold" style="margin-top:8px; padding:6px 12px; font-size:11.5px;">تفعيل إشعارات المكالمات</button>`
-    : notifPerm === 'granted'
-      ? `<div class="hint-text" style="margin:6px 0 0; color:#15803d; font-weight:700;">✓ إشعارات المكالمات الخارجية مفعّلة</div>`
-      : notifPerm === 'denied'
-        ? `<div class="hint-text" style="margin:6px 0 0; color:#b91c1c;">الإشعارات محظورة من إعدادات المتصفح</div>`
-        : '';
+  const enabled = isSecretaryCallNotifEnabled();
+  const btnBg = enabled ? '#16a34a' : '#dc2626';
+  const stateWord = enabled ? 'تشغيل' : 'توقف';
 
   box.innerHTML = `
     <div class="hala-sec-card">
@@ -575,14 +588,20 @@ export function renderSecretaryHalaCard() {
         <strong style="color:#084f4e;">📞 اتصال مراجع — جاهز للاستقبال</strong>
         <span class="hala-badge ok">جاهز للاستقبال</span>
       </div>
-      <p class="hint-text" style="margin:4px 0 0;">يستطيع المراجعون الاتصال الصوتي المباشر بك مباشرة من داخل صفحة حجز العيادة دون الحاجة إلى إدخال رمز.</p>
-      ${notifBtnHtml}
+      <p class="hint-text" style="margin:4px 0 8px;">يستطيع المراجعون الاتصال الصوتي المباشر بك مباشرة من داخل صفحة حجز العيادة دون الحاجة إلى إدخال رمز.</p>
+      <button id="toggleHalaNotifBtn" type="button" style="width:100%; border:none; border-radius:12px; padding:10px 14px; font-family:'Cairo',sans-serif; font-size:13px; font-weight:800; color:#fff; background:${btnBg}; cursor:pointer;">تفعيل إشعار المكالمات — ${stateWord}</button>
     </div>
   `;
-  document.getElementById('enableHalaNotifBtn')?.addEventListener('click', async () => {
-    const res = await requestSecretaryNotificationPermission();
-    await registerHalaServiceWorker();
-    if (res === 'granted') ctx.showToast('تم تفعيل إشعارات المكالمات الواردة');
+  document.getElementById('toggleHalaNotifBtn')?.addEventListener('click', async () => {
+    const next = !isSecretaryCallNotifEnabled();
+    setSecretaryCallNotifEnabled(next);
+    if (next) {
+      await requestSecretaryNotificationPermission();
+      await registerHalaServiceWorker();
+    } else {
+      hideIncomingModal();
+      if (halaState.incomingCall?.id) closeCallOsNotifications(halaState.incomingCall.id);
+    }
     renderSecretaryHalaCard();
   });
 }
@@ -611,6 +630,11 @@ function attachSecretaryIncomingListener() {
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))[0];
     const isNewCall = !halaState.incomingCall || halaState.incomingCall.id !== newest.id;
     halaState.incomingCall = newest;
+    if (!isSecretaryCallNotifEnabled()) {
+      hideIncomingModal();
+      closeCallOsNotifications(newest.id);
+      return;
+    }
     showIncomingModal(newest);
     if (isNewCall) {
       showIncomingOsNotification(newest);
