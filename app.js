@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByCode } from './hala_code.js';
+import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByDoctor } from './hala_code.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
   getAuth, GoogleAuthProvider, EmailAuthProvider, linkWithCredential,
@@ -48,7 +48,7 @@ const GOVERNORATES = [
   'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
   'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
 ];
-const SPECIALTIES = ['الكل', 'الأعلى تقييماً', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
+const SPECIALTIES = ['الكل', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
   user: null,
@@ -95,9 +95,7 @@ const state = {
   adminSessionId: null,
   e2eeKeyVersion: 1,
   favoriteDoctorIds: [],
-  doctorRatings: [],
-  ratingTargetDocId: null,
-  selectedRatingStars: 0
+
 };
 
 const ASSISTANT_QA = [
@@ -1048,15 +1046,14 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap, ratingsSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
       getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
-      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null),
-      getDocs(collection(db, 'doctor_ratings')).catch(() => null)
+      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
     const dbSpecs = specSnap ? specSnap.docs.map(s => ({ id: s.id, ...s.data() })) : [];
@@ -1071,7 +1068,6 @@ async function refreshAllData() {
       : { items: [], isPaused: false };
     videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
-    state.doctorRatings = ratingsSnap ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
     if (isAdminUser()) {
       const srSnap = await getDocs(collection(db, 'secretary_requests')).catch(() => null);
       state.secretaryRequests = srSnap ? srSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
@@ -1166,14 +1162,6 @@ function updateRoleBottomNav() {
   }
 }
 
-function getDoctorRatingStats(doctorId) {
-  const list = state.doctorRatings.filter(r => r.doctorId === doctorId && r.stars >= 1 && r.stars <= 5);
-  if (list.length === 0) return { avg: 0, count: 0, avgText: '0.0' };
-  const sum = list.reduce((acc, r) => acc + Number(r.stars || 0), 0);
-  const avg = sum / list.length;
-  return { avg, count: list.length, avgText: avg.toFixed(1) };
-}
-
 function isDoctorFavorite(doctorId) {
   return Array.isArray(state.favoriteDoctorIds) && state.favoriteDoctorIds.includes(doctorId);
 }
@@ -1195,32 +1183,6 @@ async function toggleFavoriteDoctor(doctorId) {
   showToast(added ? 'تمت إضافة الطبيب إلى المفضلة' : 'تمت إزالة الطبيب من المفضلة');
   renderDoctors();
   renderFavorites();
-}
-
-function updateRateStarsUi(stars) {
-  state.selectedRatingStars = stars;
-  document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
-    const val = Number(btn.dataset.star || 0);
-    btn.classList.toggle('selected', val <= stars);
-  });
-}
-
-function openRateDoctorModal(docId) {
-  const d = state.doctors.find(x => x.id === docId);
-  if (!d || !state.user?.uid) return;
-  state.ratingTargetDocId = docId;
-  const existing = state.doctorRatings.find(r => r.doctorId === docId && r.userId === state.user.uid);
-  const stats = getDoctorRatingStats(docId);
-  const nameEl = document.getElementById('rateDocName');
-  const hintEl = document.getElementById('rateHintText');
-  if (nameEl) nameEl.textContent = getDoctorDisplayName(d);
-  if (hintEl) {
-    hintEl.textContent = stats.count > 0
-      ? `التقييم الحالي: ${stats.avgText} (${stats.count} تقييم) — اختر تقييمك الفعلي`
-      : 'لا توجد تقييمات بعد (0.0) — كن أول من يقيّم الطبيب';
-  }
-  updateRateStarsUi(existing ? Number(existing.stars || 0) : 0);
-  openModal('rateDoctorModal');
 }
 
 function renderFavorites() {
@@ -1270,7 +1232,6 @@ function buildDoctorCardHtml(d) {
 
   const vipFlag = isVipActive(d);
   const favFlag = isDoctorFavorite(d.id);
-  const rStats = getDoctorRatingStats(d.id);
 
   return `
     <article class="doc-card ${vipFlag ? 'vip-card' : ''}">
@@ -1287,11 +1248,6 @@ function buildDoctorCardHtml(d) {
             <span class="status-pill ${isClosed ? 'closed' : 'open'}">
               ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
             </span>
-            <button type="button" class="doc-rating-row js-rate-doc" data-rate-doc-id="${escapeHtml(d.id)}" title="اضغط لتقييم الطبيب">
-              <span class="star-ico">★</span>
-              <span>${rStats.avgText}</span>
-              <span>(${rStats.count})</span>
-            </button>
             ${isPaused ? `<span class="status-pill pending">تم إيقاف استقبال الحجوزات مؤقتاً</span>` : ''}
             ${isDelayed ? `<span class="status-pill closed">الطبيب متأخر عن موعده</span>` : ''}
           </div>
@@ -1322,14 +1278,10 @@ function bindDoctorCardEvents(container) {
   container.querySelectorAll('.js-fav-doc').forEach(btn => {
     btn.addEventListener('click', () => toggleFavoriteDoctor(btn.dataset.favDocId));
   });
-  container.querySelectorAll('.js-rate-doc').forEach(btn => {
-    btn.addEventListener('click', () => openRateDoctorModal(btn.dataset.rateDocId));
-  });
 }
 
 const SPEC_ICONS = {
   'الكل': `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>`,
-  'الأعلى تقييماً': `<svg viewBox="0 0 24 24" fill="#d4af37"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>`,
   'باطنية': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M10 12v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/><line x1="5" y1="3" x2="7" y2="3"/><line x1="13" y1="3" x2="15" y2="3"/></svg>`,
   'أطفال': `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="7" r="2.8"/><path d="M3.5 19c0-2.8 2.2-4.8 5-4.8s5 2 5 4.8v1H3.5v-1z"/><circle cx="16.5" cy="8.5" r="2.3"/><path d="M13 19c0-2.2 1.6-3.8 3.8-3.8s3.7 1.6 3.7 3.8v1H13v-1z"/></svg>`,
   'أسنان': `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 3C5 3 3.5 5 3.5 8c0 2.7 1.2 4.8 2 7.5.6 2.1 1.1 5.5 2.4 5.5 1.1 0 1.6-2.8 2.3-4.6.4-1.1 1-1.6 1.8-1.6s1.4.5 1.8 1.6c.7 1.8 1.2 4.6 2.3 4.6 1.3 0 1.8-3.4 2.4-5.5.8-2.7 2-4.8 2-7.5 0-3-1.5-5-4-5-1.5 0-2.7.7-3.5 1.4-.5.4-1.1.4-1.6 0C10.2 3.7 9 3 7.5 3z"/></svg>`,
@@ -1367,7 +1319,6 @@ const HOME_SPECIALTY_GROUPS = {
 
 function matchesHomeSpecialtyChip(d, activeChip) {
   if (!activeChip || activeChip === 'الكل') return true;
-  if (activeChip === 'الأعلى تقييماً') return true;
   const targets = HOME_SPECIALTY_GROUPS[activeChip] || [activeChip];
   if (targets.includes(d.specialty) || targets.includes(d.mainSpecialtyId)) return true;
   if (Array.isArray(d.specialties)) {
@@ -1418,19 +1369,9 @@ function renderDoctors() {
     return;
   }
 
-  let orderedList;
-  if (state.activeSpecialty === 'الأعلى تقييماً') {
-    orderedList = [...approvedList].sort((a, b) => {
-      const ra = getDoctorRatingStats(a.id);
-      const rb = getDoctorRatingStats(b.id);
-      if (rb.avg !== ra.avg) return rb.avg - ra.avg;
-      return rb.count - ra.count;
-    });
-  } else {
-    const vipList = approvedList.filter(d => isVipActive(d));
-    const regularList = approvedList.filter(d => !isVipActive(d));
-    orderedList = [...vipList, ...regularList];
-  }
+  const vipList = approvedList.filter(d => isVipActive(d));
+  const regularList = approvedList.filter(d => !isVipActive(d));
+  const orderedList = [...vipList, ...regularList];
 
   el.innerHTML = orderedList.map(d => buildDoctorCardHtml(d)).join('');
   bindDoctorCardEvents(el);
@@ -1714,6 +1655,17 @@ function openBookingModal(docId, mode = 'bus') {
   `;
   const fnInput = document.getElementById('bookPatientFullName');
   if (fnInput) fnInput.value = '';
+  const halaBox = document.getElementById('bookHalaCallBox');
+  const halaBtn = document.getElementById('bookCallSecBtn');
+  const halaHint = document.getElementById('bookHalaCallHint');
+  const hasSec = Boolean(docObj.secretaryUserId);
+  if (halaBox && halaBtn && halaHint) {
+    halaBtn.disabled = !hasSec;
+    halaBtn.style.opacity = hasSec ? '1' : '0.55';
+    halaHint.textContent = hasSec
+      ? 'إجراء محادثة صوتية مباشرة مع سكرتير هذه العيادة (بدون الحاجة إلى إدخال رمز):'
+      : 'لا يوجد سكرتير مرتبط بهذه العيادة حالياً لإجراء مكالمة صوتية.';
+  }
   openModal('bookingModal');
 }
 
@@ -3465,8 +3417,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initThemeFromStorage();
   initHalaCodeModule({ db, auth, state, showToast, isAdminUser, escapeHtml, getDoctorDisplayName });
   document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
-    const code = document.getElementById('bookSecCodeInput')?.value || '';
-    startPatientCallByCode(code);
+    startPatientCallByDoctor(state.selectedDocForBook);
   });
   populateSelects();
 
@@ -3522,36 +3473,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('[data-more-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.moreTab));
   });
-  document.getElementById('closeRateModalBtn')?.addEventListener('click', () => closeModal('rateDoctorModal'));
-  document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
-    btn.addEventListener('click', () => updateRateStarsUi(Number(btn.dataset.star || 0)));
-  });
-  document.getElementById('submitRateBtn')?.addEventListener('click', async () => {
-    if (!state.user?.uid || !state.ratingTargetDocId) return;
-    if (state.selectedRatingStars < 1 || state.selectedRatingStars > 5) {
-      showToast('يرجى اختيار عدد النجوم أولاً', 'error');
-      return;
-    }
-    try {
-      const rId = `${state.ratingTargetDocId}_${state.user.uid}`;
-      const payload = {
-        doctorId: state.ratingTargetDocId,
-        userId: state.user.uid,
-        stars: state.selectedRatingStars,
-        updatedAt: serverTimestamp()
-      };
-      await setDoc(doc(db, 'doctor_ratings', rId), payload);
-      const idx = state.doctorRatings.findIndex(x => x.id === rId);
-      if (idx >= 0) state.doctorRatings[idx] = { id: rId, ...payload };
-      else state.doctorRatings.push({ id: rId, ...payload });
-      closeModal('rateDoctorModal');
-      showToast('تم حفظ تقييمك بنجاح');
-      renderDoctors();
-      renderFavorites();
-    } catch (err) {
-      showToast('تعذر حفظ التقييم: ' + (err.code || err.message), 'error');
-    }
-  });
+
 
   document.addEventListener('click', e => {
     const openBtn = e.target.closest('.js-open-map');
