@@ -715,7 +715,7 @@ async function hydrateEncryptedNoteBlocks(containerEl) {
     const dec = await decryptMedicalPayload(bk.e2eePayload, state.user.uid);
     if (dec && !dec._locked && dec.medicalNote) {
       node.textContent = `🔒 ملاحظة طبية مشفرة: ${dec.medicalNote}`;
-      node.style.color = '#084f4e';
+      node.style.color = '#7a0e2b';
     } else if (dec?._locked) {
       node.textContent = '🔒 ملاحظة طبية سرية (مشفرة للطبيب والمريض فقط)';
       node.style.color = '#64748b';
@@ -1250,7 +1250,7 @@ function buildDoctorCardHtml(d) {
             <h3>${escapeHtml(getDoctorDisplayName(d))}</h3>
             ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
           </div>
-          <div style="font-size:13px; font-weight:800; color:#084f4e; margin:2px 0;">${escapeHtml(d.clinic)}</div>
+          <div style="font-size:13px; font-weight:800; color:#7a0e2b; margin:2px 0;">${escapeHtml(d.clinic)}</div>
           <div class="doc-spec">${escapeHtml(d.specialty)}${d.subSpecialtyNames ? ` — ${escapeHtml(d.subSpecialtyNames)}` : ''}</div>
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:4px;">
             <span class="status-pill ${isClosed ? 'closed' : 'open'}">
@@ -1423,7 +1423,7 @@ function renderPharmacyOwnerControls() {
   box.classList.remove('hidden');
   box.innerHTML = `
     <div class="doc-name-row" style="margin-bottom:8px;">
-      <strong style="color:#084f4e; font-size:13px;">إدارة صيدليتي: ${mp.name}</strong>
+      <strong style="color:#7a0e2b; font-size:13px;">إدارة صيدليتي: ${mp.name}</strong>
       <span class="status-pill ${isOpen ? 'open' : 'closed'}">${isOpen ? 'مفتوحة الآن' : 'مغلقة الآن'}</span>
     </div>
     <p class="hint-text" style="margin-bottom:8px;">تتغير حالة الصيدلية يدوياً من قبلك فقط، وتبقى ساعات العمل ظاهرة للزبائن كمعلومات إرشادية.</p>
@@ -1645,10 +1645,10 @@ function openBookingModal(docId, mode = 'bus') {
       <div class="doc-avatar">${docAvatarHtml}</div>
       <div class="doc-info">
         <div class="doc-name-row">
-          <strong style="font-size:14px; color:#084f4e;">${docDisplayName}</strong>
+          <strong style="font-size:14px; color:#7a0e2b;">${docDisplayName}</strong>
           ${vipFlag ? `<span class="vip-badge">VIP ★</span>` : ''}
         </div>
-        <div style="font-size:12px; font-weight:800; color:#0b6665; margin:2px 0;">${docObj.clinic}</div>
+        <div style="font-size:12px; font-weight:800; color:#5c0920; margin:2px 0;">${docObj.clinic}</div>
         <div class="doc-spec">${docObj.specialty}${docObj.subSpecialtyNames ? ` — ${docObj.subSpecialtyNames}` : ''}</div>
         <span class="status-pill ${isClosed ? 'closed' : 'open'}" style="margin-top:4px;">${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}</span>
       </div>
@@ -1813,7 +1813,7 @@ function renderDocSpecialtyGroups() {
 
         ${selMain ? `
           <div style="margin-top:4px;">
-            <label style="font-size:11px; font-weight:800; color:#084f4e; display:block; margin-bottom:4px;">التخصص الفرعي (تابع لـ ${selMain.nameAr})</label>
+            <label style="font-size:11px; font-weight:800; color:#7a0e2b; display:block; margin-bottom:4px;">التخصص الفرعي (تابع لـ ${selMain.nameAr})</label>
             <button type="button" class="spec-picker-trigger js-toggle-sub-dd" data-idx="${idx}">
               <span>${grp.noSub ? 'لا يوجد تخصص فرعي' : (chosenSubs.length > 0 ? `تم اختيار ${chosenSubs.length} تخصص فرعي` : 'اختر التخصص الفرعي أو لا يوجد...')}</span>
               <span>${grp.subOpen ? '▲' : '▼'}</span>
@@ -2007,7 +2007,7 @@ function renderDoctorSectionState() {
       <div class="meta-line">الباقة الحالية: <strong>${isVipActive(d) ? 'الاشتراك المميز VIP (دائم)' : (d.vipStatus === 'pending' ? 'طلب VIP قيد المراجعة' : 'التسجيل الاعتيادي')}</strong></div>
       ${!isVipActive(d) && d.vipStatus !== 'pending' ? `
         <div style="margin-top:12px; padding:12px; border:1.5px solid #d4af37; border-radius:14px; background:#fffdf5;">
-          <label style="display:block; font-size:12px; font-weight:800; color:#084f4e; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
+          <label style="display:block; font-size:12px; font-weight:800; color:#7a0e2b; margin-bottom:6px;">الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لباقة VIP) *</label>
           <button id="upgradeDetectGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
           <input id="upgradeVipLocInput" type="text" value="${d.location || (d.lat && d.lng ? `${d.lat}, ${d.lng}` : '')}" placeholder="أو الصق إحداثيات/رابط خرائط Google" dir="ltr" style="margin-bottom:8px;" />
           <button id="requestVipUpgradeBtn" type="button" class="btn-gold full-w">إرسال طلب الترقية إلى VIP</button>
@@ -2485,7 +2485,7 @@ function renderAdminList() {
         <strong>${d.name} (${d.specialty})</strong>
         <div class="hint-text" style="margin:0;">${d.clinic} • ${d.gov} - ${d.district} - ${d.neighborhood}</div>
         <div class="hint-text" style="margin:0;">الهاتف: ${d.phone}</div>
-        <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الأطباء (اضغط للتكبير):</label>
+        <label style="font-size:11px; font-weight:800; color:#7a0e2b;">هوية نقابة الأطباء (اضغط للتكبير):</label>
         <img src="${d.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية النقابة" />
         <div class="grid-2">
           <button type="button" data-approve-id="${d.id}" class="btn-book approve-doc-btn">موافقة ونشر</button>
@@ -2582,7 +2582,7 @@ function renderAdminList() {
         <div class="hint-text" style="margin:0;">${p.gov} - ${p.district} - ${p.neighborhood} (${p.street})</div>
         <div class="hint-text" style="margin:0;">الهاتف: ${p.phone} • الساعات: ${p.openTime} – ${p.closeTime}</div>
         <a href="${buildMapLink(p)}" target="_blank" rel="noopener noreferrer" class="btn-gold" style="text-align:center; text-decoration:none;">معاينة الموقع على الخريطة</a>
-        <label style="font-size:11px; font-weight:800; color:#084f4e;">هوية نقابة الصيادلة (اضغط للتكبير):</label>
+        <label style="font-size:11px; font-weight:800; color:#7a0e2b;">هوية نقابة الصيادلة (اضغط للتكبير):</label>
         <img src="${p.licensePhotoUrl || ''}" class="license-preview zoom-trigger" alt="هوية الصيادلة" />
         <div class="grid-2">
           <button type="button" data-approve-pharm="${p.id}" class="btn-book approve-pharm-btn">موافقة ونشر</button>
@@ -2939,7 +2939,7 @@ function renderAdminList() {
           <input id="adminVideoSoundCheck" type="checkbox" style="width:auto;" />
           <span>تفعيل الصوت</span>
         </label>
-        <div id="adminVideoUploadStatus" class="hint-text hidden" style="margin-bottom:8px; color:#0b6665; font-weight:700;"></div>
+        <div id="adminVideoUploadStatus" class="hint-text hidden" style="margin-bottom:8px; color:#5c0920; font-weight:700;"></div>
         <button id="publishVideoAdBtn" type="button" class="btn-primary">رفع ونشر الفيديو الإعلاني</button>
       </div>
 
