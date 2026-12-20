@@ -584,7 +584,7 @@ export function renderSecretaryHalaCard() {
   box.innerHTML = `
     <div class="hala-sec-card">
       <div class="doc-name-row">
-        <strong style="color:#084f4e;">📞 اتصال مراجع — جاهز للاستقبال</strong>
+        <strong style="color:#7a0e2b;">📞 اتصال مراجع — جاهز للاستقبال</strong>
         <span class="hala-badge ok">جاهز للاستقبال</span>
       </div>
       <p class="hint-text" style="margin:4px 0 10px;">يستطيع المراجعون الاتصال الصوتي المباشر بك مباشرة من داخل صفحة حجز العيادة دون الحاجة إلى إدخال رمز.</p>
