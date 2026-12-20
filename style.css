@@ -1980,3 +1980,45 @@ body.dark-mode .lang-opt-btn.active {
   background: linear-gradient(135deg, #f8dc82 0%, #d9a834 100%);
   color: #24040c;
 }
+
+/* === أيقونات SVG داخل الإعدادات + سجل المندوبين + تقسيمات البصرة === */
+.set-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.set-btn-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.set-svg-ico {
+  color: #7a0e2b;
+  flex-shrink: 0;
+}
+body.dark-mode .set-svg-ico {
+  color: #f5cf6e;
+}
+.del-group-title {
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7a0e2b;
+  margin: 8px 0 4px;
+  grid-column: 1 / -1;
+}
+body.dark-mode .del-group-title {
+  color: #f5cf6e;
+}
+.del-trash-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+  cursor: pointer;
+}

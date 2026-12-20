@@ -48,12 +48,45 @@ const GOVERNORATES = [
   'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
   'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
 ];
-const BASRA_DISTRICTS = [
-  'الكل', 'صفوان', 'خور الزبير', 'قضاء الزبير', 'أم قصر', 'المدينة', 'گرمة علي',
-  'القرنة', 'القبلة', 'حي المهندسين 1', 'حي المهندسين 2', 'الحيانية', 'أبو الخصيب',
-  'المعقل', 'شط العرب', 'الجزائر', 'التنومة', 'الفاو', 'العشار', 'البصرة القديمة',
-  'العباسية', 'الهارثة', 'الجمهورية الثانية', 'الجمهورية الأولى'
+const BASRA_GROUPS = [
+  { title: 'عام', items: ['الكل'] },
+  { title: 'الأقضية ومراكزها', items: [
+    'قضاء البصرة', 'قضاء أبي الخصيب', 'قضاء الزبير', 'قضاء القرنة', 'قضاء الفاو',
+    'قضاء شط العرب', 'قضاء المدينة', 'قضاء الهارثة', 'قضاء الدير', 'قضاء الصادق (طلحة)',
+    'قضاء سفوان', 'قضاء عز الدين سليم (الهوير)', 'قضاء أم قصر'
+  ]},
+  { title: 'النواحي', items: [
+    'ناحية السيبة', 'ناحية الخور', 'ناحية الثغر', 'ناحية النشوة', 'ناحية الشافي', 'ناحية المصطفى (الزوين)'
+  ]},
+  { title: 'مناطق ومواقع معروفة', items: [
+    'كرمة علي', 'النجيبية', 'المعقل', 'العشار', 'الجزائر', 'البراضعية', 'مناوي باشا',
+    'الجمهورية', 'القبلة', 'خمسة ميل', 'حي الحسين', 'حي الخليج العربي', 'التنومة',
+    'أبو فلوس', 'السيبة', 'خور الزبير', 'أم قصر', 'سفوان', 'البرجسية', 'الرميلة',
+    'الشعيبة', 'خور الهارثة', 'الهارثة', 'الهوير', 'النشوة', 'الثغر', 'الدير',
+    'المدينة', 'الشرش', 'الفاو', 'رأس البيشة', 'القرنة', 'الشافي', 'الزوين',
+    'خور عبد الله', 'جزيرة أم الرصاص', 'أبو الخصيب', 'حمدان', 'السيحان'
+  ]}
 ];
+function normalizePlaceName(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/^(قضاء|ناحية|مركز|منطقة|حي)\s+/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/گ/g, 'ك')
+    .replace(/ابي/g, 'ابو')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function matchesSelectedDistrict(docObj, selectedDistrict) {
+  if (!selectedDistrict || selectedDistrict === 'الكل') return true;
+  const target = normalizePlaceName(selectedDistrict);
+  const dNorm = normalizePlaceName(docObj.district);
+  const nNorm = normalizePlaceName(docObj.neighborhood);
+  return dNorm.includes(target) || target.includes(dNorm && dNorm.length > 2 ? dNorm : '__none__') || nNorm.includes(target);
+}
 const ALL_WEEK_DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 function readCheckedDays(gridId) {
   const g = document.getElementById(gridId);
@@ -73,6 +106,9 @@ function formatScheduleHtml(openTime, closeTime, workDays) {
 const SPECIALTIES = ['الكل', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
+  doctorRatings: [],
+  ratingTargetDocId: null,
+  selectedRatingStars: 0,
   user: null,
   activeGov: 'البصرة',
   activeSpecialty: 'الكل',
@@ -1107,13 +1143,14 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap, ratingsSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
       getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
+      getDocs(collection(db, 'doctor_ratings')).catch(() => null),
       getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
@@ -1124,6 +1161,7 @@ async function refreshAllData() {
       state.specialtyRequests = spReqSnap ? spReqSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
     }
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
+    state.doctorRatings = ratingsSnap ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
     state.videoAds = videoAdSnap && videoAdSnap.exists()
       ? { items: videoAdSnap.data().items || [], imageItems: videoAdSnap.data().imageItems || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
       : { items: [], isPaused: false };
@@ -1229,6 +1267,7 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-lang-pick]').forEach(b => {
     b.classList.toggle('active', b.dataset.langPick === l);
   });
+  applyFullStaticTranslation(l);
   try { localStorage.setItem(LANG_KEY, l); } catch (_) {}
 }
 function initLanguageFromStorage() {
@@ -1400,6 +1439,11 @@ function buildDoctorCardHtml(d) {
             <span class="status-pill ${isClosed ? 'closed' : 'open'}">
               ${isClosed ? 'العيادة مغلقة' : 'العيادة مفتوحة'}
             </span>
+            <button type="button" class="doc-rating-row js-rate-doc" data-rate-doc-id="${escapeHtml(d.id)}" title="تقييم الطبيب (للمراجعين الفعليين فقط)">
+              <span class="star-ico">★</span>
+              <span>${getDoctorRatingStats(d.id).avgText}</span>
+              <span>(${getDoctorRatingStats(d.id).count})</span>
+            </button>
             ${isPaused ? `<span class="status-pill pending">تم إيقاف استقبال الحجوزات مؤقتاً</span>` : ''}
             ${isDelayed ? `<span class="status-pill closed">الطبيب متأخر عن موعده</span>` : ''}
           </div>
@@ -1429,6 +1473,9 @@ function bindDoctorCardEvents(container) {
   });
   container.querySelectorAll('.js-fav-doc').forEach(btn => {
     btn.addEventListener('click', () => toggleFavoriteDoctor(btn.dataset.favDocId));
+  });
+  container.querySelectorAll('.js-rate-doc').forEach(btn => {
+    btn.addEventListener('click', () => openRateDoctorModal(btn.dataset.rateDocId));
   });
 }
 
@@ -1488,7 +1535,7 @@ function renderDoctors() {
   const approvedList = state.doctors
     .filter(d => d.status === 'approved' && d.isActive === true)
     .filter(d => d.gov === state.activeGov)
-    .filter(d => !state.activeDistrict || state.activeDistrict === 'الكل' || (d.district || '').includes(state.activeDistrict))
+    .filter(d => matchesSelectedDistrict(d, state.activeDistrict))
     .filter(d => matchesHomeSpecialtyChip(d, state.activeSpecialty))
     .filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.clinic || '').toLowerCase().includes(q) || (d.district || '').toLowerCase().includes(q) || (d.specialty || '').toLowerCase().includes(q) || (d.subSpecialtyNames || '').toLowerCase().includes(q));
 
@@ -3629,10 +3676,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
   document.getElementById('openDelegateRegBtn')?.addEventListener('click', async () => {
-    const sel = document.getElementById('delGovSelect');
-    if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
-    switchTab('viewDelegateReg');
     await checkMyDelegateStatus();
+    if (state.isApprovedDelegate) {
+      renderDelegateMyLogs();
+      switchTab('viewDelegatePanel');
+    } else {
+      const sel = document.getElementById('delGovSelect');
+      if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
+      switchTab('viewDelegateReg');
+    }
+  });
+  document.getElementById('delClearMyLogBtn')?.addEventListener('click', async () => {
+    const ok = window.confirm('هل تريد محو سجلاتك من صفحتك الخاصة؟ (يبقى السجل محفوظاً لدى الإدارة)');
+    if (!ok) return;
+    try {
+      const uid = state.user?.uid;
+      if (!uid) return;
+      const myDocs = state.doctors.filter(x => x.registeredByDelegateUid === uid && !x.clearedByDelegate);
+      const myPharms = state.pharmacies.filter(x => x.registeredByDelegateUid === uid && !x.clearedByDelegate);
+      await Promise.all([
+        ...myDocs.map(x => updateDoc(doc(db, 'doctors', x.id), { clearedByDelegate: true })),
+        ...myPharms.map(x => updateDoc(doc(db, 'pharmacies', x.id), { clearedByDelegate: true }))
+      ]);
+      myDocs.forEach(x => { x.clearedByDelegate = true; });
+      myPharms.forEach(x => { x.clearedByDelegate = true; });
+      renderDelegateMyLogs();
+      showToast('تم محو سجلاتك من صفحتك الخاصة بنجاح');
+    } catch (err) {
+      showToast('تعذر محو السجل: ' + (err.message || ''), 'error');
+    }
   });
   document.getElementById('backFromDelegateRegBtn')?.addEventListener('click', () => switchTab('viewSettings'));
   document.getElementById('openDelegatePanelBtn')?.addEventListener('click', () => switchTab('viewDelegatePanel'));
@@ -3642,16 +3714,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('delegateRegForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const fAv = document.getElementById('delAvatarInput')?.files?.[0];
     const f1 = document.getElementById('delIdFrontInput')?.files?.[0];
     const f2 = document.getElementById('delIdBackInput')?.files?.[0];
-    if (!f1 || !f2) { showToast('يرجى إرفاق صورتي البطاقة الوطنية الأمامية والخلفية', 'error'); return; }
+    if (!fAv || !f1 || !f2) { showToast('يرجى إرفاق الصورة الشخصية وصورتي البطاقة الوطنية الأمامية والخلفية', 'error'); return; }
     const btn = document.getElementById('delSubmitBtn');
     if (btn) btn.disabled = true;
     try {
       showToast('جاري رفع البطاقة الوطنية وإرسال الطلب...');
+      const avatarUrl = await compressImageFile(fAv, 450, 0.78);
       const frontUrl = await compressImageFile(f1, 900, 0.8);
       const backUrl = await compressImageFile(f2, 900, 0.8);
       await setDoc(doc(db, 'delegate_requests', state.user.uid), {
+        avatarUrl,
         userId: state.user.uid,
         fullName: document.getElementById('delFullNameInput').value.trim(),
         phone: normalizePhone(document.getElementById('delPhoneInput').value),
@@ -3847,8 +3922,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const grid = document.getElementById('districtGrid');
     if (!wrap || !grid) return;
     wrap.classList.remove('hidden');
-    grid.innerHTML = BASRA_DISTRICTS.map(dist =>
-      `<button type="button" data-district="${escapeHtml(dist)}" class="gov-pick-btn ${dist === (state.activeDistrict || 'الكل') ? 'active' : ''}">${escapeHtml(dist)}</button>`
+    grid.innerHTML = BASRA_GROUPS.map(grp =>
+      `<div class="del-group-title">${escapeHtml(grp.title)}</div>` +
+      grp.items.map(dist =>
+        `<button type="button" data-district="${escapeHtml(dist)}" class="gov-pick-btn ${dist === (state.activeDistrict || 'الكل') ? 'active' : ''}">${escapeHtml(dist)}</button>`
+      ).join('')
     ).join('');
     grid.querySelectorAll('[data-district]').forEach(dbtn => dbtn.addEventListener('click', () => {
       state.activeDistrict = dbtn.dataset.district;
@@ -3959,6 +4037,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       await setDoc(doc(db, 'pharmacies', state.user.uid), {
         userId: state.user.uid,
+        registeredByDelegateUid: state.isApprovedDelegate ? state.user.uid : null,
+        clearedByDelegate: false,
         name: document.getElementById('pharmNameInput').value.trim(),
         phone: normalizePhone(document.getElementById('pharmPhoneInput').value),
         gov: document.getElementById('pharmGovInput').value,
@@ -4123,6 +4203,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       await setDoc(doc(db, 'doctors', state.user.uid), {
         userId: state.user.uid,
+        registeredByDelegateUid: state.isApprovedDelegate ? state.user.uid : null,
+        clearedByDelegate: false,
         planType,
         registrationFee: regFee,
         vipStatus: planType === 'vip' ? 'pending' : 'none',
@@ -4566,36 +4648,205 @@ document.addEventListener('DOMContentLoaded', async () => {
     .catch(err => { if (err?.code) { logSecurityAudit('login_failed', 'auth', 'google_redirect', '', err.code); showToast(err.code || err.message, 'warn'); } });
 });
 
-// === وظائف المندوبين وإدارة البانر المصوّر المتناوب ===
+// === التقييم الحقيقي للأطباء + اللغة الكاملة + المندوبون والملفات المستقلة ===
+const TRASH_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+
+function getDoctorRatingStats(doctorId) {
+  const list = (state.doctorRatings || []).filter(r => r.doctorId === doctorId && r.stars >= 1 && r.stars <= 5);
+  if (list.length === 0) return { avg: 0, count: 0, avgText: '0.0' };
+  const sum = list.reduce((acc, r) => acc + Number(r.stars || 0), 0);
+  return { avg: sum / list.length, count: list.length, avgText: (sum / list.length).toFixed(1) };
+}
+function updateRateStarsUi(stars) {
+  state.selectedRatingStars = stars;
+  document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
+    btn.classList.toggle('selected', Number(btn.dataset.star || 0) <= stars);
+  });
+}
+function openRateDoctorModal(docId) {
+  const d = state.doctors.find(x => x.id === docId);
+  if (!d || !state.user?.uid) return;
+  const hasRealVisit = (state.bookings || []).some(b => b.doctorId === docId && b.status === 'approved');
+  if (!hasRealVisit && !isAdminUser()) {
+    showToast('التقييم الحقيقي متاح فقط للمراجعين الذين حجزوا وراجعوا الطبيب فعلياً', 'warn');
+    return;
+  }
+  state.ratingTargetDocId = docId;
+  const existing = (state.doctorRatings || []).find(r => r.doctorId === docId && r.userId === state.user.uid);
+  const nameEl = document.getElementById('rateDocName');
+  if (nameEl) nameEl.textContent = getDoctorDisplayName(d);
+  updateRateStarsUi(existing ? Number(existing.stars || 0) : 0);
+  openModal('rateDoctorModal');
+}
+document.getElementById('closeRateModalBtn')?.addEventListener('click', () => closeModal('rateDoctorModal'));
+document.querySelectorAll('#rateStarsRow .rate-star-btn').forEach(btn => {
+  btn.addEventListener('click', () => updateRateStarsUi(Number(btn.dataset.star || 0)));
+});
+document.getElementById('submitRateBtn')?.addEventListener('click', async () => {
+  if (!state.user?.uid || !state.ratingTargetDocId) return;
+  if (state.selectedRatingStars < 1 || state.selectedRatingStars > 5) {
+    showToast('يرجى اختيار عدد النجوم أولاً', 'error');
+    return;
+  }
+  try {
+    const rId = `${state.ratingTargetDocId}_${state.user.uid}`;
+    const payload = {
+      doctorId: state.ratingTargetDocId,
+      userId: state.user.uid,
+      stars: state.selectedRatingStars,
+      updatedAt: serverTimestamp()
+    };
+    await setDoc(doc(db, 'doctor_ratings', rId), payload);
+    const idx = state.doctorRatings.findIndex(x => x.id === rId);
+    if (idx >= 0) state.doctorRatings[idx] = { id: rId, ...payload };
+    else state.doctorRatings.push({ id: rId, ...payload });
+    closeModal('rateDoctorModal');
+    showToast('تم حفظ تقييمك الحقيقي بنجاح');
+    renderDoctors();
+    renderFavorites();
+  } catch (err) {
+    showToast('تعذر حفظ التقييم: ' + (err.code || err.message), 'error');
+  }
+});
+
+// ترجمة كاملة لنصوص الواجهة الثابتة (AR <-> EN)
+const AR_EN_PAIRS = [
+  ['الرئيسية', 'Home'],
+  ['المفضلة', 'Favorites'],
+  ['حجوزاتي', 'My Bookings'],
+  ['تسجيل طبيب', 'Register Doctor'],
+  ['السكرتير', 'Secretary'],
+  ['المزيد', 'More'],
+  ['الإعدادات', 'Settings'],
+  ['عودة إلى المزيد', 'Back to More'],
+  ['عودة إلى الإعدادات', 'Back to Settings'],
+  ['محفظتي', 'My Wallet'],
+  ['قريباً', 'Soon'],
+  ['قسائم هلا كودي', 'Hala Code Vouchers'],
+  ['لغة التطبيق', 'App Language'],
+  ['تسجيل مندوب', 'Delegate Registration'],
+  ['صفحة المندوب', 'Delegate Panel'],
+  ['وضع التطبيق', 'Dark Mode'],
+  ['سكون التطبيق', 'Keep Screen Awake'],
+  ['التواصل والقنوات الرسمية', 'Official Contact & Channels'],
+  ['التواصل معنا عبر الواتساب', 'Contact us on WhatsApp'],
+  ['قناة تطبيق هلا بيك عبر الواتساب', 'Hala Beek WhatsApp Channel'],
+  ['صفحة تطبيق هلا بيك عبر الفيسبوك', 'Hala Beek Facebook Page'],
+  ['تسجيل الخروج', 'Sign Out'],
+  ['تغيير المحافظة', 'Change Governorate'],
+  ['اختر المحافظة', 'Select Governorate'],
+  ['حجز', 'Book'],
+  ['حجز موعد', 'Book Appointment'],
+  ['حجز ليوم غد', 'Book for Tomorrow'],
+  ['العيادة مفتوحة', 'Clinic Open'],
+  ['العيادة مغلقة', 'Clinic Closed'],
+  ['فتح العيادة', 'Open Clinic'],
+  ['إغلاق العيادة', 'Close Clinic'],
+  ['إيقاف استقبال الحجوزات مؤقتاً', 'Pause Bookings'],
+  ['الطبيب متأخر عن موعده', 'Doctor Delayed'],
+  ['تفعيل إشعار المكالمات', 'Call Notifications'],
+  ['الصيدليات', 'Pharmacies'],
+  ['المستشفيات', 'Hospitals'],
+  ['حسابي', 'My Account'],
+  ['فتح لوحة الإدارة', 'Open Admin Panel'],
+  ['إرسال طلب تسجيل مندوب', 'Submit Delegate Request'],
+  ['إظهار الصيدلية داخل هلا بيك', 'List Pharmacy in Hala Beek'],
+  ['الكل', 'All'],
+  ['باطنية', 'Internal'],
+  ['أطفال', 'Pediatrics'],
+  ['أسنان', 'Dental'],
+  ['جلدية', 'Dermatology'],
+  ['قلبية', 'Cardiology'],
+  ['عيون', 'Ophthalmology'],
+  ['المندوبون', 'Delegates'],
+  ['هلا كودي', 'Hala Code'],
+  ['الإعلان', 'Ads'],
+  ['طلبات الأطباء', 'Doctor Requests'],
+  ['الأطباء', 'Doctors'],
+  ['طلبات الصيدليات', 'Pharmacy Requests']
+];
+function applyFullStaticTranslation(lang) {
+  const isEn = lang === 'en';
+  const map = new Map(isEn ? AR_EN_PAIRS : AR_EN_PAIRS.map(([a, e]) => [e, a]));
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const raw = node.nodeValue;
+    const trimmed = raw ? raw.trim() : '';
+    if (!trimmed) continue;
+    if (map.has(trimmed)) {
+      node.nodeValue = raw.replace(trimmed, map.get(trimmed));
+    }
+  }
+  const searchDoc = document.getElementById('searchDoctorInput');
+  if (searchDoc) searchDoc.placeholder = isEn ? 'Search doctor, clinic, or district...' : 'ابحث باسم الطبيب، العيادة، أو القضاء...';
+  const searchPh = document.getElementById('searchPharmacyInput');
+  if (searchPh) searchPh.placeholder = isEn ? 'Search pharmacy or area...' : 'ابحث باسم الصيدلية أو المنطقة...';
+}
+
+function formatArabicTimestamp(ts) {
+  try {
+    const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : new Date());
+    const day = d.toLocaleDateString('ar-IQ', { weekday: 'long' });
+    const time = d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' });
+    const date = d.toLocaleDateString('ar-IQ', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    return { day, time, date };
+  } catch (_) {
+    return { day: '-', time: '-', date: '-' };
+  }
+}
+
 async function checkMyDelegateStatus() {
   if (!state.user?.uid) return;
   try {
     const snap = await getDoc(doc(db, 'delegate_requests', state.user.uid)).catch(() => null);
     const data = snap && snap.exists() ? snap.data() : null;
-    const panelBtn = document.getElementById('openDelegatePanelBtn');
+    state.isApprovedDelegate = data?.status === 'approved';
+    const lbl = document.getElementById('delegateBtnLabel');
+    if (lbl) lbl.textContent = state.isApprovedDelegate
+      ? (state.lang === 'en' ? 'Delegate Panel' : 'صفحة المندوب')
+      : (state.lang === 'en' ? 'Delegate Registration' : 'تسجيل مندوب');
     const stBox = document.getElementById('delegateStatusBox');
     const form = document.getElementById('delegateRegForm');
-    if (panelBtn) panelBtn.classList.toggle('hidden', data?.status !== 'approved');
     if (stBox) {
-      if (!data) {
-        stBox.classList.add('hidden');
-      } else {
+      if (!data) stBox.classList.add('hidden');
+      else {
         stBox.classList.remove('hidden');
         stBox.textContent = data.status === 'approved'
-          ? '✓ تم اعتمادك كمندوب — يمكنك الدخول إلى صفحة المندوب من الإعدادات.'
+          ? '✓ تم اعتمادك كمندوب.'
           : data.status === 'rejected'
             ? 'تم رفض طلبك السابق. يمكنك إعادة الإرسال ببيانات محدثة.'
             : '⏳ طلبك قيد مراجعة الإدارة حالياً.';
       }
     }
-    if (form && data?.status === 'approved') form.classList.add('hidden');
-    else if (form) form.classList.remove('hidden');
+    if (form) form.classList.toggle('hidden', state.isApprovedDelegate);
   } catch (_) {}
+}
+
+function renderDelegateMyLogs() {
+  const el = document.getElementById('delegateMyLogsList');
+  if (!el || !state.user?.uid) return;
+  const uid = state.user.uid;
+  const rows = [
+    ...state.doctors.filter(x => x.registeredByDelegateUid === uid && !x.clearedByDelegate).map(x => ({ type: 'طبيب / عيادة', name: x.clinic || x.name, ts: x.createdAt })),
+    ...state.pharmacies.filter(x => x.registeredByDelegateUid === uid && !x.clearedByDelegate).map(x => ({ type: 'صيدلية', name: x.name, ts: x.createdAt }))
+  ];
+  if (!rows.length) {
+    el.innerHTML = `<p class="hint-text" style="margin:0;">لا توجد تسجيلات في سجلك الخاص حالياً.</p>`;
+    return;
+  }
+  el.innerHTML = rows.map(r => {
+    const t = formatArabicTimestamp(r.ts);
+    return `<div class="doc-card" style="padding:10px; margin-bottom:6px;">
+      <strong>${escapeHtml(r.name || '-')}</strong>
+      <div class="hint-text" style="margin:3px 0 0;">${escapeHtml(r.type)} • ${t.day} • ${t.time} • ${t.date}</div>
+    </div>`;
+  }).join('');
 }
 
 async function renderAdminDelegatesPanel(container) {
   if (!container || !isAdminUser()) return;
-  container.innerHTML = `<div class="card-box" style="text-align:center;"><p class="hint-text">جاري تحميل طلبات المندوبين...</p></div>`;
+  container.innerHTML = `<div class="card-box" style="text-align:center;"><p class="hint-text">جاري تحميل بيانات المندوبين...</p></div>`;
   try {
     const snap = await getDocs(collection(db, 'delegate_requests'));
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -4603,25 +4854,37 @@ async function renderAdminDelegatesPanel(container) {
       container.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات مندوبين حالياً.</div>`;
       return;
     }
-    container.innerHTML = items.map(x => `
+    container.innerHTML = items.map(x => {
+      const approved = x.status === 'approved';
+      const delCount = state.doctors.filter(d => d.registeredByDelegateUid === x.id).length + state.pharmacies.filter(p => p.registeredByDelegateUid === x.id).length;
+      return `
       <div class="doc-card" style="padding:12px; margin-bottom:10px;">
-        <div class="doc-name-row">
-          <strong>${escapeHtml(x.fullName || '-')}</strong>
-          <span class="status-pill ${x.status === 'approved' ? 'open' : x.status === 'rejected' ? 'closed' : 'pending'}">
-            ${x.status === 'approved' ? 'معتمد' : x.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
-          </span>
+        <div class="doc-top" style="align-items:center; gap:10px;">
+          ${x.avatarUrl ? `<img src="${x.avatarUrl}" style="width:50px; height:50px; border-radius:50%; object-fit:cover; border:2px solid #d4a437;" alt="" />` : ''}
+          <div style="flex:1;">
+            <div class="doc-name-row">
+              <button type="button" class="js-del-profile" data-id="${escapeHtml(x.id)}" style="background:none; border:none; padding:0; font:inherit; font-weight:800; color:#7a0e2b; cursor:pointer; text-align:right;">${escapeHtml(x.fullName || '-')}</button>
+              <span class="status-pill ${approved ? 'open' : x.status === 'rejected' ? 'closed' : 'pending'}">
+                ${approved ? 'معتمد' : x.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
+              </span>
+            </div>
+            <div class="hint-text" style="margin:3px 0;">📞 ${escapeHtml(x.phone || '-')} • 📍 ${escapeHtml(x.gov || '-')} - ${escapeHtml(x.district || '-')}</div>
+            <div class="hint-text" style="margin:2px 0; font-weight:700;">إجمالي التسجيلات: ${delCount}</div>
+          </div>
         </div>
-        <div class="hint-text" style="margin:4px 0;">📞 ${escapeHtml(x.phone || '-')} • 📍 ${escapeHtml(x.gov || '-')} - ${escapeHtml(x.district || '-')}</div>
         <div style="display:flex; gap:6px; margin:8px 0;">
-          ${x.idFrontUrl ? `<img src="${x.idFrontUrl}" style="width:48%; height:90px; object-fit:cover; border-radius:8px;" alt="الجهة الأمامية" />` : ''}
-          ${x.idBackUrl ? `<img src="${x.idBackUrl}" style="width:48%; height:90px; object-fit:cover; border-radius:8px;" alt="الجهة الخلفية" />` : ''}
+          ${x.idFrontUrl ? `<img src="${x.idFrontUrl}" style="width:48%; height:84px; object-fit:cover; border-radius:8px;" alt="الجهة الأمامية" />` : ''}
+          ${x.idBackUrl ? `<img src="${x.idBackUrl}" style="width:48%; height:84px; object-fit:cover; border-radius:8px;" alt="الجهة الخلفية" />` : ''}
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn-book js-del-approve" data-id="${escapeHtml(x.id)}" style="flex:1;">موافقة وتفعيل</button>
-          <button type="button" class="btn-danger-soft js-del-reject" data-id="${escapeHtml(x.id)}" style="flex:1;">رفض</button>
-        </div>
-      </div>
-    `).join('');
+        ${approved
+          ? `<button type="button" class="btn-danger-soft full-w js-del-delete" data-id="${escapeHtml(x.id)}">حذف المندوب</button>`
+          : `<div style="display:flex; gap:6px;">
+              <button type="button" class="btn-book js-del-approve" data-id="${escapeHtml(x.id)}" style="flex:1;">موافقة</button>
+              <button type="button" class="btn-danger-soft js-del-reject" data-id="${escapeHtml(x.id)}" style="flex:1;">رفض</button>
+            </div>`}
+      </div>`;
+    }).join('');
+
     container.querySelectorAll('.js-del-approve').forEach(b => b.addEventListener('click', async () => {
       await updateDoc(doc(db, 'delegate_requests', b.dataset.id), { status: 'approved' });
       showToast('تم اعتماد المندوب وتفعيل صفحته');
@@ -4631,6 +4894,46 @@ async function renderAdminDelegatesPanel(container) {
       await updateDoc(doc(db, 'delegate_requests', b.dataset.id), { status: 'rejected' });
       showToast('تم رفض طلب المندوب', 'warn');
       renderAdminDelegatesPanel(container);
+    }));
+    container.querySelectorAll('.js-del-delete').forEach(b => b.addEventListener('click', async () => {
+      if (!window.confirm('هل أنت متأكد من حذف هذا المندوب؟')) return;
+      await deleteDoc(doc(db, 'delegate_requests', b.dataset.id));
+      showToast('تم حذف المندوب');
+      renderAdminDelegatesPanel(container);
+    }));
+    container.querySelectorAll('.js-del-profile').forEach(b => b.addEventListener('click', () => {
+      const del = items.find(i => i.id === b.dataset.id);
+      if (!del) return;
+      const regs = [
+        ...state.doctors.filter(d => d.registeredByDelegateUid === del.id).map(d => ({ col: 'doctors', id: d.id, type: 'طبيب / عيادة', name: d.clinic || d.name, ts: d.createdAt })),
+        ...state.pharmacies.filter(p => p.registeredByDelegateUid === del.id).map(p => ({ col: 'pharmacies', id: p.id, type: 'صيدلية', name: p.name, ts: p.createdAt }))
+      ];
+      container.innerHTML = `
+        <div class="card-box">
+          <div class="page-head" style="margin-bottom:8px;">
+            <h3 class="section-title" style="margin:0;">ملف المندوب: ${escapeHtml(del.fullName || '-')}</h3>
+            <button type="button" id="backToDelegatesListBtn" class="btn-gold" style="padding:5px 12px; font-size:11.5px;">رجوع</button>
+          </div>
+          <div class="hint-text" style="margin-bottom:10px;">📞 ${escapeHtml(del.phone || '-')} • 📍 ${escapeHtml(del.gov || '-')} - ${escapeHtml(del.district || '-')}</div>
+          ${regs.length === 0 ? `<p class="hint-text">لا توجد تسجيلات لهذا المندوب حتى الآن.</p>` : regs.map(r => {
+            const t = formatArabicTimestamp(r.ts);
+            return `<div class="doc-card" style="padding:10px; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <strong>${escapeHtml(r.name || '-')}</strong>
+                <div class="hint-text" style="margin:3px 0 0;">${escapeHtml(r.type)} • ${t.day} • ${t.time} • ${t.date}</div>
+              </div>
+              <button type="button" class="del-trash-btn js-admin-del-reg" data-col="${r.col}" data-id="${escapeHtml(r.id)}" title="حذف">${TRASH_SVG}</button>
+            </div>`;
+          }).join('')}
+        </div>`;
+      document.getElementById('backToDelegatesListBtn')?.addEventListener('click', () => renderAdminDelegatesPanel(container));
+      container.querySelectorAll('.js-admin-del-reg').forEach(tb => tb.addEventListener('click', async () => {
+        if (!window.confirm('حذف هذا السجل نهائياً؟')) return;
+        await deleteDoc(doc(db, tb.dataset.col, tb.dataset.id));
+        showToast('تم حذف السجل');
+        await refreshAllData();
+        renderAdminDelegatesPanel(container);
+      }));
     }));
   } catch (err) {
     container.innerHTML = `<div class="card-box">تعذر تحميل الطلبات: ${escapeHtml(err.message || err.code || '')}</div>`;
@@ -4650,7 +4953,7 @@ document.addEventListener('click', async ev => {
       state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: curImgs };
       videoAdEngine.syncPlaylist(state.videoAds);
       showToast('تمت إضافة الصورة إلى الإعلانات المتناوبة');
-      renderAdminPanel();
+      renderAdminList();
     } catch (err) {
       showToast('تعذر رفع الصورة: ' + (err.message || err.code || ''), 'error');
     }
@@ -4660,7 +4963,7 @@ document.addEventListener('click', async ev => {
       state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: [] };
       videoAdEngine.syncPlaylist(state.videoAds);
       showToast('تم حذف الصور الإعلانية المتناوبة');
-      renderAdminPanel();
+      renderAdminList();
     } catch (err) {
       showToast('تعذر الحذف: ' + (err.message || err.code || ''), 'error');
     }

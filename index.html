@@ -393,23 +393,19 @@
         </div>
 
         <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
-          <button id="openWalletBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span data-i18n="wallet">💳 محفظتي</span>
+          <button id="openWalletBtn" type="button" class="btn-secondary full-w set-icon-btn">
+            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><circle cx="17" cy="14" r="1.2" fill="currentColor"/></svg><span data-i18n="wallet">محفظتي</span></span>
             <span class="pill-badge" data-i18n="soon">قريباً</span>
           </button>
-          <button id="openHalaVouchersBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span data-i18n="hala_vouchers">🎫 قسائم هلا كودي</span>
+          <button id="openHalaVouchersBtn" type="button" class="btn-secondary full-w set-icon-btn">
+            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg><span data-i18n="hala_vouchers">قسائم هلا كودي</span></span>
           </button>
-          <button id="openLangModalBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span data-i18n="app_language">🌐 لغة التطبيق</span>
+          <button id="openLangModalBtn" type="button" class="btn-secondary full-w set-icon-btn">
+            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span data-i18n="app_language">لغة التطبيق</span></span>
             <strong id="currentLangLabel">العربية</strong>
           </button>
-          <button id="openDelegateRegBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span data-i18n="delegate_reg">🧑‍💼 تسجيل مندوب</span>
-          </button>
-          <button id="openDelegatePanelBtn" type="button" class="btn-primary full-w hidden" style="display:flex; align-items:center; justify-content:space-between;">
-            <span data-i18n="delegate_panel">📋 صفحة المندوب</span>
-            <span class="pill-badge" style="background:#f5cf6e; color:#24040c;">مفعّل</span>
+          <button id="openDelegateRegBtn" type="button" class="btn-secondary full-w set-icon-btn">
+            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M16 14l2 2 4-4"/></svg><span id="delegateBtnLabel" data-i18n="delegate_reg">تسجيل مندوب</span></span>
           </button>
           <div class="pill-toggle-stack">
             <button id="appThemeToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
@@ -454,6 +450,10 @@
           <div id="delegateStatusBox" class="hint-text hidden" style="margin-bottom:10px; font-weight:700;"></div>
           <form id="delegateRegForm" class="form-stack">
             <input id="delFullNameInput" type="text" placeholder="الاسم الثلاثي الحقيقي *" required />
+            <div class="field-group">
+              <label>الصورة الشخصية *</label>
+              <input id="delAvatarInput" type="file" accept="image/*" required />
+            </div>
             <input id="delPhoneInput" type="tel" placeholder="رقم الهاتف *" dir="ltr" required />
             <select id="delGovSelect" required></select>
             <input id="delDistrictInput" type="text" placeholder="القضاء *" required />
@@ -479,7 +479,14 @@
         <div class="card-box" style="display:flex; flex-direction:column; gap:10px;">
           <p class="hint-text" style="margin:0;">جميع البيانات المرسلة من خلالك تصل إلى الإدارة للمراجعة والموافقة ولا تظهر للمستخدمين قبل الموافقة.</p>
           <button id="delAddDoctorBtn" type="button" class="btn-primary full-w">👨‍⚕️ تسجيل طبيب</button>
-          <button id="delAddPharmacyBtn" type="button" class="btn-gold full-w">💊 إظهار الصيدلية داخل هلا بيك</button>
+          <button id="delAddPharmacyBtn" type="button" class="btn-gold full-w">إظهار الصيدلية داخل هلا بيك</button>
+        </div>
+        <div class="card-box" style="margin-top:10px;">
+          <div class="page-head" style="margin-bottom:8px;">
+            <h3 class="section-title" style="margin:0;">سجل تسجيلاتي</h3>
+            <button id="delClearMyLogBtn" type="button" class="btn-danger-soft" style="padding:5px 10px; font-size:11.5px;">محو سجلاتي</button>
+          </div>
+          <div id="delegateMyLogsList"><p class="hint-text">لا توجد تسجيلات بعد.</p></div>
         </div>
       </main>
 
@@ -795,6 +802,26 @@
           <button type="button" data-lang-pick="ar" class="lang-opt-btn"><span>العربية</span><span>AR</span></button>
           <button type="button" data-lang-pick="en" class="lang-opt-btn"><span>English</span><span>EN</span></button>
         </div>
+      </div>
+    </div>
+
+    <!-- نافذة التقييم الحقيقي للأطباء (للمراجعين الفعليين فقط) -->
+    <div id="rateDoctorModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تقييم الطبيب</h3>
+          <button id="closeRateModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="rateDocName" class="summary-box" style="text-align:center; font-weight:800;"></div>
+        <div id="rateStarsRow" class="rate-stars-row" dir="ltr">
+          <button type="button" data-star="1" class="rate-star-btn">★</button>
+          <button type="button" data-star="2" class="rate-star-btn">★</button>
+          <button type="button" data-star="3" class="rate-star-btn">★</button>
+          <button type="button" data-star="4" class="rate-star-btn">★</button>
+          <button type="button" data-star="5" class="rate-star-btn">★</button>
+        </div>
+        <p id="rateHintText" class="hint-text" style="text-align:center; margin:0 0 10px;">التقييم متاح للمراجعين الذين حجزوا وراجعوا الطبيب فعلياً فقط</p>
+        <button id="submitRateBtn" type="submit" class="btn-primary full-w">إرسال التقييم</button>
       </div>
     </div>
 
