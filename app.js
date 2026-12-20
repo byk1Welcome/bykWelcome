@@ -1143,7 +1143,7 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, mySecSnap, ratingsSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, ratingsSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
@@ -1161,7 +1161,7 @@ async function refreshAllData() {
       state.specialtyRequests = spReqSnap ? spReqSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
     }
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
-    state.doctorRatings = ratingsSnap ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
+    state.doctorRatings = ratingsSnap?.docs ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
     state.videoAds = videoAdSnap && videoAdSnap.exists()
       ? { items: videoAdSnap.data().items || [], imageItems: videoAdSnap.data().imageItems || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
       : { items: [], isPaused: false };
@@ -1233,22 +1233,22 @@ function applyTheme(mode) {
 const LANG_KEY = 'halabik_lang_v1';
 const I18N_MAP = {
   ar: {
-    wallet: '💳 محفظتي',
+    wallet: 'محفظتي',
     soon: 'قريباً',
-    hala_vouchers: '🎫 قسائم هلا كودي',
-    app_language: '🌐 لغة التطبيق',
-    delegate_reg: '🧑‍💼 تسجيل مندوب',
-    delegate_panel: '📋 صفحة المندوب',
+    hala_vouchers: 'قسائم هلا كودي',
+    app_language: 'لغة التطبيق',
+    delegate_reg: 'تسجيل مندوب',
+    delegate_panel: 'صفحة المندوب',
     app_mode: 'وضع التطبيق',
     wake_lock: 'سكون التطبيق'
   },
   en: {
-    wallet: '💳 My Wallet',
+    wallet: 'My Wallet',
     soon: 'Soon',
-    hala_vouchers: '🎫 Hala Code Vouchers',
-    app_language: '🌐 App Language',
-    delegate_reg: '🧑‍💼 Delegate Registration',
-    delegate_panel: '📋 Delegate Panel',
+    hala_vouchers: 'Hala Code Vouchers',
+    app_language: 'App Language',
+    delegate_reg: 'Delegate Registration',
+    delegate_panel: 'Delegate Panel',
     app_mode: 'Dark Mode',
     wake_lock: 'Keep Screen Awake'
   }
