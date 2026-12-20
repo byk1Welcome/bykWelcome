@@ -582,18 +582,11 @@ export function renderSecretaryHalaCard() {
   const phoneSvg = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" style="flex-shrink:0;" aria-hidden="true"><path d="M6.6 10.8c1.5 2.9 3.7 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1.1-.3 1.2.4 2.5.6 3.8.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.6.6 3.8.1.4 0 .8-.3 1.1l-2.5 1.9z" fill="#ffffff"/><path d="M14.5 6.5a4.5 4.5 0 0 1 3 3" stroke="#0070f3" stroke-width="2" stroke-linecap="round"/><path d="M14.5 3.5a7.5 7.5 0 0 1 6 6" stroke="#0070f3" stroke-width="2" stroke-linecap="round"/></svg>`;
 
   box.innerHTML = `
-    <div class="hala-sec-card">
-      <div class="doc-name-row">
-        <strong style="color:#7a0e2b;">📞 اتصال مراجع — جاهز للاستقبال</strong>
-        <span class="hala-badge ok">جاهز للاستقبال</span>
-      </div>
-      <p class="hint-text" style="margin:4px 0 10px;">يستطيع المراجعون الاتصال الصوتي المباشر بك مباشرة من داخل صفحة حجز العيادة دون الحاجة إلى إدخال رمز.</p>
-      <button id="toggleHalaNotifBtn" type="button" class="pill-toggle-row ${enabled ? 'is-on' : ''}" aria-pressed="${enabled ? 'true' : 'false'}">
-        <span class="pill-toggle-label">${phoneSvg}<span>تفعيل إشعار المكالمات</span></span>
-        <span class="pill-toggle-divider" aria-hidden="true"></span>
-        <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
-      </button>
-    </div>
+    <button id="toggleHalaNotifBtn" type="button" class="pill-toggle-row ${enabled ? 'is-on' : ''}" aria-pressed="${enabled ? 'true' : 'false'}" style="margin:8px 0;">
+      <span class="pill-toggle-label">${phoneSvg}<span>تفعيل إشعار المكالمات</span></span>
+      <span class="pill-toggle-divider" aria-hidden="true"></span>
+      <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
+    </button>
   `;
   document.getElementById('toggleHalaNotifBtn')?.addEventListener('click', async () => {
     const next = !isSecretaryCallNotifEnabled();

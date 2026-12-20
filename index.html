@@ -127,6 +127,7 @@
               </div>
             </div>
             <video id="homeVideoAdPlayer" class="home-video-ad-player hidden" autoplay muted playsinline preload="metadata" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback"></video>
+            <img id="homeImageAdPlayer" class="home-image-ad-player hidden" alt="إعلان" />
           </div>
         </div>
 
@@ -219,6 +220,18 @@
               <input id="docOpenInput" type="text" value="16:00" placeholder="وقت الفتح (16:00)" required />
               <input id="docCloseInput" type="text" value="21:00" placeholder="وقت الإغلاق (21:00)" required />
               <input id="docFeeInput" type="number" value="25000" placeholder="الكشفية (د.ع)" required />
+            </div>
+            <div class="field-group">
+              <label>أيام الدوام الأسبوعية (البقية تُعتبر عطلة)</label>
+              <div id="docWorkDaysGrid" class="work-days-grid">
+                <label class="work-day-chip"><input type="checkbox" value="السبت" checked /> السبت</label>
+                <label class="work-day-chip"><input type="checkbox" value="الأحد" checked /> الأحد</label>
+                <label class="work-day-chip"><input type="checkbox" value="الاثنين" checked /> الاثنين</label>
+                <label class="work-day-chip"><input type="checkbox" value="الثلاثاء" checked /> الثلاثاء</label>
+                <label class="work-day-chip"><input type="checkbox" value="الأربعاء" checked /> الأربعاء</label>
+                <label class="work-day-chip"><input type="checkbox" value="الخميس" checked /> الخميس</label>
+                <label class="work-day-chip"><input type="checkbox" value="الجمعة" /> الجمعة</label>
+              </div>
             </div>
             <div class="field-group">
               <label>صورة الطبيب الشخصية *</label>
@@ -381,20 +394,31 @@
 
         <div class="card-box" style="display:flex; flex-direction:column; gap:8px;">
           <button id="openWalletBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span>💳 محفظتي</span>
-            <span class="pill-badge">قريباً</span>
+            <span data-i18n="wallet">💳 محفظتي</span>
+            <span class="pill-badge" data-i18n="soon">قريباً</span>
           </button>
           <button id="openHalaVouchersBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
-            <span>🎫 قسائم هلا كودي</span>
+            <span data-i18n="hala_vouchers">🎫 قسائم هلا كودي</span>
+          </button>
+          <button id="openLangModalBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span data-i18n="app_language">🌐 لغة التطبيق</span>
+            <strong id="currentLangLabel">العربية</strong>
+          </button>
+          <button id="openDelegateRegBtn" type="button" class="btn-secondary full-w" style="display:flex; align-items:center; justify-content:space-between;">
+            <span data-i18n="delegate_reg">🧑‍💼 تسجيل مندوب</span>
+          </button>
+          <button id="openDelegatePanelBtn" type="button" class="btn-primary full-w hidden" style="display:flex; align-items:center; justify-content:space-between;">
+            <span data-i18n="delegate_panel">📋 صفحة المندوب</span>
+            <span class="pill-badge" style="background:#f5cf6e; color:#24040c;">مفعّل</span>
           </button>
           <div class="pill-toggle-stack">
-            <button id="darkModeToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
-              <span class="pill-toggle-label">وضع ليلي</span>
+            <button id="appThemeToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
+              <span class="pill-toggle-label" data-i18n="app_mode">وضع التطبيق</span>
               <span class="pill-toggle-divider" aria-hidden="true"></span>
               <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
             </button>
-            <button id="lightModeToggleBtn" type="button" class="pill-toggle-row is-on" aria-pressed="true">
-              <span class="pill-toggle-label">وضع نهاري</span>
+            <button id="wakeLockToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
+              <span class="pill-toggle-label" data-i18n="wake_lock">سكون التطبيق</span>
               <span class="pill-toggle-divider" aria-hidden="true"></span>
               <span class="pill-toggle-switch" aria-hidden="true"><span class="pill-toggle-knob"></span></span>
             </button>
@@ -418,6 +442,45 @@
           <button id="backFromHalaVouchersBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
         </div>
         <div id="walletHalaVouchersBox" class="card-box"></div>
+      </main>
+
+      <!-- تسجيل مندوب -->
+      <main id="viewDelegateReg" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2 data-i18n="delegate_reg">تسجيل مندوب</h2>
+          <button id="backFromDelegateRegBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
+        </div>
+        <div class="card-box">
+          <div id="delegateStatusBox" class="hint-text hidden" style="margin-bottom:10px; font-weight:700;"></div>
+          <form id="delegateRegForm" class="form-stack">
+            <input id="delFullNameInput" type="text" placeholder="الاسم الثلاثي الحقيقي *" required />
+            <input id="delPhoneInput" type="tel" placeholder="رقم الهاتف *" dir="ltr" required />
+            <select id="delGovSelect" required></select>
+            <input id="delDistrictInput" type="text" placeholder="القضاء *" required />
+            <div class="field-group">
+              <label>صورة البطاقة الوطنية — الجهة الأمامية *</label>
+              <input id="delIdFrontInput" type="file" accept="image/*" required />
+            </div>
+            <div class="field-group">
+              <label>صورة البطاقة الوطنية — الجهة الخلفية *</label>
+              <input id="delIdBackInput" type="file" accept="image/*" required />
+            </div>
+            <button id="delSubmitBtn" type="submit" class="btn-primary full-w">إرسال طلب تسجيل مندوب</button>
+          </form>
+        </div>
+      </main>
+
+      <!-- صفحة المندوب (بعد موافقة الإدارة) -->
+      <main id="viewDelegatePanel" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2 data-i18n="delegate_panel">صفحة المندوب</h2>
+          <button id="backFromDelegatePanelBtn" type="button" class="btn-gold">عودة إلى الإعدادات</button>
+        </div>
+        <div class="card-box" style="display:flex; flex-direction:column; gap:10px;">
+          <p class="hint-text" style="margin:0;">جميع البيانات المرسلة من خلالك تصل إلى الإدارة للمراجعة والموافقة ولا تظهر للمستخدمين قبل الموافقة.</p>
+          <button id="delAddDoctorBtn" type="button" class="btn-primary full-w">👨‍⚕️ تسجيل طبيب</button>
+          <button id="delAddPharmacyBtn" type="button" class="btn-gold full-w">💊 إظهار الصيدلية داخل هلا بيك</button>
+        </div>
       </main>
 
       <!-- محفظتي (مستقبلية) -->
@@ -451,6 +514,7 @@
           <button type="button" data-atab="specialties" class="atab-btn">التخصصات الطبية</button>
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
           <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
+          <button type="button" data-atab="delegates" class="atab-btn">المندوبون</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -489,6 +553,10 @@
           <button id="closeGovModalBtn" type="button" class="close-btn">✕</button>
         </div>
         <div id="govGrid" class="gov-grid"></div>
+        <div id="districtStepWrap" class="district-step-wrap hidden">
+          <h4 style="margin:0 0 8px; font-size:13.5px; color:#7a0e2b;">اختر القضاء أو المنطقة (البصرة)</h4>
+          <div id="districtGrid" class="gov-grid"></div>
+        </div>
       </div>
     </div>
 
@@ -520,6 +588,18 @@
               <button id="detectPharmGpsBtn" type="button" class="btn-gold">تحديد موقعي (GPS)</button>
             </div>
             <p id="pharmCoordsPreview" class="hint-text hidden" style="margin:6px 0 0; color:#15803d; font-weight:700;"></p>
+          </div>
+          <div class="field-group" style="margin-bottom:0;">
+            <label>أيام عمل الصيدلية (البقية تُعتبر عطلة)</label>
+            <div id="pharmWorkDaysGrid" class="work-days-grid">
+              <label class="work-day-chip"><input type="checkbox" value="السبت" checked /> السبت</label>
+              <label class="work-day-chip"><input type="checkbox" value="الأحد" checked /> الأحد</label>
+              <label class="work-day-chip"><input type="checkbox" value="الاثنين" checked /> الاثنين</label>
+              <label class="work-day-chip"><input type="checkbox" value="الثلاثاء" checked /> الثلاثاء</label>
+              <label class="work-day-chip"><input type="checkbox" value="الأربعاء" checked /> الأربعاء</label>
+              <label class="work-day-chip"><input type="checkbox" value="الخميس" checked /> الخميس</label>
+              <label class="work-day-chip"><input type="checkbox" value="الجمعة" checked /> الجمعة</label>
+            </div>
           </div>
           <div class="field-group" style="margin-bottom:0;">
             <label>صورة الصيدلية (اختيارية)</label>
@@ -703,6 +783,20 @@
 
 
 
+
+    <!-- نافذة لغة التطبيق -->
+    <div id="langModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3 data-i18n="app_language">لغة التطبيق</h3>
+          <button id="closeLangModalBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">
+          <button type="button" data-lang-pick="ar" class="lang-opt-btn"><span>العربية</span><span>AR</span></button>
+          <button type="button" data-lang-pick="en" class="lang-opt-btn"><span>English</span><span>EN</span></button>
+        </div>
+      </div>
+    </div>
 
   <script type="module" src="app.js"></script>
 </body>

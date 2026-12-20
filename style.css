@@ -1625,8 +1625,8 @@ body.dark-mode .hala-code-display {
   width: 100%;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, #1b2028 0%, #101318 100%);
+  border: 1.5px solid rgba(241, 206, 109, 0.6);
+  background: linear-gradient(135deg, #8c1132 0%, #58071d 100%);
   color: #ffffff;
   font-family: 'Cairo', sans-serif;
   cursor: pointer;
@@ -1891,4 +1891,92 @@ body.dark-mode .hala-call-card,
 .hala-call-card {
   background: linear-gradient(135deg, #5e081f 0%, #23030c 100%) !important;
   border: 1.5px solid #f5cf6e !important;
+}
+
+/* === إضافات الدفعة الجديدة (مفاتيح عنابية، أيام الدوام، المناطق، الإعلانات المصورة) === */
+body.dark-mode .pill-toggle-row {
+  background: linear-gradient(135deg, #54081d 0%, #2a040f 100%) !important;
+  border: 1.5px solid rgba(229, 185, 76, 0.65) !important;
+}
+.work-days-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.work-day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.2px solid rgba(212, 164, 55, 0.55);
+  background: #fbf3ea;
+  color: #5c0920;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+body.dark-mode .work-day-chip {
+  background: #2d0815;
+  color: #f9e6c4;
+  border-color: rgba(229, 185, 76, 0.45);
+}
+.work-day-chip input {
+  width: auto !important;
+  margin: 0 !important;
+  accent-color: #8c1132;
+}
+.schedule-badge-row {
+  margin-top: 5px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(122, 14, 43, 0.06);
+  border: 1px dashed rgba(212, 164, 55, 0.45);
+  font-size: 11px;
+  line-height: 1.6;
+}
+body.dark-mode .schedule-badge-row {
+  background: rgba(245, 207, 110, 0.08);
+  border-color: rgba(229, 185, 76, 0.35);
+  color: #f9e7c2;
+}
+.home-image-ad-player {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.district-step-wrap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(212, 164, 55, 0.45);
+}
+.lang-opt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(212, 164, 55, 0.55);
+  background: #fffaf3;
+  color: #5c0920;
+  font-family: 'Cairo', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.lang-opt-btn.active {
+  background: linear-gradient(135deg, #8c1132 0%, #58071d 100%);
+  color: #fff;
+  border-color: #f5cf6e;
+}
+body.dark-mode .lang-opt-btn {
+  background: #2d0815;
+  color: #f9e6c4;
+}
+body.dark-mode .lang-opt-btn.active {
+  background: linear-gradient(135deg, #f8dc82 0%, #d9a834 100%);
+  color: #24040c;
 }

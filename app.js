@@ -48,6 +48,28 @@ const GOVERNORATES = [
   'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
   'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
 ];
+const BASRA_DISTRICTS = [
+  'الكل', 'صفوان', 'خور الزبير', 'قضاء الزبير', 'أم قصر', 'المدينة', 'گرمة علي',
+  'القرنة', 'القبلة', 'حي المهندسين 1', 'حي المهندسين 2', 'الحيانية', 'أبو الخصيب',
+  'المعقل', 'شط العرب', 'الجزائر', 'التنومة', 'الفاو', 'العشار', 'البصرة القديمة',
+  'العباسية', 'الهارثة', 'الجمهورية الثانية', 'الجمهورية الأولى'
+];
+const ALL_WEEK_DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+function readCheckedDays(gridId) {
+  const g = document.getElementById(gridId);
+  if (!g) return ALL_WEEK_DAYS.slice(0, 6);
+  const vals = Array.from(g.querySelectorAll('input[type="checkbox"]:checked')).map(c => c.value);
+  return vals;
+}
+function formatScheduleHtml(openTime, closeTime, workDays) {
+  const hasDays = Array.isArray(workDays) && workDays.length > 0;
+  const offDays = hasDays ? ALL_WEEK_DAYS.filter(x => !workDays.includes(x)) : [];
+  const daysLine = hasDays
+    ? `<div>📅 أيام العمل: <strong>${escapeHtml(workDays.join('، '))}</strong></div>` +
+      (offDays.length ? `<div>🚫 أيام العطلة: <strong>${escapeHtml(offDays.join('، '))}</strong></div>` : `<div>🚫 أيام العطلة: <strong>لا توجد (يومياً)</strong></div>`)
+    : '';
+  return `<div class="schedule-badge-row"><div>🕒 الدوام: <strong>${escapeHtml(openTime || '-')} – ${escapeHtml(closeTime || '-')}</strong></div>${daysLine}</div>`;
+}
 const SPECIALTIES = ['الكل', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
@@ -322,9 +344,46 @@ const videoAdEngine = {
     try { v.pause(); } catch (_) {}
   },
 
+  imageItems: [],
+  imageIdx: 0,
+  imageTimer: null,
+  syncImageBanner(imgItems, paused) {
+    const wrap = document.getElementById('homeVideoAdWrap');
+    const imgEl = document.getElementById('homeImageAdPlayer');
+    const vEl = this.getPlayer();
+    const covEl = document.getElementById('homeVideoAdCover');
+    if (this.imageTimer) { clearInterval(this.imageTimer); this.imageTimer = null; }
+    this.imageItems = Array.isArray(imgItems) ? imgItems.filter(x => x && x.url) : [];
+    const hasVideo = !paused && this.items.length > 0;
+    const hasImages = !paused && this.imageItems.length > 0;
+    if (!hasVideo && !hasImages) {
+      if (imgEl) imgEl.classList.add('hidden');
+      if (wrap) wrap.classList.add('hidden');
+      return;
+    }
+    if (wrap) wrap.classList.remove('hidden');
+    if (hasVideo) {
+      if (imgEl) imgEl.classList.add('hidden');
+      return;
+    }
+    if (vEl) { vEl.classList.add('hidden'); try { vEl.pause(); } catch (_) {} }
+    if (covEl) covEl.classList.add('hidden');
+    if (imgEl) {
+      this.imageIdx = 0;
+      imgEl.src = this.imageItems[0].url;
+      imgEl.classList.remove('hidden');
+      if (this.imageItems.length >= 2) {
+        this.imageTimer = setInterval(() => {
+          this.imageIdx = (this.imageIdx + 1) % this.imageItems.length;
+          imgEl.src = this.imageItems[this.imageIdx].url;
+        }, 10000);
+      }
+    }
+  },
   syncPlaylist(playlistData) {
     this.init();
     const rawItems = Array.isArray(playlistData?.items) ? playlistData.items : [];
+    const rawImgs = Array.isArray(playlistData?.imageItems) ? playlistData.imageItems : [];
     const sorted = [...rawItems]
       .filter(x => x && x.url)
       .sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -348,8 +407,10 @@ const videoAdEngine = {
         try { v.removeAttribute('src'); v.load(); } catch (_) {}
       }
       this.showCoverOnly();
+      this.syncImageBanner(rawImgs, this.isPaused);
       return;
     }
+    this.syncImageBanner(rawImgs, this.isPaused);
 
     if (this.currentIndex >= this.items.length) {
       this.currentIndex = 0;
@@ -1064,7 +1125,7 @@ async function refreshAllData() {
     }
     state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
     state.videoAds = videoAdSnap && videoAdSnap.exists()
-      ? { items: videoAdSnap.data().items || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
+      ? { items: videoAdSnap.data().items || [], imageItems: videoAdSnap.data().imageItems || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
       : { items: [], isPaused: false };
     videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
@@ -1122,17 +1183,100 @@ const THEME_KEY = 'halabik_theme_v1';
 function applyTheme(mode) {
   const isDark = mode === 'dark';
   document.body.classList.toggle('dark-mode', isDark);
-  const darkBtn = document.getElementById('darkModeToggleBtn');
-  const lightBtn = document.getElementById('lightModeToggleBtn');
-  if (darkBtn) {
-    darkBtn.classList.toggle('is-on', isDark);
-    darkBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
-  }
-  if (lightBtn) {
-    lightBtn.classList.toggle('is-on', !isDark);
-    lightBtn.setAttribute('aria-pressed', !isDark ? 'true' : 'false');
+  const btn = document.getElementById('appThemeToggleBtn');
+  if (btn) {
+    btn.classList.toggle('is-on', isDark);
+    btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
   }
   try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch (_) {}
+}
+
+// === لغة التطبيق (العربية / الإنجليزية) ===
+const LANG_KEY = 'halabik_lang_v1';
+const I18N_MAP = {
+  ar: {
+    wallet: '💳 محفظتي',
+    soon: 'قريباً',
+    hala_vouchers: '🎫 قسائم هلا كودي',
+    app_language: '🌐 لغة التطبيق',
+    delegate_reg: '🧑‍💼 تسجيل مندوب',
+    delegate_panel: '📋 صفحة المندوب',
+    app_mode: 'وضع التطبيق',
+    wake_lock: 'سكون التطبيق'
+  },
+  en: {
+    wallet: '💳 My Wallet',
+    soon: 'Soon',
+    hala_vouchers: '🎫 Hala Code Vouchers',
+    app_language: '🌐 App Language',
+    delegate_reg: '🧑‍💼 Delegate Registration',
+    delegate_panel: '📋 Delegate Panel',
+    app_mode: 'Dark Mode',
+    wake_lock: 'Keep Screen Awake'
+  }
+};
+function applyLanguage(lang) {
+  const l = lang === 'en' ? 'en' : 'ar';
+  state.lang = l;
+  document.documentElement.lang = l;
+  document.documentElement.dir = l === 'en' ? 'ltr' : 'rtl';
+  const lbl = document.getElementById('currentLangLabel');
+  if (lbl) lbl.textContent = l === 'en' ? 'English' : 'العربية';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    if (I18N_MAP[l]?.[key]) el.textContent = I18N_MAP[l][key];
+  });
+  document.querySelectorAll('[data-lang-pick]').forEach(b => {
+    b.classList.toggle('active', b.dataset.langPick === l);
+  });
+  try { localStorage.setItem(LANG_KEY, l); } catch (_) {}
+}
+function initLanguageFromStorage() {
+  let saved = 'ar';
+  try { saved = localStorage.getItem(LANG_KEY) || 'ar'; } catch (_) {}
+  applyLanguage(saved);
+}
+
+// === سكون التطبيق (منع انطفاء الشاشة - Screen Wake Lock API) ===
+const WAKE_LOCK_KEY = 'halabik_wakelock_v1';
+let wakeLockSentinel = null;
+function updateWakeLockBtnUI(on) {
+  const btn = document.getElementById('wakeLockToggleBtn');
+  if (!btn) return;
+  btn.classList.toggle('is-on', Boolean(on));
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+async function acquireWakeLockIfEnabled() {
+  let enabled = false;
+  try { enabled = localStorage.getItem(WAKE_LOCK_KEY) === '1'; } catch (_) {}
+  updateWakeLockBtnUI(enabled);
+  if (!enabled || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  try {
+    if (wakeLockSentinel) { try { await wakeLockSentinel.release(); } catch (_) {} }
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+  } catch (_) {}
+}
+async function toggleWakeLock() {
+  let enabled = false;
+  try { enabled = localStorage.getItem(WAKE_LOCK_KEY) === '1'; } catch (_) {}
+  const next = !enabled;
+  try { localStorage.setItem(WAKE_LOCK_KEY, next ? '1' : '0'); } catch (_) {}
+  updateWakeLockBtnUI(next);
+  if (next) {
+    if (!('wakeLock' in navigator)) {
+      showToast('متصفح هذا الجهاز لا يدعم منع انطفاء الشاشة تلقائياً', 'warn');
+      return;
+    }
+    await acquireWakeLockIfEnabled();
+    showToast('تم تفعيل سكون التطبيق — ستبقى الشاشة مضاءة أثناء استخدامك للتطبيق');
+  } else {
+    if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch (_) {}
+      wakeLockSentinel = null;
+    }
+    showToast('تم إيقاف ميزة سكون التطبيق');
+  }
 }
 
 function initThemeFromStorage() {
@@ -1262,7 +1406,7 @@ function buildDoctorCardHtml(d) {
         </div>
       </div>
       <div class="doc-details">
-        <div>🕒 أوقات الدوام: ${escapeHtml(d.openTime)} – ${escapeHtml(d.closeTime)}</div>
+        ${formatScheduleHtml(d.openTime, d.closeTime, d.workDays)}
         <div>📍 العنوان: ${escapeHtml(d.gov)} - ${escapeHtml(d.district)} - ${escapeHtml(d.neighborhood)}</div>
         ${!isCrossGov && d.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${escapeHtml(d.phone)}</strong></div>` : ''}
         ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;">${renderMapActionButtons(d, d.clinic || d.name, true)}</div>` : ''}
@@ -1336,7 +1480,7 @@ function matchesHomeSpecialtyChip(d, activeChip) {
 }
 
 function renderDoctors() {
-  document.getElementById('activeGovTitle').textContent = state.activeGov;
+  document.getElementById('activeGovTitle').textContent = (state.activeGov === 'البصرة' && state.activeDistrict && state.activeDistrict !== 'الكل') ? `${state.activeGov} — ${state.activeDistrict}` : state.activeGov;
   document.getElementById('govLabelCount').textContent = state.activeGov;
   document.getElementById('pharmGovLabel').textContent = state.activeGov;
 
@@ -1344,6 +1488,7 @@ function renderDoctors() {
   const approvedList = state.doctors
     .filter(d => d.status === 'approved' && d.isActive === true)
     .filter(d => d.gov === state.activeGov)
+    .filter(d => !state.activeDistrict || state.activeDistrict === 'الكل' || (d.district || '').includes(state.activeDistrict))
     .filter(d => matchesHomeSpecialtyChip(d, state.activeSpecialty))
     .filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.clinic || '').toLowerCase().includes(q) || (d.district || '').toLowerCase().includes(q) || (d.specialty || '').toLowerCase().includes(q) || (d.subSpecialtyNames || '').toLowerCase().includes(q));
 
@@ -1357,8 +1502,8 @@ function renderDoctors() {
         <svg viewBox="0 0 360 150" width="100%" height="140" preserveAspectRatio="none">
           <defs>
             <linearGradient id="luxEm" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#033534"/>
-              <stop offset="100%" stop-color="#0d7a78"/>
+              <stop offset="0%" stop-color="#4a071a"/>
+              <stop offset="100%" stop-color="#8e1233"/>
             </linearGradient>
             <linearGradient id="luxGd" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stop-color="#b5891b"/>
@@ -1507,7 +1652,7 @@ function renderPharmacies() {
         </div>
         <div class="doc-details">
           <div>📍 الحي: ${p.neighborhood} • أقرب شارع: ${p.street}</div>
-          <div>🕒 ساعات العمل الإرشادية: ${p.openTime} – ${p.closeTime}</div>
+          ${formatScheduleHtml(p.openTime, p.closeTime, p.workDays)}
         </div>
         <div class="doc-footer" style="flex-wrap:wrap; gap:8px;">
           ${renderMapActionButtons(p, p.name, false)}
@@ -2890,6 +3035,9 @@ function renderAdminList() {
   } else if (state.adminTab === 'hala_code') {
     renderAdminHalaCodePanel(el);
     return;
+  } else if (state.adminTab === 'delegates') {
+    renderAdminDelegatesPanel(el);
+    return;
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -2914,6 +3062,17 @@ function renderAdminList() {
         <div class="page-head" style="margin-bottom:6px;">
           <h3 class="section-title" style="margin:0;">إعلانات الفيديو (الصفحة الرئيسية 3:1)</h3>
           <span class="pill-badge">${(state.videoAds?.items || []).length} فيديو</span>
+        </div>
+        <div style="margin:10px 0; padding:10px; border-radius:12px; border:1px dashed rgba(212,164,55,0.55);">
+          <strong style="display:block; font-size:12.5px; margin-bottom:6px;">🖼️ إعلانات مصوّرة متناوبة (تتغير كل 10 ثوانٍ)</strong>
+          <p class="hint-text" style="margin:0 0 6px;">صورة واحدة = ثابتة • صورتان أو أكثر = تناوب كل 10 ثوانٍ • بدون فيديو أو صور = إخفاء البانر.</p>
+          <input id="adminBannerImgInput" type="file" accept="image/*" />
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <button id="publishBannerImgBtn" type="button" class="btn-gold" style="flex:1;">إضافة صورة للبانر</button>
+            ${(state.videoAds?.imageItems || []).length ? `<button id="clearBannerImgsBtn" type="button" class="btn-danger-soft">حذف الصور (${(state.videoAds?.imageItems || []).length})</button>` : ''}
+          </div>
+        </div>
+        <div class="hidden">
         </div>
         <p class="hint-text">تعمل الفيديوهات تلقائياً بالتسلسل وبشكل دائري. عند إيقافها أو عدم وجود فيديو تظهر صورة الغلاف «هلا بيك».</p>
 
@@ -3423,7 +3582,7 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDelegateReg', 'viewDelegatePanel', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
   const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers'];
@@ -3450,8 +3609,67 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   populateSelects();
 
-  document.getElementById('darkModeToggleBtn')?.addEventListener('click', () => applyTheme('dark'));
-  document.getElementById('lightModeToggleBtn')?.addEventListener('click', () => applyTheme('light'));
+  initLanguageFromStorage();
+  acquireWakeLockIfEnabled();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') acquireWakeLockIfEnabled();
+  });
+  document.getElementById('appThemeToggleBtn')?.addEventListener('click', () => {
+    const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+    applyTheme(next);
+  });
+  document.getElementById('wakeLockToggleBtn')?.addEventListener('click', toggleWakeLock);
+  document.getElementById('openLangModalBtn')?.addEventListener('click', () => openModal('langModal'));
+  document.getElementById('closeLangModalBtn')?.addEventListener('click', () => closeModal('langModal'));
+  document.querySelectorAll('[data-lang-pick]').forEach(b => {
+    b.addEventListener('click', () => {
+      applyLanguage(b.dataset.langPick);
+      closeModal('langModal');
+      showToast(b.dataset.langPick === 'en' ? 'Language switched to English' : 'تم تحويل لغة التطبيق إلى العربية');
+    });
+  });
+  document.getElementById('openDelegateRegBtn')?.addEventListener('click', async () => {
+    const sel = document.getElementById('delGovSelect');
+    if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
+    switchTab('viewDelegateReg');
+    await checkMyDelegateStatus();
+  });
+  document.getElementById('backFromDelegateRegBtn')?.addEventListener('click', () => switchTab('viewSettings'));
+  document.getElementById('openDelegatePanelBtn')?.addEventListener('click', () => switchTab('viewDelegatePanel'));
+  document.getElementById('backFromDelegatePanelBtn')?.addEventListener('click', () => switchTab('viewSettings'));
+  document.getElementById('delAddDoctorBtn')?.addEventListener('click', () => switchTab('viewDoctorReg'));
+  document.getElementById('delAddPharmacyBtn')?.addEventListener('click', () => openModal('pharmacyModal'));
+  document.getElementById('delegateRegForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const f1 = document.getElementById('delIdFrontInput')?.files?.[0];
+    const f2 = document.getElementById('delIdBackInput')?.files?.[0];
+    if (!f1 || !f2) { showToast('يرجى إرفاق صورتي البطاقة الوطنية الأمامية والخلفية', 'error'); return; }
+    const btn = document.getElementById('delSubmitBtn');
+    if (btn) btn.disabled = true;
+    try {
+      showToast('جاري رفع البطاقة الوطنية وإرسال الطلب...');
+      const frontUrl = await compressImageFile(f1, 900, 0.8);
+      const backUrl = await compressImageFile(f2, 900, 0.8);
+      await setDoc(doc(db, 'delegate_requests', state.user.uid), {
+        userId: state.user.uid,
+        fullName: document.getElementById('delFullNameInput').value.trim(),
+        phone: normalizePhone(document.getElementById('delPhoneInput').value),
+        gov: document.getElementById('delGovSelect').value,
+        district: document.getElementById('delDistrictInput').value.trim(),
+        idFrontUrl: frontUrl,
+        idBackUrl: backUrl,
+        status: 'pending',
+        createdAt: serverTimestamp()
+      });
+      showToast('تم إرسال طلب تسجيل المندوب بنجاح؛ بانتظار موافقة الإدارة');
+      await checkMyDelegateStatus();
+    } catch (err) {
+      showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
   document.getElementById('openWalletBtn')?.addEventListener('click', () => switchTab('viewWallet'));
   document.getElementById('openHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewHalaVouchers'));
   document.getElementById('backFromHalaVouchersBtn')?.addEventListener('click', () => switchTab('viewSettings'));
@@ -3624,15 +3842,39 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('searchPharmacyInput').addEventListener('input', e => { state.pharmSearchQuery = e.target.value; renderPharmacies(); });
 
   const govModal = document.getElementById('govModal');
-  const openGovPicker = () => {
-    document.getElementById('govGrid').innerHTML = GOVERNORATES.map(g =>
-      `<button type="button" data-gov="${g}" class="gov-pick-btn ${g === state.activeGov ? 'active' : ''}">${g}</button>`
+  const renderBasraDistrictsStep = () => {
+    const wrap = document.getElementById('districtStepWrap');
+    const grid = document.getElementById('districtGrid');
+    if (!wrap || !grid) return;
+    wrap.classList.remove('hidden');
+    grid.innerHTML = BASRA_DISTRICTS.map(dist =>
+      `<button type="button" data-district="${escapeHtml(dist)}" class="gov-pick-btn ${dist === (state.activeDistrict || 'الكل') ? 'active' : ''}">${escapeHtml(dist)}</button>`
     ).join('');
-    document.querySelectorAll('.gov-pick-btn').forEach(b => b.addEventListener('click', () => {
-      state.activeGov = b.dataset.gov;
+    grid.querySelectorAll('[data-district]').forEach(dbtn => dbtn.addEventListener('click', () => {
+      state.activeDistrict = dbtn.dataset.district;
       closeModal('govModal');
       renderDoctors();
       renderPharmacies();
+    }));
+  };
+  const openGovPicker = () => {
+    const wrap = document.getElementById('districtStepWrap');
+    if (wrap) wrap.classList.toggle('hidden', state.activeGov !== 'البصرة');
+    if (state.activeGov === 'البصرة') renderBasraDistrictsStep();
+    document.getElementById('govGrid').innerHTML = GOVERNORATES.map(g =>
+      `<button type="button" data-gov="${g}" class="gov-pick-btn ${g === state.activeGov ? 'active' : ''}">${g}</button>`
+    ).join('');
+    document.querySelectorAll('.gov-pick-btn[data-gov]').forEach(b => b.addEventListener('click', () => {
+      state.activeGov = b.dataset.gov;
+      state.activeDistrict = 'الكل';
+      if (state.activeGov === 'البصرة') {
+        renderBasraDistrictsStep();
+        document.querySelectorAll('.gov-pick-btn[data-gov]').forEach(x => x.classList.toggle('active', x.dataset.gov === 'البصرة'));
+      } else {
+        closeModal('govModal');
+        renderDoctors();
+        renderPharmacies();
+      }
     }));
     openModal('govModal');
   };
@@ -3725,6 +3967,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         street: document.getElementById('pharmStreetInput').value.trim(),
         openTime: document.getElementById('pharmOpenInput').value.trim(),
         closeTime: document.getElementById('pharmCloseInput').value.trim(),
+        workDays: readCheckedDays('pharmWorkDaysGrid'),
+        offDays: ALL_WEEK_DAYS.filter(x => !readCheckedDays('pharmWorkDaysGrid').includes(x)),
         location: document.getElementById('pharmLocationInput').value.trim(),
         lat: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lat ?? null,
         lng: (state.tempPharmCoords || parseLatLng(document.getElementById('pharmLocationInput').value))?.lng ?? null,
@@ -3897,6 +4141,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         gov: document.getElementById('docGovInput').value,
         district: document.getElementById('docDistrictInput').value.trim(),
         neighborhood: document.getElementById('docNeighborhoodInput').value.trim(),
+        workDays: readCheckedDays('docWorkDaysGrid'),
+        offDays: ALL_WEEK_DAYS.filter(x => !readCheckedDays('docWorkDaysGrid').includes(x)),
         openTime: document.getElementById('docOpenInput').value.trim(),
         closeTime: document.getElementById('docCloseInput').value.trim(),
         fee: parseInt(document.getElementById('docFeeInput').value, 10) || 25000,
@@ -4318,4 +4564,105 @@ document.addEventListener('DOMContentLoaded', async () => {
   getRedirectResult(auth)
     .then(redir => { if (redir?.user) handleSignedInUser(redir.user); })
     .catch(err => { if (err?.code) { logSecurityAudit('login_failed', 'auth', 'google_redirect', '', err.code); showToast(err.code || err.message, 'warn'); } });
+});
+
+// === وظائف المندوبين وإدارة البانر المصوّر المتناوب ===
+async function checkMyDelegateStatus() {
+  if (!state.user?.uid) return;
+  try {
+    const snap = await getDoc(doc(db, 'delegate_requests', state.user.uid)).catch(() => null);
+    const data = snap && snap.exists() ? snap.data() : null;
+    const panelBtn = document.getElementById('openDelegatePanelBtn');
+    const stBox = document.getElementById('delegateStatusBox');
+    const form = document.getElementById('delegateRegForm');
+    if (panelBtn) panelBtn.classList.toggle('hidden', data?.status !== 'approved');
+    if (stBox) {
+      if (!data) {
+        stBox.classList.add('hidden');
+      } else {
+        stBox.classList.remove('hidden');
+        stBox.textContent = data.status === 'approved'
+          ? '✓ تم اعتمادك كمندوب — يمكنك الدخول إلى صفحة المندوب من الإعدادات.'
+          : data.status === 'rejected'
+            ? 'تم رفض طلبك السابق. يمكنك إعادة الإرسال ببيانات محدثة.'
+            : '⏳ طلبك قيد مراجعة الإدارة حالياً.';
+      }
+    }
+    if (form && data?.status === 'approved') form.classList.add('hidden');
+    else if (form) form.classList.remove('hidden');
+  } catch (_) {}
+}
+
+async function renderAdminDelegatesPanel(container) {
+  if (!container || !isAdminUser()) return;
+  container.innerHTML = `<div class="card-box" style="text-align:center;"><p class="hint-text">جاري تحميل طلبات المندوبين...</p></div>`;
+  try {
+    const snap = await getDocs(collection(db, 'delegate_requests'));
+    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!items.length) {
+      container.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد طلبات مندوبين حالياً.</div>`;
+      return;
+    }
+    container.innerHTML = items.map(x => `
+      <div class="doc-card" style="padding:12px; margin-bottom:10px;">
+        <div class="doc-name-row">
+          <strong>${escapeHtml(x.fullName || '-')}</strong>
+          <span class="status-pill ${x.status === 'approved' ? 'open' : x.status === 'rejected' ? 'closed' : 'pending'}">
+            ${x.status === 'approved' ? 'معتمد' : x.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
+          </span>
+        </div>
+        <div class="hint-text" style="margin:4px 0;">📞 ${escapeHtml(x.phone || '-')} • 📍 ${escapeHtml(x.gov || '-')} - ${escapeHtml(x.district || '-')}</div>
+        <div style="display:flex; gap:6px; margin:8px 0;">
+          ${x.idFrontUrl ? `<img src="${x.idFrontUrl}" style="width:48%; height:90px; object-fit:cover; border-radius:8px;" alt="الجهة الأمامية" />` : ''}
+          ${x.idBackUrl ? `<img src="${x.idBackUrl}" style="width:48%; height:90px; object-fit:cover; border-radius:8px;" alt="الجهة الخلفية" />` : ''}
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-book js-del-approve" data-id="${escapeHtml(x.id)}" style="flex:1;">موافقة وتفعيل</button>
+          <button type="button" class="btn-danger-soft js-del-reject" data-id="${escapeHtml(x.id)}" style="flex:1;">رفض</button>
+        </div>
+      </div>
+    `).join('');
+    container.querySelectorAll('.js-del-approve').forEach(b => b.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'delegate_requests', b.dataset.id), { status: 'approved' });
+      showToast('تم اعتماد المندوب وتفعيل صفحته');
+      renderAdminDelegatesPanel(container);
+    }));
+    container.querySelectorAll('.js-del-reject').forEach(b => b.addEventListener('click', async () => {
+      await updateDoc(doc(db, 'delegate_requests', b.dataset.id), { status: 'rejected' });
+      showToast('تم رفض طلب المندوب', 'warn');
+      renderAdminDelegatesPanel(container);
+    }));
+  } catch (err) {
+    container.innerHTML = `<div class="card-box">تعذر تحميل الطلبات: ${escapeHtml(err.message || err.code || '')}</div>`;
+  }
+}
+
+document.addEventListener('click', async ev => {
+  if (ev.target?.id === 'publishBannerImgBtn') {
+    const inp = document.getElementById('adminBannerImgInput');
+    const file = inp?.files?.[0];
+    if (!file) { showToast('اختر صورة أولاً', 'error'); return; }
+    try {
+      const url = await compressImageFile(file, 1080, 0.82);
+      const curImgs = Array.isArray(state.videoAds?.imageItems) ? [...state.videoAds.imageItems] : [];
+      curImgs.push({ id: 'img_' + Date.now(), url, createdAt: Date.now() });
+      await setDoc(doc(db, 'app_ads', 'video_playlist'), { imageItems: curImgs }, { merge: true });
+      state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: curImgs };
+      videoAdEngine.syncPlaylist(state.videoAds);
+      showToast('تمت إضافة الصورة إلى الإعلانات المتناوبة');
+      renderAdminPanel();
+    } catch (err) {
+      showToast('تعذر رفع الصورة: ' + (err.message || err.code || ''), 'error');
+    }
+  } else if (ev.target?.id === 'clearBannerImgsBtn') {
+    try {
+      await setDoc(doc(db, 'app_ads', 'video_playlist'), { imageItems: [] }, { merge: true });
+      state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: [] };
+      videoAdEngine.syncPlaylist(state.videoAds);
+      showToast('تم حذف الصور الإعلانية المتناوبة');
+      renderAdminPanel();
+    } catch (err) {
+      showToast('تعذر الحذف: ' + (err.message || err.code || ''), 'error');
+    }
+  }
 });
