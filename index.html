@@ -131,11 +131,31 @@
           </div>
         </div>
 
+        <!-- بانر الصور الإعلانية المتناوبة المستقل عن الفيديو (3:1) -->
+        <div id="homeBannerCarouselWrap" class="home-banner-carousel-wrap hidden">
+          <div class="home-banner-carousel-frame">
+            <img id="homeBannerImgEl" class="home-banner-img" alt="إعلان مصوّر" />
+            <span id="homeBannerCounter" class="home-banner-counter">1 / 1</span>
+          </div>
+          <div id="homeBannerDots" class="home-banner-dots"></div>
+        </div>
+
         <div id="specialtyChips" class="chips-row"></div>
 
         <div class="list-meta">
           <span>أطباء محافظة <strong id="govLabelCount">البصرة</strong></span>
         </div>
+
+        <!-- قسم الأطباء المميزون (متحرك أفقياً - الاسم والصورة فقط) -->
+        <section id="featuredDoctorsCarouselWrap" class="featured-docs-wrap hidden" aria-label="الأطباء المميزون">
+          <div class="featured-docs-head">
+            <span class="featured-star-badge" aria-hidden="true">★</span>
+            <h3 class="featured-docs-title">الأطباء المميزون</h3>
+          </div>
+          <div class="featured-docs-scroller">
+            <div id="featuredDoctorsTrack" class="featured-docs-track"></div>
+          </div>
+        </section>
 
         <div id="doctorsList" class="cards-stack"></div>
       </main>
@@ -254,17 +274,19 @@
                 <label class="pay-option vip-option">
                   <input type="radio" name="docPlan" value="vip" />
                   <div>
-                    <div>التسجيل المميز VIP <span class="vip-badge-inline">VIP</span></div>
-                    <span class="hint-text" style="margin:0;">ظهور دائم ومميز في مقدمة قائمة الأطباء</span>
+                    <div>الأطباء المميزون <span class="vip-badge-inline">قريباً</span></div>
+                    <span class="hint-text" style="margin:0;">اشتراك مدفوع (100,000 د.ع) — ظهور متحرك أعلى القائمة، علامة توثيق، سيرة ذاتية، اتصال وواتساب مباشر واتصال هلا كودي مجاني. (التسجيل المجاني للأطباء يتم عبر المندوب)</span>
                   </div>
                 </label>
               </div>
             </div>
             <div id="docVipGpsBox" class="field-group hidden" style="background:#fffdf5; border:1.5px solid #d4af37; border-radius:14px; padding:12px;">
-              <label>الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لمشتركي VIP) *</label>
-              <button id="detectDocGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">📍 تحديد موقع العيادة تلقائياً (GPS)</button>
+              <label>الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لمشتركي الأطباء المميزين) *</label>
+              <button id="detectDocGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">تحديد موقع العيادة تلقائياً (GPS)</button>
               <input id="docLocationInput" type="text" placeholder="أو الصق إحداثيات/رابط خرائط Google (مثال: 30.5085, 47.7804)" dir="ltr" />
               <p id="docCoordsPreview" class="hint-text hidden" style="margin:6px 0 0; color:#15803d; font-weight:700;"></p>
+              <label style="margin-top:8px;">السيرة الذاتية للطبيب (اختياري)</label>
+              <textarea id="docBioInput" rows="3" placeholder="نبذة مختصرة عن خبرات الطبيب وشهاداته وخدماته..."></textarea>
             </div>
             <button id="docSubmitBtn" type="submit" class="btn-primary">إرسال طلب التسجيل</button>
           </form>
@@ -363,10 +385,10 @@
             <span class="more-item-title">المستشفيات</span>
             <span class="more-item-sub">دليل المستشفيات القريبة</span>
           </button>
-          <button id="moreMyDoctorBtn" type="button" data-more-tab="viewDoctorReg" class="more-item-card hidden">
+          <button id="moreDoctorRegBtn" type="button" data-more-tab="viewDoctorReg" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg></span>
-            <span class="more-item-title">ملفي الطبي</span>
-            <span class="more-item-sub">إدارة بيانات العيادة والسكرتير</span>
+            <span id="moreDoctorRegTitle" class="more-item-title">تسجيل طبيب</span>
+            <span id="moreDoctorRegSub" class="more-item-sub">الأطباء المميزون والاشتراك</span>
           </button>
           <button type="button" data-more-tab="viewAccount" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.8 3.6-6 8-6s8 2.2 8 6"/></svg></span>
@@ -522,6 +544,7 @@
           <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
           <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
           <button type="button" data-atab="delegates" class="atab-btn">المندوبون</button>
+          <button type="button" data-atab="issues" class="atab-btn">بلاغات الأطباء</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -541,7 +564,7 @@
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="12" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/></svg></span>
           <span>حجوزاتي</span>
         </button>
-        <button id="navDoctorTab" data-tab="viewDoctorReg" class="nav-btn">
+        <button id="navDoctorTab" data-tab="viewSecretary" class="nav-btn hidden">
           <span id="navDoctorIco" class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg></span>
           <span id="navDoctorLabel">تسجيل طبيب</span>
         </button>
@@ -822,6 +845,45 @@
         </div>
         <p id="rateHintText" class="hint-text" style="text-align:center; margin:0 0 10px;">التقييم متاح للمراجعين الذين حجزوا وراجعوا الطبيب فعلياً فقط</p>
         <button id="submitRateBtn" type="submit" class="btn-primary full-w">إرسال التقييم</button>
+      </div>
+    </div>
+
+    <!-- الملف الشخصي العام للأطباء المميزين -->
+    <div id="featuredDoctorProfileModal" class="modal-backdrop hidden">
+      <div class="modal-sheet featured-profile-sheet">
+        <div class="modal-head">
+          <h3>ملف الطبيب المميز</h3>
+          <button id="closeFeaturedProfileBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="featuredProfileBody"></div>
+      </div>
+    </div>
+
+    <!-- نافذة الإبلاغ عن مشكلة (للأطباء المميزين) -->
+    <div id="doctorIssueModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>للإبلاغ عن مشكلة</h3>
+          <button id="closeDoctorIssueBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <div id="issueDocNameBox" class="summary-box" style="font-weight:800; text-align:center;"></div>
+        <form id="doctorIssueForm" class="form-stack">
+          <div class="field-group">
+            <label>نوع المشكلة *</label>
+            <select id="issueTypeSelect" required>
+              <option value="معلومات العيادة غير صحيحة">معلومات العيادة غير صحيحة</option>
+              <option value="رقم الهاتف أو الواتساب لا يعمل">رقم الهاتف أو الواتساب لا يعمل</option>
+              <option value="موقع العيادة غير دقيق">موقع العيادة غير دقيق</option>
+              <option value="مشكلة في الحجز أو التعامل">مشكلة في الحجز أو التعامل</option>
+              <option value="مشكلة أخرى">مشكلة أخرى</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>تفاصيل المشكلة *</label>
+            <textarea id="issueDetailsInput" rows="3" placeholder="اكتب وصفاً مختصراً للمشكلة ليتم مراجعتها من الإدارة..." required></textarea>
+          </div>
+          <button id="submitIssueBtn" type="submit" class="btn-primary full-w">إرسال البلاغ للإدارة</button>
+        </form>
       </div>
     </div>
 

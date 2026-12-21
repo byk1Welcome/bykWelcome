@@ -2022,3 +2022,335 @@ body.dark-mode .del-group-title {
   color: #dc2626;
   cursor: pointer;
 }
+
+
+/* ===== بانر الصور الإعلانية المتناوبة المستقل ===== */
+.home-banner-carousel-wrap {
+  margin: 0 12px 10px;
+}
+.home-banner-carousel-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1.5px solid rgba(212, 164, 55, 0.55);
+  background: #16040a;
+  box-shadow: 0 6px 18px rgba(74, 7, 26, 0.16);
+}
+.home-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.35s ease;
+}
+.home-banner-counter {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(22, 4, 10, 0.72);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  direction: ltr;
+  backdrop-filter: blur(4px);
+}
+.home-banner-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.home-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: rgba(122, 14, 43, 0.25);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+.home-banner-dot.active {
+  width: 22px;
+  background: #7a0e2b;
+}
+body.dark-mode .home-banner-dot {
+  background: rgba(245, 207, 110, 0.28);
+}
+body.dark-mode .home-banner-dot.active {
+  background: #f5cf6e;
+}
+
+/* ===== قسم الأطباء المميزون (متحرك أفقياً - الاسم والصورة فقط) ===== */
+.featured-docs-wrap {
+  margin: 4px 12px 12px;
+  padding: 10px 8px 12px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(122, 14, 43, 0.06), rgba(212, 164, 55, 0.1));
+  border: 1.5px solid rgba(122, 14, 43, 0.22);
+}
+body.dark-mode .featured-docs-wrap {
+  background: linear-gradient(135deg, rgba(74, 7, 26, 0.55), rgba(229, 185, 76, 0.08));
+  border-color: rgba(229, 185, 76, 0.35);
+}
+.featured-docs-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px 8px;
+}
+.featured-star-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #d4a437, #f5cf6e);
+  color: #4a071a;
+  font-size: 14px;
+  font-weight: 900;
+  box-shadow: 0 2px 8px rgba(212, 164, 55, 0.4);
+}
+.featured-docs-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #7a0e2b;
+}
+body.dark-mode .featured-docs-title {
+  color: #f8dc82;
+}
+.featured-docs-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.featured-docs-scroller::-webkit-scrollbar {
+  display: none;
+}
+.featured-docs-track {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  padding: 4px 2px 2px;
+}
+.featured-docs-track.is-animating {
+  animation: halaFeaturedMarquee 26s linear infinite;
+}
+.featured-docs-scroller:hover .featured-docs-track.is-animating,
+.featured-docs-scroller:active .featured-docs-track.is-animating {
+  animation-play-state: paused;
+}
+@keyframes halaFeaturedMarquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(50%); }
+}
+.featured-doc-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 92px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  cursor: pointer;
+}
+.featured-doc-ring {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  padding: 3px;
+  background: linear-gradient(135deg, #7a0e2b, #a81c42, #7a0e2b);
+  box-shadow: 0 4px 12px rgba(122, 14, 43, 0.28);
+}
+body.dark-mode .featured-doc-ring {
+  background: linear-gradient(135deg, #b51f49, #f5cf6e, #7a0e2b);
+}
+.featured-doc-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 2.5px solid #fbf6ef;
+  background: #fff;
+}
+body.dark-mode .featured-doc-ring img {
+  border-color: #2a0814;
+}
+.featured-doc-mini-star {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d4a437, #f5cf6e);
+  color: #4a071a;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fbf6ef;
+}
+.featured-doc-name {
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #3d0917;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+body.dark-mode .featured-doc-name {
+  color: #f8dc82;
+}
+
+/* ===== الملف الشخصي العام للأطباء المميزين ===== */
+.featured-profile-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 0 12px;
+}
+.featured-profile-ring {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  padding: 4px;
+  background: linear-gradient(135deg, #7a0e2b, #b51f49, #7a0e2b);
+  box-shadow: 0 6px 20px rgba(122, 14, 43, 0.35);
+}
+.featured-profile-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid #fbf6ef;
+  background: #fff;
+}
+.featured-profile-name-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.featured-profile-name {
+  font-size: 18px;
+  font-weight: 900;
+  color: #54061b;
+  margin: 0;
+}
+body.dark-mode .featured-profile-name {
+  color: #f8dc82;
+}
+.verified-blue-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.featured-contact-row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.btn-fp-whatsapp {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #22c55e;
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+  font-weight: 800;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+body.dark-mode .btn-fp-whatsapp {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.16);
+}
+.btn-fp-call {
+  flex: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+  color: #1e3a8a;
+  font-weight: 800;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  direction: ltr;
+}
+body.dark-mode .btn-fp-call {
+  color: #bfdbfe;
+  background: rgba(59, 130, 246, 0.18);
+}
+.featured-bio-box {
+  background: rgba(122, 14, 43, 0.05);
+  border: 1px solid rgba(122, 14, 43, 0.18);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: right;
+}
+body.dark-mode .featured-bio-box {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(229, 185, 76, 0.25);
+}
+.featured-loc-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 164, 55, 0.4);
+  font-size: 12.5px;
+}
+.btn-report-issue {
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.07);
+  color: #b91c1c;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+body.dark-mode .btn-report-issue {
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.14);
+}

@@ -54,17 +54,6 @@ const BASRA_GROUPS = [
     'قضاء البصرة', 'قضاء أبي الخصيب', 'قضاء الزبير', 'قضاء القرنة', 'قضاء الفاو',
     'قضاء شط العرب', 'قضاء المدينة', 'قضاء الهارثة', 'قضاء الدير', 'قضاء الصادق (طلحة)',
     'قضاء سفوان', 'قضاء عز الدين سليم (الهوير)', 'قضاء أم قصر'
-  ]},
-  { title: 'النواحي', items: [
-    'ناحية السيبة', 'ناحية الخور', 'ناحية الثغر', 'ناحية النشوة', 'ناحية الشافي', 'ناحية المصطفى (الزوين)'
-  ]},
-  { title: 'مناطق ومواقع معروفة', items: [
-    'كرمة علي', 'النجيبية', 'المعقل', 'العشار', 'الجزائر', 'البراضعية', 'مناوي باشا',
-    'الجمهورية', 'القبلة', 'خمسة ميل', 'حي الحسين', 'حي الخليج العربي', 'التنومة',
-    'أبو فلوس', 'السيبة', 'خور الزبير', 'أم قصر', 'سفوان', 'البرجسية', 'الرميلة',
-    'الشعيبة', 'خور الهارثة', 'الهارثة', 'الهوير', 'النشوة', 'الثغر', 'الدير',
-    'المدينة', 'الشرش', 'الفاو', 'رأس البيشة', 'القرنة', 'الشافي', 'الزوين',
-    'خور عبد الله', 'جزيرة أم الرصاص', 'أبو الخصيب', 'حمدان', 'السيحان'
   ]}
 ];
 function normalizePlaceName(s) {
@@ -87,6 +76,58 @@ function matchesSelectedDistrict(docObj, selectedDistrict) {
   const nNorm = normalizePlaceName(docObj.neighborhood);
   return dNorm.includes(target) || target.includes(dNorm && dNorm.length > 2 ? dNorm : '__none__') || nNorm.includes(target);
 }
+
+const bannerCarouselEngine = {
+  items: [],
+  idx: 0,
+  timer: null,
+  render() {
+    const wrap = document.getElementById('homeBannerCarouselWrap');
+    const imgEl = document.getElementById('homeBannerImgEl');
+    const counter = document.getElementById('homeBannerCounter');
+    const dotsBox = document.getElementById('homeBannerDots');
+    if (!wrap || !imgEl) return;
+    if (!this.items.length) {
+      wrap.classList.add('hidden');
+      if (this.timer) { clearInterval(this.timer); this.timer = null; }
+      return;
+    }
+    wrap.classList.remove('hidden');
+    if (this.idx >= this.items.length) this.idx = 0;
+    imgEl.src = this.items[this.idx].url;
+    if (counter) counter.textContent = `${this.idx + 1} / ${this.items.length}`;
+    if (dotsBox) {
+      dotsBox.innerHTML = this.items.length >= 2
+        ? this.items.map((_, i) => `<button type="button" class="home-banner-dot ${i === this.idx ? 'active' : ''}" data-bidx="${i}" aria-label="صورة ${i + 1}"></button>`).join('')
+        : '';
+      dotsBox.querySelectorAll('.home-banner-dot').forEach(dot => {
+        dot.addEventListener('click', () => {
+          this.idx = Number(dot.dataset.bidx || 0);
+          this.render();
+          this.restartTimer();
+        });
+      });
+    }
+  },
+  restartTimer() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.items.length >= 2) {
+      this.timer = setInterval(() => {
+        this.idx = (this.idx + 1) % this.items.length;
+        this.render();
+      }, 10000);
+    }
+  },
+  sync(items) {
+    this.items = (Array.isArray(items) ? items : [])
+      .filter(x => x && x.url)
+      .sort((a, b) => (Number(a.order || a.createdAt || 0)) - (Number(b.order || b.createdAt || 0)));
+    if (this.idx >= this.items.length) this.idx = 0;
+    this.render();
+    this.restartTimer();
+  }
+};
+
 const ALL_WEEK_DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
 function readCheckedDays(gridId) {
   const g = document.getElementById(gridId);
@@ -384,37 +425,9 @@ const videoAdEngine = {
   imageIdx: 0,
   imageTimer: null,
   syncImageBanner(imgItems, paused) {
-    const wrap = document.getElementById('homeVideoAdWrap');
+    // الصور الإعلانية المتناوبة مستقلة تماماً عن الفيديو وتعمل عبر bannerCarouselEngine
     const imgEl = document.getElementById('homeImageAdPlayer');
-    const vEl = this.getPlayer();
-    const covEl = document.getElementById('homeVideoAdCover');
-    if (this.imageTimer) { clearInterval(this.imageTimer); this.imageTimer = null; }
-    this.imageItems = Array.isArray(imgItems) ? imgItems.filter(x => x && x.url) : [];
-    const hasVideo = !paused && this.items.length > 0;
-    const hasImages = !paused && this.imageItems.length > 0;
-    if (!hasVideo && !hasImages) {
-      if (imgEl) imgEl.classList.add('hidden');
-      if (wrap) wrap.classList.add('hidden');
-      return;
-    }
-    if (wrap) wrap.classList.remove('hidden');
-    if (hasVideo) {
-      if (imgEl) imgEl.classList.add('hidden');
-      return;
-    }
-    if (vEl) { vEl.classList.add('hidden'); try { vEl.pause(); } catch (_) {} }
-    if (covEl) covEl.classList.add('hidden');
-    if (imgEl) {
-      this.imageIdx = 0;
-      imgEl.src = this.imageItems[0].url;
-      imgEl.classList.remove('hidden');
-      if (this.imageItems.length >= 2) {
-        this.imageTimer = setInterval(() => {
-          this.imageIdx = (this.imageIdx + 1) % this.imageItems.length;
-          imgEl.src = this.imageItems[this.imageIdx].url;
-        }, 10000);
-      }
-    }
+    if (imgEl) imgEl.classList.add('hidden');
   },
   syncPlaylist(playlistData) {
     this.init();
@@ -1143,7 +1156,7 @@ function attachRealtimeBookingListeners() {
 async function refreshAllData() {
   if (!state.user?.uid) return;
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, ratingsSnap, mySecSnap] = await Promise.all([
+    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, ratingsSnap, mySecSnap, allAdsSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
       getDocs(collection(db, 'pharmacies')),
       getDocs(collection(db, 'hospitals')).catch(() => null),
@@ -1151,7 +1164,8 @@ async function refreshAllData() {
       getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
       getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
       getDocs(collection(db, 'doctor_ratings')).catch(() => null),
-      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
+      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null),
+      getDocs(collection(db, 'app_ads')).catch(() => null)
     ]);
     state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
     const dbSpecs = specSnap ? specSnap.docs.map(s => ({ id: s.id, ...s.data() })) : [];
@@ -1165,6 +1179,14 @@ async function refreshAllData() {
     state.videoAds = videoAdSnap && videoAdSnap.exists()
       ? { items: videoAdSnap.data().items || [], imageItems: videoAdSnap.data().imageItems || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
       : { items: [], isPaused: false };
+    const bannerDocs = allAdsSnap
+      ? allAdsSnap.docs
+          .filter(d => d.id.startsWith('banner_') && d.data()?.url)
+          .map(d => ({ id: d.id, ...d.data() }))
+      : [];
+    const legacyImgs = Array.isArray(state.videoAds?.imageItems) ? state.videoAds.imageItems.filter(x => x && x.url) : [];
+    state.bannerImages = bannerDocs.length > 0 ? bannerDocs : legacyImgs;
+    bannerCarouselEngine.sync(state.bannerImages);
     videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
     if (isAdminUser()) {
@@ -1332,24 +1354,21 @@ function updateRoleBottomNav() {
   const slotBtn = document.getElementById('navDoctorTab');
   const slotLbl = document.getElementById('navDoctorLabel');
   const slotIco = document.getElementById('navDoctorIco');
-  const moreMyDoc = document.getElementById('moreMyDoctorBtn');
-
-  if (moreMyDoc) {
-    moreMyDoc.classList.toggle('hidden', !isDocOwner);
-  }
+  const moreDocTitle = document.getElementById('moreDoctorRegTitle');
+  const moreDocSub = document.getElementById('moreDoctorRegSub');
+  if (moreDocTitle) moreDocTitle.textContent = isDocOwner ? 'ملفي الطبي' : 'تسجيل طبيب';
+  if (moreDocSub) moreDocSub.textContent = isDocOwner ? 'إدارة بيانات العيادة والسكرتير' : 'الأطباء المميزون والاشتراك';
 
   if (slotBtn && slotLbl && slotIco) {
-    slotBtn.classList.remove('hidden');
     if (isDocOwner || isSec) {
+      slotBtn.classList.remove('hidden');
       slotBtn.dataset.tab = 'viewSecretary';
       slotLbl.textContent = 'السكرتير';
       slotIco.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="15" y2="14"/></svg>`;
+      slotBtn.classList.toggle('active', slotBtn.dataset.tab === state.currentTab);
     } else {
-      slotBtn.dataset.tab = 'viewDoctorReg';
-      slotLbl.textContent = 'تسجيل طبيب';
-      slotIco.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6"/><path d="M12 8v6"/></svg>`;
+      slotBtn.classList.add('hidden');
     }
-    slotBtn.classList.toggle('active', slotBtn.dataset.tab === state.currentTab);
   }
 }
 
@@ -1526,6 +1545,124 @@ function matchesHomeSpecialtyChip(d, activeChip) {
   return false;
 }
 
+
+let activeFeaturedDoc = null;
+
+function renderFeaturedDoctorsCarousel(list) {
+  const wrap = document.getElementById('featuredDoctorsCarouselWrap');
+  const track = document.getElementById('featuredDoctorsTrack');
+  if (!wrap || !track) return;
+  const featured = (list || []).filter(d => isVipActive(d));
+  if (!featured.length) {
+    wrap.classList.add('hidden');
+    track.innerHTML = '';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const buildItem = d => {
+    const imgSrc = d.photoUrl || 'icon-192.png';
+    const dName = getDoctorDisplayName(d);
+    return `<button type="button" class="featured-doc-item" data-fdoc-id="${escapeHtml(d.id)}">
+      <div class="featured-doc-ring">
+        <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(dName)}" />
+        <span class="featured-doc-mini-star" aria-hidden="true">★</span>
+      </div>
+      <span class="featured-doc-name">${escapeHtml(dName)}</span>
+    </button>`;
+  };
+  const shouldAnimate = featured.length >= 3;
+  track.classList.toggle('is-animating', shouldAnimate);
+  track.innerHTML = shouldAnimate
+    ? featured.map(buildItem).join('') + featured.map(buildItem).join('')
+    : featured.map(buildItem).join('');
+  track.querySelectorAll('.featured-doc-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = state.doctors.find(x => x.id === btn.dataset.fdocId);
+      if (target) openFeaturedDoctorProfile(target);
+    });
+  });
+}
+
+function openFeaturedDoctorProfile(d) {
+  activeFeaturedDoc = d;
+  const body = document.getElementById('featuredProfileBody');
+  if (!body) return;
+  const dName = getDoctorDisplayName(d);
+  const rawPhone = String(d.phone || '').replace(/[^0-9+]/g, '');
+  const waPhone = rawPhone.startsWith('0') ? '964' + rawPhone.slice(1) : rawPhone.replace(/^\+/, '');
+  const telHref = rawPhone ? `tel:${rawPhone}` : '';
+  const waHref = waPhone ? `https://wa.me/${waPhone}` : '';
+  const mapUrl = (d.lat && d.lng)
+    ? `https://www.google.com/maps?q=${d.lat},${d.lng}`
+    : (d.location ? (String(d.location).startsWith('http') ? d.location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.location)}`) : '');
+  const badgeSvg = `<span class="verified-blue-badge" title="طبيب مميز موثق"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="#1d9bf0"/><path d="M8 12.5l2.6 2.6L16.5 9.2" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+
+  body.innerHTML = `
+    <div class="featured-profile-hero">
+      <div class="featured-profile-ring">
+        <img src="${escapeHtml(d.photoUrl || 'icon-192.png')}" alt="${escapeHtml(dName)}" />
+      </div>
+      <div class="featured-profile-name-row">
+        <h4 class="featured-profile-name">${escapeHtml(dName)}</h4>
+        ${badgeSvg}
+      </div>
+      <div style="font-size:13px; color:#7a0e2b; font-weight:700; margin-top:4px;">${escapeHtml(d.specialty || '')}${d.subSpecialtyNames ? ' — ' + escapeHtml(d.subSpecialtyNames) : ''}</div>
+      <div style="font-size:12.5px; opacity:0.85; margin-top:3px;">${escapeHtml(d.clinic || '')} • ${escapeHtml(d.gov || '')}${d.district ? ' - ' + escapeHtml(d.district) : ''}</div>
+    </div>
+
+    ${d.bio ? `<div class="featured-bio-box"><strong style="display:block; margin-bottom:4px; color:#7a0e2b;">السيرة الذاتية</strong>${escapeHtml(d.bio)}</div>` : ''}
+
+    ${formatScheduleHtml(d.openTime, d.closeTime, d.workDays)}
+
+    <div class="featured-contact-row">
+      ${waHref ? `<a href="${escapeHtml(waHref)}" target="_blank" rel="noopener" class="btn-fp-whatsapp">واتساب</a>` : ''}
+      ${telHref ? `<a href="${escapeHtml(telHref)}" class="btn-fp-call">اتصال • ${escapeHtml(rawPhone)}</a>` : ''}
+    </div>
+
+    ${d.secretaryUserId ? `<button id="fpFreeHalaCallBtn" type="button" class="btn-book full-w" style="margin-bottom:8px;">الاتصال بسكرتير العيادة - مجاناً</button>` : ''}
+
+    <div class="featured-loc-row">
+      <span style="flex:1; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(d.location || (d.district ? d.gov + ' - ' + d.district : d.gov || 'موقع العيادة'))}</span>
+      <div style="display:flex; gap:6px;">
+        ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" class="btn-secondary" style="padding:6px 10px; font-size:12px; text-decoration:none;">الخريطة</a>` : ''}
+        <button id="fpShareLocBtn" type="button" class="btn-gold" style="padding:6px 10px; font-size:12px;">مشاركة الموقع</button>
+      </div>
+    </div>
+
+    <button id="fpBookBtn" type="button" class="btn-primary full-w" style="margin-top:6px;">حجز موعد عند الطبيب</button>
+    <button id="fpReportIssueBtn" type="button" class="btn-report-issue">للإبلاغ عن مشكلة</button>
+  `;
+
+  document.getElementById('fpFreeHalaCallBtn')?.addEventListener('click', () => startPatientCallByDoctor(d));
+  document.getElementById('fpShareLocBtn')?.addEventListener('click', async () => {
+    const shareText = `${dName} — ${d.clinic || ''} ${mapUrl || ''}`.trim();
+    if (navigator.share) {
+      navigator.share({ title: dName, text: shareText, url: mapUrl || undefined }).catch(() => {});
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(shareText).catch(() => {});
+      showToast('تم نسخ موقع العيادة للمشاركة');
+    }
+  });
+  document.getElementById('fpBookBtn')?.addEventListener('click', () => {
+    closeModal('featuredDoctorProfileModal');
+    if (typeof openBookingModal === 'function') openBookingModal(d);
+  });
+  document.getElementById('fpReportIssueBtn')?.addEventListener('click', () => {
+    openDoctorIssueModal(d);
+  });
+
+  openModal('featuredDoctorProfileModal');
+}
+
+function openDoctorIssueModal(d) {
+  activeFeaturedDoc = d;
+  const box = document.getElementById('issueDocNameBox');
+  if (box) box.textContent = getDoctorDisplayName(d);
+  const det = document.getElementById('issueDetailsInput');
+  if (det) det.value = '';
+  openModal('doctorIssueModal');
+}
+
 function renderDoctors() {
   document.getElementById('activeGovTitle').textContent = (state.activeGov === 'البصرة' && state.activeDistrict && state.activeDistrict !== 'الكل') ? `${state.activeGov} — ${state.activeDistrict}` : state.activeGov;
   document.getElementById('govLabelCount').textContent = state.activeGov;
@@ -1539,6 +1676,7 @@ function renderDoctors() {
     .filter(d => matchesHomeSpecialtyChip(d, state.activeSpecialty))
     .filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.clinic || '').toLowerCase().includes(q) || (d.district || '').toLowerCase().includes(q) || (d.specialty || '').toLowerCase().includes(q) || (d.subSpecialtyNames || '').toLowerCase().includes(q));
 
+  renderFeaturedDoctorsCarousel(approvedList);
   const el = document.getElementById('doctorsList');
   if (approvedList.length === 0) {
     el.innerHTML = `
@@ -1561,8 +1699,8 @@ function renderDoctors() {
           <path d="M0,105 C95,60 220,145 360,80 L360,150 L0,150 Z" fill="url(#luxEm)"/>
           <path d="M0,105 C95,60 220,145 360,80" fill="none" stroke="url(#luxGd)" stroke-width="4"/>
           <path d="M180,32 C164,14 134,20 134,46 C134,70 180,96 180,96 C180,96 226,70 226,46 C226,20 196,14 180,32 Z" fill="#fffef9" stroke="url(#luxGd)" stroke-width="4"/>
-          <rect x="174" y="42" width="12" height="30" rx="3" fill="#095e5c"/>
-          <rect x="165" y="51" width="30" height="12" rx="3" fill="#095e5c"/>
+          <rect x="174" y="42" width="12" height="30" rx="3" fill="#7a0e2b"/>
+          <rect x="165" y="51" width="30" height="12" rx="3" fill="#7a0e2b"/>
         </svg>
       </div>
     `;
@@ -3085,6 +3223,9 @@ function renderAdminList() {
   } else if (state.adminTab === 'delegates') {
     renderAdminDelegatesPanel(el);
     return;
+  } else if (state.adminTab === 'issues') {
+    renderAdminIssuesPanel(el);
+    return;
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -3110,14 +3251,22 @@ function renderAdminList() {
           <h3 class="section-title" style="margin:0;">إعلانات الفيديو (الصفحة الرئيسية 3:1)</h3>
           <span class="pill-badge">${(state.videoAds?.items || []).length} فيديو</span>
         </div>
-        <div style="margin:10px 0; padding:10px; border-radius:12px; border:1px dashed rgba(212,164,55,0.55);">
-          <strong style="display:block; font-size:12.5px; margin-bottom:6px;">🖼️ إعلانات مصوّرة متناوبة (تتغير كل 10 ثوانٍ)</strong>
-          <p class="hint-text" style="margin:0 0 6px;">صورة واحدة = ثابتة • صورتان أو أكثر = تناوب كل 10 ثوانٍ • بدون فيديو أو صور = إخفاء البانر.</p>
+        <div style="margin:10px 0; padding:12px; border-radius:14px; border:1.5px solid rgba(122,14,43,0.28); background:rgba(212,164,55,0.06);">
+          <strong style="display:block; font-size:13.5px; margin-bottom:4px; color:#7a0e2b;">الصور الإعلانية المتناوبة (مستقلة عن الفيديو)</strong>
+          <p class="hint-text" style="margin:0 0 8px;">تظهر تلقائياً في الرئيسية مع عدّاد (1 / 3) ونقاط تنقّل وتدور كل 10 ثوانٍ، وتعمل بشكل مستقل تماماً عن إعلانات الفيديو.</p>
           <input id="adminBannerImgInput" type="file" accept="image/*" />
-          <div style="display:flex; gap:6px; margin-top:6px;">
-            <button id="publishBannerImgBtn" type="button" class="btn-gold" style="flex:1;">إضافة صورة للبانر</button>
-            ${(state.videoAds?.imageItems || []).length ? `<button id="clearBannerImgsBtn" type="button" class="btn-danger-soft">حذف الصور (${(state.videoAds?.imageItems || []).length})</button>` : ''}
+          <div style="display:flex; gap:6px; margin-top:8px;">
+            <button id="publishBannerImgBtn" type="button" class="btn-gold" style="flex:1;">رفع وإضافة صورة للبانر</button>
+            ${(state.bannerImages || []).length ? `<button id="clearBannerImgsBtn" type="button" class="btn-danger-soft">حذف الكل (${(state.bannerImages || []).length})</button>` : ''}
           </div>
+          ${(state.bannerImages || []).length ? `<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; margin-top:10px;">
+            ${(state.bannerImages || []).map(img => `
+              <div style="position:relative; border-radius:10px; overflow:hidden; border:1px solid rgba(212,164,55,0.5);">
+                <img src="${escapeHtml(img.url)}" style="width:100%; height:54px; object-fit:cover; display:block;" />
+                <button type="button" class="del-single-banner-btn" data-bid="${escapeHtml(img.id)}" style="position:absolute; top:2px; left:2px; width:20px; height:20px; border:none; border-radius:50%; background:rgba(185,28,28,0.9); color:#fff; font-size:11px; font-weight:900; cursor:pointer; padding:0;">✕</button>
+              </div>
+            `).join('')}
+          </div>` : ''}
         </div>
         <div class="hidden">
         </div>
@@ -3632,7 +3781,7 @@ function switchTab(tabId, fromPopState = false) {
   ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDelegateReg', 'viewDelegatePanel', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers'];
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDoctorReg', 'viewDelegateReg', 'viewDelegatePanel'];
   const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
   if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -4229,6 +4378,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         closeTime: document.getElementById('docCloseInput').value.trim(),
         fee: parseInt(document.getElementById('docFeeInput').value, 10) || 25000,
         location: docLocRaw,
+        bio: (document.getElementById('docBioInput')?.value || '').trim(),
         lat: docCoords?.lat ?? null,
         lng: docCoords?.lng ?? null,
         photoUrl, licensePhotoUrl,
@@ -4375,7 +4525,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('detectUserHospGpsBtn')?.addEventListener('click', () => requestUserLocationForHospitals(false));
 
-  const miniBotSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fffef9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4" fill="#095e5c"/><path d="M12 3v4"/><circle cx="9" cy="12" r="1.4" fill="#fae084" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="#fae084" stroke="none"/><path d="M9 15.5c1 .8 5 .8 6 0"/></svg>`;
+  const miniBotSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fffef9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4" fill="#7a0e2b"/><path d="M12 3v4"/><circle cx="9" cy="12" r="1.4" fill="#fae084" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="#fae084" stroke="none"/><path d="M9 15.5c1 .8 5 .8 6 0"/></svg>`;
 
   function appendQuestionCards(msgBox) {
     const wrap = document.createElement('div');
@@ -4601,8 +4751,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
       if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'إرسال طلب التسجيل';
+        if (r.value === 'vip') {
+          btn.disabled = true;
+          btn.textContent = 'الدفع عبر سوبر كي (100.000 د.ع) وإرسال الطلب (قريباً)';
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'إرسال طلب التسجيل';
+        }
       }
       if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
     });
@@ -4940,32 +5095,114 @@ async function renderAdminDelegatesPanel(container) {
   }
 }
 
+async function renderAdminIssuesPanel(container) {
+  container.innerHTML = `<div class="card-box" style="text-align:center;">جاري تحميل بلاغات الأطباء...</div>`;
+  try {
+    const snap = await getDocs(collection(db, 'doctor_issues'));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!list.length) {
+      container.innerHTML = `<div class="card-box" style="text-align:center;">لا توجد بلاغات مسجلة حالياً.</div>`;
+      return;
+    }
+    container.innerHTML = list.map(it => `
+      <div class="card-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong style="color:#7a0e2b;">${escapeHtml(it.doctorName || 'طبيب')}</strong>
+          <span class="pill-badge">${escapeHtml(it.issueType || 'بلاغ')}</span>
+        </div>
+        <p style="margin:4px 0 8px; font-size:13px;">${escapeHtml(it.details || '')}</p>
+        <div style="font-size:11.5px; opacity:0.8; margin-bottom:8px;">المبلّغ: ${escapeHtml(it.reporterName || 'مستخدم')}</div>
+        <button type="button" class="btn-danger-soft del-issue-btn" data-issue-id="${escapeHtml(it.id)}">تمت المعالجة / حذف البلاغ</button>
+      </div>
+    `).join('');
+    container.querySelectorAll('.del-issue-btn').forEach(b => {
+      b.addEventListener('click', async () => {
+        try {
+          await deleteDoc(doc(db, 'doctor_issues', b.dataset.issueId));
+          showToast('تم حذف البلاغ بنجاح');
+          renderAdminIssuesPanel(container);
+        } catch (err) {
+          showToast('تعذر الحذف: ' + (err.code || err.message), 'error');
+        }
+      });
+    });
+  } catch (err) {
+    container.innerHTML = `<div class="card-box">تعذر تحميل البلاغات: ${escapeHtml(err.message || err.code || '')}</div>`;
+  }
+}
+
 document.addEventListener('click', async ev => {
-  if (ev.target?.id === 'publishBannerImgBtn') {
+  if (ev.target?.id === 'closeFeaturedProfileBtn') {
+    closeModal('featuredDoctorProfileModal');
+  } else if (ev.target?.id === 'closeDoctorIssueBtn') {
+    closeModal('doctorIssueModal');
+  } else if (ev.target?.id === 'publishBannerImgBtn') {
     const inp = document.getElementById('adminBannerImgInput');
     const file = inp?.files?.[0];
     if (!file) { showToast('اختر صورة أولاً', 'error'); return; }
     try {
-      const url = await compressImageFile(file, 1080, 0.82);
-      const curImgs = Array.isArray(state.videoAds?.imageItems) ? [...state.videoAds.imageItems] : [];
-      curImgs.push({ id: 'img_' + Date.now(), url, createdAt: Date.now() });
-      await setDoc(doc(db, 'app_ads', 'video_playlist'), { imageItems: curImgs }, { merge: true });
-      state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: curImgs };
-      videoAdEngine.syncPlaylist(state.videoAds);
-      showToast('تمت إضافة الصورة إلى الإعلانات المتناوبة');
+      const url = await compressImageFile(file, 1080, 0.8);
+      const docId = 'banner_' + Date.now();
+      const entry = { type: 'banner_image', url, order: Date.now(), createdAt: serverTimestamp() };
+      await setDoc(doc(db, 'app_ads', docId), entry);
+      state.bannerImages = [...(state.bannerImages || []), { id: docId, type: 'banner_image', url, order: entry.order }];
+      bannerCarouselEngine.sync(state.bannerImages);
+      showToast('تمت إضافة الصورة إلى البانر المتناوب بنجاح');
       renderAdminList();
     } catch (err) {
       showToast('تعذر رفع الصورة: ' + (err.message || err.code || ''), 'error');
     }
-  } else if (ev.target?.id === 'clearBannerImgsBtn') {
+  } else if (ev.target?.classList?.contains('del-single-banner-btn')) {
+    const bid = ev.target.dataset.bid;
     try {
-      await setDoc(doc(db, 'app_ads', 'video_playlist'), { imageItems: [] }, { merge: true });
-      state.videoAds = { ...(state.videoAds || { items: [], isPaused: false }), imageItems: [] };
-      videoAdEngine.syncPlaylist(state.videoAds);
-      showToast('تم حذف الصور الإعلانية المتناوبة');
+      if (bid && bid.startsWith('banner_')) {
+        await deleteDoc(doc(db, 'app_ads', bid));
+      }
+      state.bannerImages = (state.bannerImages || []).filter(x => x.id !== bid);
+      bannerCarouselEngine.sync(state.bannerImages);
+      showToast('تم حذف الصورة');
       renderAdminList();
     } catch (err) {
       showToast('تعذر الحذف: ' + (err.message || err.code || ''), 'error');
+    }
+  } else if (ev.target?.id === 'clearBannerImgsBtn') {
+    try {
+      const items = [...(state.bannerImages || [])];
+      await Promise.all(items.filter(x => x.id && x.id.startsWith('banner_')).map(x => deleteDoc(doc(db, 'app_ads', x.id)).catch(() => {})));
+      await setDoc(doc(db, 'app_ads', 'video_playlist'), { imageItems: [] }, { merge: true }).catch(() => {});
+      state.bannerImages = [];
+      bannerCarouselEngine.sync([]);
+      showToast('تم حذف جميع الصور الإعلانية المتناوبة');
+      renderAdminList();
+    } catch (err) {
+      showToast('تعذر الحذف: ' + (err.message || err.code || ''), 'error');
+    }
+  }
+});
+
+document.addEventListener('submit', async ev => {
+  if (ev.target?.id === 'doctorIssueForm') {
+    ev.preventDefault();
+    if (!activeFeaturedDoc) return;
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const btn = document.getElementById('submitIssueBtn');
+    if (btn) btn.disabled = true;
+    try {
+      await addDoc(collection(db, 'doctor_issues'), {
+        doctorId: activeFeaturedDoc.id || '',
+        doctorName: getDoctorDisplayName(activeFeaturedDoc),
+        reporterUid: state.user.uid,
+        reporterName: state.userProfile?.name || state.user?.displayName || 'مستخدم',
+        issueType: document.getElementById('issueTypeSelect')?.value || 'مشكلة أخرى',
+        details: (document.getElementById('issueDetailsInput')?.value || '').trim(),
+        createdAt: serverTimestamp()
+      });
+      closeModal('doctorIssueModal');
+      showToast('تم إرسال البلاغ للإدارة بنجاح');
+    } catch (err) {
+      showToast('تعذر إرسال البلاغ: ' + (err.code || err.message), 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 });

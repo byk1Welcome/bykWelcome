@@ -658,11 +658,15 @@ export async function startPatientCallByDoctor(doctorObj) {
     ctx.showToast('لا يوجد سكرتير مرتبط بهذه العيادة حالياً', 'warn');
     return;
   }
-  const voucher = getBestActiveVoucher();
-  if (!voucher) {
-    ctx.showToast(NO_VOUCHER_MSG, 'error');
-    alert(NO_VOUCHER_MSG);
-    return;
+  const isFreeVip = Boolean(doctorObj.isVip === true || (doctorObj.planType === 'vip' && doctorObj.vipStatus === 'approved'));
+  let voucher = null;
+  if (!isFreeVip) {
+    voucher = getBestActiveVoucher();
+    if (!voucher) {
+      ctx.showToast(NO_VOUCHER_MSG, 'error');
+      alert(NO_VOUCHER_MSG);
+      return;
+    }
   }
   const secData = {
     secretaryUid: doctorObj.secretaryUserId,
@@ -670,10 +674,10 @@ export async function startPatientCallByDoctor(doctorObj) {
     doctorId: doctorObj.id || '',
     doctorName: ctx.getDoctorDisplayName ? ctx.getDoctorDisplayName(doctorObj) : (doctorObj.name || '')
   };
-  await startPatientCallWithSecretaryData(secData, voucher);
+  await startPatientCallWithSecretaryData(secData, voucher, isFreeVip);
 }
 
-async function startPatientCallWithSecretaryData(secData, voucher) {
+async function startPatientCallWithSecretaryData(secData, voucher, isFreeVip = false) {
   try {
     localStream = await navigator.mediaDevices.getUserMedia(AUDIO_CONSTRAINTS);
   } catch (_) {
@@ -699,7 +703,8 @@ async function startPatientCallWithSecretaryData(secData, voucher) {
     secretaryName: secData.secretaryName || 'سكرتير العيادة',
     doctorId: secData.doctorId || '',
     doctorName: secData.doctorName || '',
-    voucherId: voucher.id,
+    voucherId: isFreeVip ? 'vip_free' : voucher.id,
+    isFreeVipCall: Boolean(isFreeVip),
     charged: false,
     status: 'ringing',
     offer: { type: offer.type, sdp: offer.sdp },
@@ -707,9 +712,9 @@ async function startPatientCallWithSecretaryData(secData, voucher) {
     createdAt: serverTimestamp()
   });
 
-  halaState.activeCall = { id: callRef.id, peerName: secData.secretaryName || 'سكرتير العيادة', voucherId: voucher.id };
+  halaState.activeCall = { id: callRef.id, peerName: secData.secretaryName || 'سكرتير العيادة', voucherId: isFreeVip ? 'vip_free' : voucher.id };
   halaState.activeCallRole = 'patient';
-  showCallOverlay(secData.secretaryName || 'سكرتير العيادة', 'جاري الاتصال بالسكرتير...', 'بانتظار الرد (لا يتم الخصم قبل القبول)');
+  showCallOverlay(secData.secretaryName || 'سكرتير العيادة', 'جاري الاتصال بالسكرتير...', isFreeVip ? 'مكالمة مجانية مع طبيب مميز' : 'بانتظار الرد (لا يتم الخصم قبل القبول)');
 
   pc.onicecandidate = ev => {
     if (ev.candidate) {
@@ -874,7 +879,8 @@ async function acceptIncomingCall() {
   }
 
   const callRef = doc(ctx.db, 'hala_calls', incoming.id);
-  const voucherRef = doc(ctx.db, 'hala_vouchers', incoming.voucherId);
+  const isVipFree = Boolean(incoming.isFreeVipCall === true || incoming.voucherId === 'vip_free');
+  const voucherRef = isVipFree ? null : doc(ctx.db, 'hala_vouchers', incoming.voucherId);
   try {
     await runTransaction(ctx.db, async tx => {
       const cSnap = await tx.get(callRef);
@@ -884,6 +890,14 @@ async function acceptIncomingCall() {
         throw new Error('انتهى طلب المكالمة');
       }
       if (!cData.charged) {
+        if (cData.isFreeVipCall === true || cData.voucherId === 'vip_free') {
+          tx.update(callRef, {
+            charged: true,
+            status: 'accepted',
+            acceptedAt: serverTimestamp()
+          });
+          return;
+        }
         const vSnap = await tx.get(voucherRef);
         if (!vSnap.exists()) throw new Error(NO_VOUCHER_MSG);
         const vData = vSnap.data();
