@@ -71,7 +71,13 @@ let wakeLockRef = null;
 const DEFAULT_BASRA_CENTER = [30.5085, 47.7804];
 // حدود محافظة البصرة الجغرافية حصراً
 const BASRA_BOUNDS = [[29.85, 46.40], [31.35, 48.65]];
+const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const VOYAGER_TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+let searchAbortCtrl = null;
+let routeAbortCtrl = null;
+let myFieldCaptainRecord = null;
+let acceptedMetaByRide = {}; // { [rideId]: { atMs, startPos, closeHits } }
+let driverMapRouteKey = '';
 
 export function initTaxiModule(sharedCtx) {
   ctx = sharedCtx;
@@ -148,8 +154,10 @@ function computeTieredFare(distanceKm) {
 
 async function fetchRouteAndQuote(a, b) {
   try {
+    if (routeAbortCtrl) routeAbortCtrl.abort();
+    routeAbortCtrl = new AbortController();
     const url = `https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: routeAbortCtrl.signal });
     const data = await res.json();
     const r = data?.routes?.[0];
     if (r) {
@@ -275,9 +283,40 @@ async function compressImg(file, maxW = 900, q = 0.72) {
 function makeCarDivIcon(headingDeg = 0) {
   return window.L.divIcon({
     className: 'taxi-live-car-icon',
-    html: `<div class="taxi-car-bubble" style="transform:rotate(${headingDeg}deg);"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2L19 21L12 17L5 21L12 2Z"/></svg></div>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14]
+    html: `<div class="taxi-car-bubble" style="transform:rotate(${headingDeg}deg);"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.04 3H5.81l1.04-3zM19 17H5v-4.66l.12-.34h13.77l.11.34V17z"/><circle cx="7.5" cy="14.5" r="1.4"/><circle cx="16.5" cy="14.5" r="1.4"/></svg></div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16]
+  });
+}
+
+function smoothMoveMarker(marker, toLat, toLng, durationMs = 1500) {
+  if (!marker) return;
+  const from = marker.getLatLng();
+  if (!from) { marker.setLatLng([toLat, toLng]); return; }
+  const distM = haversineKm({ lat: from.lat, lng: from.lng }, { lat: toLat, lng: toLng }) * 1000;
+  if (distM < 1 || distM > 2000) { marker.setLatLng([toLat, toLng]); return; }
+  const start = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / durationMs);
+    const lat = from.lat + (toLat - from.lat) * t;
+    const lng = from.lng + (toLng - from.lng) * t;
+    try { marker.setLatLng([lat, lng]); } catch (_) { return; }
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function attachReliableTileLayer(mapInstance) {
+  if (!mapInstance || typeof window.L === 'undefined') return;
+  const primary = window.L.tileLayer(OSM_TILE_URL, { maxZoom: 19, minZoom: 10 }).addTo(mapInstance);
+  let switched = false;
+  let errorCount = 0;
+  primary.on('tileerror', () => {
+    errorCount += 1;
+    if (!switched && errorCount >= 3) {
+      switched = true;
+      window.L.tileLayer(VOYAGER_TILE_URL, { subdomains: 'abcd', maxZoom: 19, minZoom: 10 }).addTo(mapInstance);
+    }
   });
 }
 
@@ -323,34 +362,47 @@ function startDriverGpsWatch() {
       const h = calcHeadingDeg(lastDriverCarPos, carPos);
       lastDriverCarPos = carPos;
       lastDriverHeadingDeg = h;
-      drvSelfMarker.setLatLng([carPos.lat, carPos.lng]);
+      smoothMoveMarker(drvSelfMarker, carPos.lat, carPos.lng, 1600);
       drvSelfMarker.setIcon(makeCarDivIcon(h));
     }
 
-    // تحديث تلقائي لحالة الوصول عند دخول نطاق 100 متر من نقطة الانطلاق (Geofence)
+    // تحديث تلقائي لحالة الوصول فقط عند اقتراب حقيقي ومستقر (≤ 60 متر لقراءتين متتاليتين وبعد 12 ثانية على الأقل من القبول)
     if (
       driverActiveRide &&
       driverActiveRide.pickup &&
       ['accepted', 'arriving'].includes(driverActiveRide.status) &&
       !autoArrivedRideIds.has(driverActiveRide.id)
     ) {
-      const kmToPickup = haversineKm(carPos, driverActiveRide.pickup);
-      if (kmToPickup <= 0.1) {
-        autoArrivedRideIds.add(driverActiveRide.id);
-        updateDoc(doc(ctx.db, 'taxi_rides', driverActiveRide.id), {
+      const rid = driverActiveRide.id;
+      if (!acceptedMetaByRide[rid]) {
+        acceptedMetaByRide[rid] = { atMs: Date.now(), startPos: carPos, closeHits: 0 };
+      }
+      const meta = acceptedMetaByRide[rid];
+      const elapsedMs = Date.now() - meta.atMs;
+      const movedM = haversineKm(meta.startPos, carPos) * 1000;
+      const distToPickupM = haversineKm(carPos, driverActiveRide.pickup) * 1000;
+      if (distToPickupM <= 60 && (elapsedMs >= 12000 || movedM >= 25)) {
+        meta.closeHits += 1;
+      } else {
+        meta.closeHits = 0;
+      }
+      if (meta.closeHits >= 2) {
+        autoArrivedRideIds.add(rid);
+        updateDoc(doc(ctx.db, 'taxi_rides', rid), {
           status: 'arrived',
           arrivedAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         }).then(() => {
           toast('تم إشعار الراكب تلقائياً: السائق أمام المنزل');
         }).catch(() => {
-          autoArrivedRideIds.delete(driverActiveRide.id);
+          autoArrivedRideIds.delete(rid);
+          meta.closeHits = 0;
         });
       }
     }
 
     const now = Date.now();
-    if (now - lastPush < 4000) return;
+    if (now - lastPush < 2000) return;
     lastPush = now;
     updateDoc(doc(ctx.db, 'taxi_drivers', uid), {
       currentLat: carPos.lat,
@@ -530,7 +582,7 @@ function listenToLiveDriverLocation(driverUid, ridePickup) {
     lastDriverHeadingDeg = heading;
     const carIcon = makeCarDivIcon(heading);
     if (driverMarker) {
-      driverMarker.setLatLng([carPos.lat, carPos.lng]);
+      smoothMoveMarker(driverMarker, carPos.lat, carPos.lng, 1600);
       driverMarker.setIcon(carIcon);
     } else {
       driverMarker = window.L.marker([carPos.lat, carPos.lng], { icon: carIcon }).addTo(taxiMap);
@@ -827,11 +879,9 @@ function ensureLeafletMap() {
     maxBoundsViscosity: 1.0
   }).setView(pickupPt ? [pickupPt.lat, pickupPt.lng] : DEFAULT_BASRA_CENTER, 15);
 
-  window.L.tileLayer(VOYAGER_TILE_URL, {
-    subdomains: 'abcd',
-    maxZoom: 19,
-    minZoom: 10
-  }).addTo(taxiMap);
+  attachReliableTileLayer(taxiMap);
+  setTimeout(() => { try { taxiMap?.invalidateSize(); } catch (_) {} }, 100);
+  setTimeout(() => { try { taxiMap?.invalidateSize(); } catch (_) {} }, 400);
 
   taxiMap.on('click', async ev => {
     if (activeRide) return; // تقفل الإحداثيات بعد طلب الرحلة
@@ -884,7 +934,7 @@ function renderPassengerTaxiShell() {
     <div id="taxiTabMap" class="${taxiViewTab === 'map' ? '' : 'hidden'}">
       <div class="card-box" style="padding:10px; margin-bottom:10px;">
         <div class="taxi-map-shell">
-          <div id="taxiMapCanvas" class="taxi-map-canvas"></div>
+          <div id="taxiMapCanvas" class="taxi-map-canvas taxi-osm-vivid"></div>
           <button type="button" id="taxiRecenterGpsBtn" class="taxi-recenter-btn" title="موقعي الحالي" aria-label="تحديد موقعي الحالي">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
           </button>
@@ -944,8 +994,10 @@ function renderPassengerTaxiShell() {
       if (val.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
       searchDebounceTimer = setTimeout(async () => {
         try {
+          if (searchAbortCtrl) searchAbortCtrl.abort();
+          searchAbortCtrl = new AbortController();
           const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=iq&viewbox=46.40,31.35,48.65,29.85&bounded=1&accept-language=ar&q=${encodeURIComponent(val + ' البصرة')}`;
-          const res = await fetch(url);
+          const res = await fetch(url, { signal: searchAbortCtrl.signal });
           const arr = await res.json();
           const inBasra = (arr || []).filter(it => isWithinBasra(Number(it.lat), Number(it.lon)));
           if (!inBasra.length) { box.classList.add('hidden'); return; }
@@ -1026,11 +1078,7 @@ async function ensureDriverRideMap(active) {
       maxBounds: BASRA_BOUNDS,
       maxBoundsViscosity: 1.0
     }).setView([active.pickup.lat, active.pickup.lng], 14);
-    window.L.tileLayer(VOYAGER_TILE_URL, {
-      subdomains: 'abcd',
-      maxZoom: 19,
-      minZoom: 10
-    }).addTo(driverMap);
+    attachReliableTileLayer(driverMap);
   }
   if (drvPickupMarker) drvPickupMarker.setLatLng([active.pickup.lat, active.pickup.lng]);
   else drvPickupMarker = window.L.marker([active.pickup.lat, active.pickup.lng], {
@@ -1049,7 +1097,9 @@ async function ensureDriverRideMap(active) {
     }).addTo(driverMap);
   }
 
-  try {
+  const rKey = `${active.id}:${active.pickup.lat},${active.pickup.lng}:${active.destination.lat},${active.destination.lng}`;
+  if (rKey !== driverMapRouteKey) try {
+    driverMapRouteKey = rKey;
     const q = await fetchRouteAndQuote(active.pickup, active.destination);
     if (drvRouteLayer) { try { driverMap.removeLayer(drvRouteLayer); } catch (_) {} }
     if (q.geojson && driverMap) {
@@ -1064,7 +1114,8 @@ async function ensureDriverRideMap(active) {
       driverMap.fitBounds(drvRouteLayer.getBounds(), { padding: [30, 30] });
     }
   } catch (_) {}
-  setTimeout(() => { try { driverMap?.invalidateSize(); } catch (_) {} }, 150);
+  setTimeout(() => { try { driverMap?.invalidateSize(); } catch (_) {} }, 120);
+  setTimeout(() => { try { driverMap?.invalidateSize(); } catch (_) {} }, 420);
 }
 
 // ---------------- واجهة تسجيل كابتن هلا بيك / لوحة السائق فقط (من الإعدادات) ----------------
@@ -1093,7 +1144,7 @@ export async function openCaptainView() {
   renderSelfDriverBox();
 }
 
-// ---------------- واجهة كابتن ميداني المستقلة (من الإعدادات) ----------------
+// ---------------- واجهة كابتن ميداني المستقلة (بطلب اعتماد أولي من الإدارة) ----------------
 export async function openFieldCaptainView() {
   const wrap = document.getElementById('taxiViewBody');
   if (!wrap) return;
@@ -1102,8 +1153,89 @@ export async function openFieldCaptainView() {
     wrap.innerHTML = `<div class="card-box" style="text-align:center;">يرجى تسجيل الدخول أولاً.</div>`;
     return;
   }
-  wrap.innerHTML = `<div id="taxiFieldCaptainBox"></div>`;
-  renderDelegateTaxiSection(document.getElementById('taxiFieldCaptainBox'));
+  const uid = ctx.state.user.uid;
+  wrap.innerHTML = `<div class="card-box" style="text-align:center;">جاري التحقق من حالة اعتماد الكابتن الميداني...</div>`;
+  try {
+    const fcSnap = await getDoc(doc(ctx.db, 'field_captains', uid));
+    myFieldCaptainRecord = fcSnap.exists() ? { id: fcSnap.id, ...fcSnap.data() } : null;
+  } catch (_) {
+    myFieldCaptainRecord = null;
+  }
+  if (myFieldCaptainRecord?.status === 'approved') {
+    wrap.innerHTML = `<div id="taxiFieldCaptainBox"></div>`;
+    renderDelegateTaxiSection(document.getElementById('taxiFieldCaptainBox'));
+    return;
+  }
+  wrap.innerHTML = `<div id="taxiFieldCaptainRegBox"></div>`;
+  renderFieldCaptainRegistrationBox();
+}
+
+function renderFieldCaptainRegistrationBox() {
+  const box = document.getElementById('taxiFieldCaptainRegBox');
+  if (!box) return;
+  if (myFieldCaptainRecord && myFieldCaptainRecord.status !== 'needs_edit') {
+    box.innerHTML = `
+      <div class="card-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="color:#7a0e2b;">${esc(myFieldCaptainRecord.fullName || '')}</strong>
+          ${statusBadgeHtml(myFieldCaptainRecord.status)}
+        </div>
+        <div class="taxi-info-lines">
+          <div>رقم الهاتف: <strong dir="ltr">${esc(myFieldCaptainRecord.phone || '')}</strong></div>
+          <div>الحالة: <strong>${myFieldCaptainRecord.status === 'pending' ? 'بانتظار موافقة الإدارة قبل تفعيل صلاحية تسجيل السائقين' : 'تم رفض الطلب — لا يمكنك تسجيل السائقين'}</strong></div>
+        </div>
+        ${myFieldCaptainRecord.adminNote ? `<div class="taxi-admin-note">ملاحظة الإدارة: ${esc(myFieldCaptainRecord.adminNote)}</div>` : ''}
+      </div>
+    `;
+    return;
+  }
+  box.innerHTML = `
+    <div class="card-box">
+      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">طلب اعتماد كابتن ميداني</h3>
+      <p class="hint-text" style="margin-top:0;">لا يمكنك تسجيل السائقين إلا بعد مراجعة وموافقة الإدارة على طلبك. بعد الاعتماد تتحول هذه الصفحة تلقائياً إلى نافذة تسجيل السائقين.</p>
+      ${myFieldCaptainRecord?.status === 'needs_edit' ? `<div class="taxi-admin-note" style="margin-bottom:10px;">ملاحظة الإدارة للتعديل: ${esc(myFieldCaptainRecord.adminNote || 'يرجى تحديث البيانات وإعادة الإرسال')}</div>` : ''}
+      <form id="taxiFieldCaptainRegForm" class="form-stack">
+        <div class="field-group"><label>الاسم الثلاثي *</label><input name="fullName" type="text" placeholder="الاسم الثلاثي الكامل" required /></div>
+        <div class="field-group"><label>الصورة الشخصية *</label><input name="avatarPhoto" type="file" accept="image/*" required /></div>
+        <div class="field-group"><label>رقم الهاتف *</label><input name="phone" type="tel" placeholder="07XXXXXXXXX" dir="ltr" required /></div>
+        <div class="field-group"><label>صورة البطاقة الوطنية — الوجه الأمامي *</label><input name="idFrontPhoto" type="file" accept="image/*" required /></div>
+        <div class="field-group"><label>صورة البطاقة الوطنية — الوجه الخلفي *</label><input name="idBackPhoto" type="file" accept="image/*" required /></div>
+        <button type="submit" class="btn-primary full-w">إرسال طلب الاعتماد للإدارة</button>
+      </form>
+    </div>
+  `;
+  document.getElementById('taxiFieldCaptainRegForm')?.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const form = ev.target;
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      const fd = new FormData(form);
+      const avatarPhotoUrl = await compressImg(fd.get('avatarPhoto'), 380, 0.68);
+      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 640, 0.68);
+      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 640, 0.68);
+      const uid = ctx.state.user.uid;
+      const payload = {
+        uid,
+        fullName: String(fd.get('fullName') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        avatarPhotoUrl,
+        idFrontPhotoUrl,
+        idBackPhotoUrl,
+        status: 'pending',
+        adminNote: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(ctx.db, 'field_captains', uid), payload, { merge: true });
+      myFieldCaptainRecord = { id: uid, ...payload };
+      toast('تم إرسال طلب اعتماد الكابتن الميداني للإدارة');
+      renderFieldCaptainRegistrationBox();
+    } catch (err) {
+      toast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+      if (btn) btn.disabled = false;
+    }
+  });
 }
 
 function renderDriverLiveDashboard() {
@@ -1173,7 +1305,7 @@ function listenToDriverActiveRide() {
           <strong style="color:#7a0e2b;">${rideStateLabel(active.status)}</strong>
           <span class="taxi-badge taxi-badge-ok">${Number(active.fare || 0).toLocaleString()} د.ع</span>
         </div>
-        <div id="taxiDriverMapCanvas" class="taxi-driver-map-canvas"></div>
+        <div id="taxiDriverMapCanvas" class="taxi-driver-map-canvas taxi-osm-vivid"></div>
         <div class="taxi-info-lines">
           <div>الراكب: <strong>${esc(active.patientName || '')}</strong></div>
           <div>الانطلاق: <strong>${esc(active.pickup?.label || '')}</strong></div>
@@ -1335,11 +1467,11 @@ function renderSelfDriverBox() {
     if (btn) btn.disabled = true;
     try {
       const fd = new FormData(form);
-      const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
-      const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
-      const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
-      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
-      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
+      const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 380, 0.68);
+      const carPhotoUrl = await compressImg(fd.get('carPhoto'), 640, 0.68);
+      const idPhotoUrl = await compressImg(fd.get('idPhoto'), 640, 0.68);
+      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 640, 0.68);
+      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 640, 0.68);
       const fy = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
       const uid = ctx.state.user.uid;
       const payload = {
@@ -1417,11 +1549,11 @@ export async function renderDelegateTaxiSection(container) {
     if (btn) btn.disabled = true;
     try {
       const fd = new FormData(form);
-      const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
-      const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
-      const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
-      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
-      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
+      const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 380, 0.68);
+      const carPhotoUrl = await compressImg(fd.get('carPhoto'), 640, 0.68);
+      const idPhotoUrl = await compressImg(fd.get('idPhoto'), 640, 0.68);
+      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 640, 0.68);
+      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 640, 0.68);
       const fy = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
       const docId = 'del_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       await setDoc(doc(ctx.db, 'taxi_drivers', docId), {
@@ -1457,16 +1589,18 @@ export async function renderAdminTaxiPanel(container) {
   if (!container || !isAdmin()) return;
   container.innerHTML = `<div class="card-box" style="text-align:center;">جاري تحميل بيانات تكسي هلا بيك...</div>`;
   await loadTaxiConfig();
-  let drivers = []; let rides = []; let issues = [];
+  let drivers = []; let rides = []; let issues = []; let fieldCaps = [];
   try {
-    const [dSnap, rSnap, iSnap] = await Promise.all([
+    const [dSnap, rSnap, iSnap, fcSnap] = await Promise.all([
       getDocs(collection(ctx.db, 'taxi_drivers')),
       getDocs(collection(ctx.db, 'taxi_rides')).catch(() => null),
-      getDocs(collection(ctx.db, 'taxi_issues')).catch(() => null)
+      getDocs(collection(ctx.db, 'taxi_issues')).catch(() => null),
+      getDocs(collection(ctx.db, 'field_captains')).catch(() => null)
     ]);
     drivers = dSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     rides = rSnap ? rSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
     issues = iSnap ? iSnap.docs.map(i => ({ id: i.id, ...i.data() })) : [];
+    fieldCaps = fcSnap ? fcSnap.docs.map(f => ({ id: f.id, ...f.data() })) : [];
   } catch (err) {
     container.innerHTML = `<div class="card-box">تعذر تحميل البيانات: ${esc(err.code || err.message)}</div>`;
     return;
@@ -1512,7 +1646,35 @@ export async function renderAdminTaxiPanel(container) {
     bodyHtml = `<div class="card-box"><h3 class="section-title" style="margin-top:0;">إضافة سائق مباشرة من الإدارة</h3>${buildDriverRegFormHtml('taxiAdminAddDriverForm', 'إضافة واعتماد السائق مباشرة')}</div>`;
   } else if (taxiAdminSubTab === 'stats') {
     const keys = Object.keys(delStatsMap);
-    bodyHtml = `<div class="card-box"><h3 class="section-title" style="margin-top:0;">إحصائيات الكباتن الميدانيين</h3>${keys.length === 0 ? `<p class="hint-text" style="margin:0;">لا توجد تسجيلات عن طريق الكباتن الميدانيين حتى الآن.</p>` : keys.map(k => `<div class="doc-card" style="padding:10px; margin-bottom:6px; display:flex; justify-content:space-between;"><strong>${esc(k)}</strong><span>الإجمالي: ${delStatsMap[k].total} • مقبول: ${delStatsMap[k].approved} • معلق: ${delStatsMap[k].pending}</span></div>`).join('')}</div>`;
+    const fcListHtml = fieldCaps.length === 0
+      ? `<p class="hint-text" style="margin:0;">لا توجد طلبات كابتن ميداني حالياً.</p>`
+      : fieldCaps.map(fc => `
+        <div class="card-box" style="margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="color:#7a0e2b;">${esc(fc.fullName || '')}</strong>${statusBadgeHtml(fc.status)}</div>
+          <div class="taxi-info-lines"><div>الهاتف: <strong dir="ltr">${esc(fc.phone || '')}</strong></div></div>
+          <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+            ${fc.avatarPhotoUrl ? `<img src="${esc(fc.avatarPhotoUrl)}" class="taxi-doc-thumb" alt="الصورة الشخصية" title="الصورة الشخصية" />` : ''}
+            ${fc.idFrontPhotoUrl ? `<img src="${esc(fc.idFrontPhotoUrl)}" class="taxi-doc-thumb" alt="البطاقة الوطنية أمامي" title="البطاقة الوطنية (أمامي)" />` : ''}
+            ${fc.idBackPhotoUrl ? `<img src="${esc(fc.idBackPhotoUrl)}" class="taxi-doc-thumb" alt="البطاقة الوطنية خلفي" title="البطاقة الوطنية (خلفي)" />` : ''}
+          </div>
+          <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+            ${fc.status !== 'approved' ? `<button type="button" class="btn-book taxi-fc-act-btn" data-fcact="approve" data-fcid="${esc(fc.id)}">موافقة وتفعيل</button>` : ''}
+            <button type="button" class="btn-gold taxi-fc-act-btn" data-fcact="needs_edit" data-fcid="${esc(fc.id)}">طلب تعديل</button>
+            <button type="button" class="btn-danger-soft taxi-fc-act-btn" data-fcact="reject" data-fcid="${esc(fc.id)}">رفض</button>
+            <button type="button" class="btn-danger-soft taxi-fc-act-btn" data-fcact="delete" data-fcid="${esc(fc.id)}">حذف</button>
+          </div>
+        </div>
+      `).join('');
+    bodyHtml = `
+      <div class="card-box" style="margin-bottom:10px;">
+        <h3 class="section-title" style="margin-top:0;">طلبات اعتماد الكباتن الميدانيين (${fieldCaps.length})</h3>
+        ${fcListHtml}
+      </div>
+      <div class="card-box">
+        <h3 class="section-title" style="margin-top:0;">إحصائيات تسجيل السائقين</h3>
+        ${keys.length === 0 ? `<p class="hint-text" style="margin:0;">لا توجد تسجيلات عن طريق الكباتن الميدانيين حتى الآن.</p>` : keys.map(k => `<div class="doc-card" style="padding:10px; margin-bottom:6px; display:flex; justify-content:space-between;"><strong>${esc(k)}</strong><span>الإجمالي: ${delStatsMap[k].total} • مقبول: ${delStatsMap[k].approved} • معلق: ${delStatsMap[k].pending}</span></div>`).join('')}
+      </div>
+    `;
   } else {
     const filtered = taxiAdminSubTab === 'drivers_approved' ? drivers.filter(d => d.status === 'approved') : drivers.filter(d => d.status !== 'approved');
     bodyHtml = filtered.length === 0 ? `<div class="card-box" style="text-align:center;">لا يوجد سائقون في هذا القسم حالياً.</div>`
@@ -1550,7 +1712,7 @@ export async function renderAdminTaxiPanel(container) {
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'issues' ? 'active' : ''}" data-tsub="issues">البلاغات (${issues.length})</button>
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'add_driver' ? 'active' : ''}" data-tsub="add_driver">إضافة سائق</button>
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'settings' ? 'active' : ''}" data-tsub="settings">التسعير</button>
-      <button type="button" class="atab-btn ${taxiAdminSubTab === 'stats' ? 'active' : ''}" data-tsub="stats">الميدانيون</button>
+      <button type="button" class="atab-btn ${taxiAdminSubTab === 'stats' ? 'active' : ''}" data-tsub="stats">الميدانيون (${fieldCaps.length})</button>
     </div>
     ${bodyHtml}
   `;
@@ -1578,11 +1740,11 @@ export async function renderAdminTaxiPanel(container) {
   document.getElementById('taxiAdminAddDriverForm')?.addEventListener('submit', async ev => {
     ev.preventDefault();
     const fd = new FormData(ev.target);
-    const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
-    const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
-    const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
-    const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
-    const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
+    const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 380, 0.68);
+    const carPhotoUrl = await compressImg(fd.get('carPhoto'), 640, 0.68);
+    const idPhotoUrl = await compressImg(fd.get('idPhoto'), 640, 0.68);
+    const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 640, 0.68);
+    const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 640, 0.68);
     const fy2 = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
     const docId = 'adm_' + Date.now();
     await setDoc(doc(ctx.db, 'taxi_drivers', docId), {
@@ -1607,6 +1769,19 @@ export async function renderAdminTaxiPanel(container) {
     toast('تمت إضافة واعتماد السائق بنجاح');
     taxiAdminSubTab = 'drivers_approved';
     renderAdminTaxiPanel(container);
+  });
+  container.querySelectorAll('.taxi-fc-act-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.fcid; const act = btn.dataset.fcact;
+      if (act === 'delete') { await deleteDoc(doc(ctx.db, 'field_captains', id)); toast('تم حذف طلب الكابتن الميداني'); }
+      else {
+        const note = (act === 'needs_edit' || act === 'reject') ? (prompt('ملاحظة للكابتن الميداني (اختياري):', '') || '') : '';
+        const newStatus = act === 'approve' ? 'approved' : (act === 'needs_edit' ? 'needs_edit' : 'rejected');
+        await updateDoc(doc(ctx.db, 'field_captains', id), { status: newStatus, adminNote: note, updatedAt: serverTimestamp() });
+        toast('تم تحديث حالة الكابتن الميداني بنجاح');
+      }
+      renderAdminTaxiPanel(container);
+    });
   });
   container.querySelectorAll('.taxi-act-btn').forEach(btn => {
     btn.addEventListener('click', async () => {

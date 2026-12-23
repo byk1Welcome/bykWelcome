@@ -1614,11 +1614,18 @@ function matchesHomeSpecialtyChip(d, activeChip) {
 
 let activeFeaturedDoc = null;
 
+function isFeaturedDoctorActive(d) {
+  return Boolean(d && d.status === 'approved' && d.planType === 'featured');
+}
+let lastFeaturedRenderSig = '';
 function renderFeaturedDoctorsCarousel(list) {
   const wrap = document.getElementById('featuredDoctorsCarouselWrap');
   const track = document.getElementById('featuredDoctorsTrack');
   if (!wrap || !track) return;
-  const featured = (list || []).filter(d => isVipActive(d));
+  const featured = (list || []).filter(d => isFeaturedDoctorActive(d));
+  const sig = featured.map(d => `${d.id}:${d.updatedAt?.seconds || ''}`).join('|');
+  if (sig === lastFeaturedRenderSig && track.children.length > 0 && featured.length > 0) return;
+  lastFeaturedRenderSig = sig;
   if (!featured.length) {
     wrap.classList.add('hidden');
     track.innerHTML = '';
@@ -4387,8 +4394,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     if (state.isSubmitting) return;
     const chosenPlan = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
-    if (chosenPlan === 'featured') {
-      showToast('الاشتراك المدفوع في ميزة الأطباء المميزون سيكون متاحاً قريباً', 'warn');
+    if (chosenPlan === 'featured' && !state.isApprovedDelegate) {
+      showToast('الاشتراك المدفوع في ميزة الأطباء المميزون سيكون متاحاً قريباً — التسجيل المجاني متاح عبر المندوب المعتمد فقط', 'warn');
       return;
     }
 
@@ -4425,7 +4432,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const primarySpec = specsPayload[0];
 
       const planType = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
-      const regFee = 0;
+      const regFee = (planType === 'featured' && !state.isApprovedDelegate) ? 100000 : 0;
       const docLocRaw = (document.getElementById('docLocationInput')?.value || '').trim();
       const docCoords = state.tempDocCoords || parseLatLng(docLocRaw);
       if (planType === 'vip' && !docCoords) {
@@ -4442,6 +4449,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         registrationFee: regFee,
         vipStatus: planType === 'vip' ? 'pending' : 'none',
         isVip: false,
+        isFeatured: planType === 'featured',
+        paidByDelegateFree: Boolean(planType === 'featured' && state.isApprovedDelegate),
         name: document.getElementById('docNameInput').value.trim(),
         gender: document.getElementById('docGenderInput')?.value || 'male',
         title: (document.getElementById('docGenderInput')?.value === 'female') ? 'الدكتورة' : 'الدكتور',

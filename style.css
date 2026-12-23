@@ -2649,9 +2649,12 @@ body.dark-mode .taxi-trip-btn.active { background: #7a0e2b; color: #f8dc82; }
   margin: 0 auto;
   border-radius: 2px;
 }
+.taxi-osm-vivid .leaflet-tile-pane {
+  filter: saturate(1.32) contrast(1.07) brightness(0.99);
+}
 .taxi-car-bubble {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: #7a0e2b;
   color: #f5cf6e;
@@ -2659,11 +2662,11 @@ body.dark-mode .taxi-trip-btn.active { background: #7a0e2b; color: #f8dc82; }
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 3px 10px rgba(122, 14, 43, 0.48);
-  transition: transform 0.55s linear;
+  box-shadow: 0 4px 12px rgba(122, 14, 43, 0.5);
+  transition: transform 0.45s linear;
 }
 .leaflet-marker-icon.taxi-live-car-icon {
-  transition: transform 0.65s linear;
+  will-change: transform;
 }
 .taxi-recenter-btn {
   position: absolute;
