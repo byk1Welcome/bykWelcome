@@ -44,9 +44,7 @@ const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
 
 const GOVERNORATES = [
-  'البصرة', 'بغداد', 'النجف', 'كربلاء', 'نينوى', 'أربيل',
-  'بابل', 'ذي قار', 'الأنبار', 'ديالى', 'كركوك', 'صلاح الدين',
-  'واسط', 'ميسان', 'المثنى', 'القادسية', 'دهوك', 'السليمانية'
+  'البصرة'
 ];
 const BASRA_GROUPS = [
   { title: 'عام', items: ['الكل'] },
@@ -581,10 +579,18 @@ const videoAdEngine = {
   }
 };
 
+function translateRuntimeText(text) {
+  const l = state.lang || 'ar';
+  if (l === 'ar' || !text || typeof TR_TRIPLES === 'undefined') return text;
+  const idx = l === 'en' ? 1 : 2;
+  const trimmed = String(text).trim();
+  const hit = TR_TRIPLES.find(t => t[0] === trimmed);
+  return hit ? hit[idx] : text;
+}
 function showToast(msg, type = 'info') {
   const el = document.createElement('div');
   el.className = `toast ${type}`;
-  el.textContent = msg;
+  el.textContent = translateRuntimeText(msg);
   document.getElementById('toastContainer').appendChild(el);
   setTimeout(() => el.remove(), 4000);
 }
@@ -1153,73 +1159,122 @@ function attachRealtimeBookingListeners() {
   }
 }
 
+const FAST_CACHE_KEY = 'halabik_fast_cache_v1';
+function loadFastCacheAndRender() {
+  try {
+    const raw = localStorage.getItem(FAST_CACHE_KEY);
+    if (!raw) return;
+    const cached = JSON.parse(raw);
+    if (Array.isArray(cached.doctors) && cached.doctors.length && !state.doctors.length) {
+      state.doctors = cached.doctors;
+      renderDoctors();
+    }
+    if (Array.isArray(cached.bannerImages) && cached.bannerImages.length && !(state.bannerImages || []).length) {
+      state.bannerImages = cached.bannerImages;
+      bannerCarouselEngine.sync(state.bannerImages);
+    }
+  } catch (_) {}
+}
+function saveFastCache() {
+  try {
+    const lightDocs = (state.doctors || []).map(d => {
+      const { licensePhotoUrl, ...rest } = d;
+      return rest;
+    });
+    localStorage.setItem(FAST_CACHE_KEY, JSON.stringify({
+      ts: Date.now(),
+      doctors: lightDocs,
+      bannerImages: (state.bannerImages || []).slice(0, 6)
+    }));
+  } catch (_) {}
+}
+
 async function refreshAllData() {
   if (!state.user?.uid) return;
+  loadFastCacheAndRender();
   try {
-    const [docSnap, pharmSnap, hospSnap, specSnap, adSnap, videoAdSnap, ratingsSnap, mySecSnap, allAdsSnap] = await Promise.all([
+    // المرحلة 1 (سريعة): جلب الأطباء + الإعلانات (طلب واحد فقط بدل 3!) + طلب السكرتير
+    const [docSnap, allAdsSnap, mySecSnap] = await Promise.all([
       getDocs(collection(db, 'doctors')),
-      getDocs(collection(db, 'pharmacies')),
-      getDocs(collection(db, 'hospitals')).catch(() => null),
-      getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
-      getDoc(doc(db, 'app_ads', 'current')).catch(() => null),
-      getDoc(doc(db, 'app_ads', 'video_playlist')).catch(() => null),
-      getDocs(collection(db, 'doctor_ratings')).catch(() => null),
-      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null),
-      getDocs(collection(db, 'app_ads')).catch(() => null)
+      getDocs(collection(db, 'app_ads')).catch(() => null),
+      getDoc(doc(db, 'secretary_requests', state.user.uid)).catch(() => null)
     ]);
-    state.hospitals = hospSnap ? hospSnap.docs.map(h => ({ id: h.id, ...h.data() })) : [];
-    const dbSpecs = specSnap ? specSnap.docs.map(s => ({ id: s.id, ...s.data() })) : [];
-    state.medicalSpecialties = dbSpecs.length > 0 ? dbSpecs : buildDefaultSpecialtiesList();
-    if (isAdminUser()) {
-      const spReqSnap = await getDocs(collection(db, 'specialty_requests')).catch(() => null);
-      state.specialtyRequests = spReqSnap ? spReqSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
+
+    const adDocsMap = {};
+    const bannerDocs = [];
+    if (allAdsSnap) {
+      allAdsSnap.docs.forEach(d => {
+        const data = d.data() || {};
+        adDocsMap[d.id] = data;
+        if (d.id.startsWith('banner_') && data.url) {
+          bannerDocs.push({ id: d.id, ...data });
+        }
+      });
     }
-    state.currentAd = adSnap && adSnap.exists() ? adSnap.data() : null;
-    state.doctorRatings = ratingsSnap?.docs ? ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() })) : [];
-    state.videoAds = videoAdSnap && videoAdSnap.exists()
-      ? { items: videoAdSnap.data().items || [], imageItems: videoAdSnap.data().imageItems || [], isPaused: Boolean(videoAdSnap.data().isPaused) }
+    state.currentAd = adDocsMap['current'] || null;
+    const vp = adDocsMap['video_playlist'];
+    state.videoAds = vp
+      ? { items: vp.items || [], imageItems: vp.imageItems || [], isPaused: Boolean(vp.isPaused) }
       : { items: [], isPaused: false };
-    const bannerDocs = allAdsSnap
-      ? allAdsSnap.docs
-          .filter(d => d.id.startsWith('banner_') && d.data()?.url)
-          .map(d => ({ id: d.id, ...d.data() }))
-      : [];
     const legacyImgs = Array.isArray(state.videoAds?.imageItems) ? state.videoAds.imageItems.filter(x => x && x.url) : [];
     state.bannerImages = bannerDocs.length > 0 ? bannerDocs : legacyImgs;
     bannerCarouselEngine.sync(state.bannerImages);
     videoAdEngine.syncPlaylist(state.videoAds);
     state.mySecRequest = mySecSnap && mySecSnap.exists() ? { id: mySecSnap.id, ...mySecSnap.data() } : null;
-    if (isAdminUser()) {
-      const srSnap = await getDocs(collection(db, 'secretary_requests')).catch(() => null);
-      state.secretaryRequests = srSnap ? srSnap.docs.map(x => ({ id: x.id, ...x.data() })) : [];
-    }
 
     const allDocs = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     state.doctors = allDocs;
     state.myDoctorProfile = allDocs.find(d => d.userId === state.user.uid) || null;
-    renderDoctorSectionState();
-
-    const allPharms = pharmSnap.docs.map(p => ({ id: p.id, ...p.data() }));
-    state.pharmacies = allPharms;
-    state.myPharmacyProfile = allPharms.find(p => p.userId === state.user.uid) || null;
-    renderPharmacyApplyButton();
-
     const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
     const linkedSecDoc = allDocs.find(d => d.status === 'approved' && d.secretaryUserId === state.user.uid) || null;
     state.secDoctor = linkedSecDoc || (isDocOwner ? state.myDoctorProfile : null);
 
+    renderDoctorSectionState();
     updateRoleBottomNav();
+    renderDoctors();
+    renderFavorites();
+    renderBookings();
+    saveFastCache();
+
+    // المرحلة 2 (في الخلفية بدون تأخير فتح الرئيسية): الصيدليات، المستشفيات، التخصصات، التقييمات، وإضافات الإدارة
+    Promise.all([
+      getDocs(collection(db, 'pharmacies')).catch(() => null),
+      getDocs(collection(db, 'hospitals')).catch(() => null),
+      getDocs(collection(db, 'medicalSpecialties')).catch(() => null),
+      getDocs(collection(db, 'doctor_ratings')).catch(() => null),
+      isAdminUser() ? getDocs(collection(db, 'specialty_requests')).catch(() => null) : Promise.resolve(null),
+      isAdminUser() ? getDocs(collection(db, 'secretary_requests')).catch(() => null) : Promise.resolve(null)
+    ]).then(([pharmSnap, hospSnap, specSnap, ratingsSnap, spReqSnap, srSnap]) => {
+      if (pharmSnap) {
+        const allPharms = pharmSnap.docs.map(p => ({ id: p.id, ...p.data() }));
+        state.pharmacies = allPharms;
+        state.myPharmacyProfile = allPharms.find(p => p.userId === state.user.uid) || null;
+        renderPharmacyApplyButton();
+        renderPharmacies();
+      }
+      if (hospSnap) {
+        state.hospitals = hospSnap.docs.map(h => ({ id: h.id, ...h.data() }));
+        renderHospitals();
+      }
+      if (specSnap) {
+        const dbSpecs = specSnap.docs.map(s => ({ id: s.id, ...s.data() }));
+        state.medicalSpecialties = dbSpecs.length > 0 ? dbSpecs : buildDefaultSpecialtiesList();
+        renderDocSpecialtyGroups();
+      } else if (!state.medicalSpecialties?.length) {
+        state.medicalSpecialties = buildDefaultSpecialtiesList();
+        renderDocSpecialtyGroups();
+      }
+      if (ratingsSnap?.docs) {
+        state.doctorRatings = ratingsSnap.docs.map(r => ({ id: r.id, ...r.data() }));
+        renderDoctors();
+      }
+      if (spReqSnap) state.specialtyRequests = spReqSnap.docs.map(x => ({ id: x.id, ...x.data() }));
+      if (srSnap) state.secretaryRequests = srSnap.docs.map(x => ({ id: x.id, ...x.data() }));
+    }).catch(() => {});
 
   } catch (err) {
     showToast('تعذر تحديث البيانات: ' + (err.code || err.message), 'warn');
   }
-
-  renderDocSpecialtyGroups();
-  renderDoctors();
-  renderFavorites();
-  renderPharmacies();
-  renderHospitals();
-  renderBookings();
   renderSecretaryDashboard();
   renderSecretaryRegBox();
   if (isAdminUser()) renderAdminList();
@@ -1273,15 +1328,25 @@ const I18N_MAP = {
     delegate_panel: 'Delegate Panel',
     app_mode: 'Dark Mode',
     wake_lock: 'Keep Screen Awake'
+  },
+  ku: {
+    wallet: 'جزدانەکەم',
+    soon: 'بەمزوانە',
+    hala_vouchers: 'کۆبۆنەکانی هەلا کۆدی',
+    app_language: 'زمانی ئەپ',
+    delegate_reg: 'تۆمارکردنی نوێنەر',
+    delegate_panel: 'پەڕەی نوێنەر',
+    app_mode: 'دۆخی تاریک',
+    wake_lock: 'نەکوژانەوەی شاشە'
   }
 };
 function applyLanguage(lang) {
-  const l = lang === 'en' ? 'en' : 'ar';
+  const l = (lang === 'en' || lang === 'ku') ? lang : 'ar';
   state.lang = l;
   document.documentElement.lang = l;
   document.documentElement.dir = l === 'en' ? 'ltr' : 'rtl';
   const lbl = document.getElementById('currentLangLabel');
-  if (lbl) lbl.textContent = l === 'en' ? 'English' : 'العربية';
+  if (lbl) lbl.textContent = l === 'en' ? 'English' : (l === 'ku' ? 'کوردی' : 'العربية');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.dataset.i18n;
     if (I18N_MAP[l]?.[key]) el.textContent = I18N_MAP[l][key];
@@ -4307,6 +4372,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     if (state.isSubmitting) return;
     const chosenPlan = document.querySelector('input[name="docPlan"]:checked')?.value || 'standard';
+    if (chosenPlan === 'featured') {
+      showToast('الاشتراك المدفوع في ميزة الأطباء المميزون سيكون متاحاً قريباً', 'warn');
+      return;
+    }
 
     const photoFile = document.getElementById('docPhotoInput').files[0];
     const licFile = document.getElementById('docLicenseInput').files[0];
@@ -4751,7 +4820,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
       if (btn) {
-        if (r.value === 'vip') {
+        if (r.value === 'featured') {
           btn.disabled = true;
           btn.textContent = 'الدفع عبر سوبر كي (100.000 د.ع) وإرسال الطلب (قريباً)';
         } else {
@@ -4759,7 +4828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           btn.textContent = 'إرسال طلب التسجيل';
         }
       }
-      if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip');
+      if (gpsBox) gpsBox.classList.toggle('hidden', r.value !== 'vip' && r.value !== 'featured');
     });
   });
 
@@ -4865,78 +4934,128 @@ document.getElementById('submitRateBtn')?.addEventListener('click', async () => 
 });
 
 // ترجمة كاملة لنصوص الواجهة الثابتة (AR <-> EN)
-const AR_EN_PAIRS = [
-  ['الرئيسية', 'Home'],
-  ['المفضلة', 'Favorites'],
-  ['حجوزاتي', 'My Bookings'],
-  ['تسجيل طبيب', 'Register Doctor'],
-  ['السكرتير', 'Secretary'],
-  ['المزيد', 'More'],
-  ['الإعدادات', 'Settings'],
-  ['عودة إلى المزيد', 'Back to More'],
-  ['عودة إلى الإعدادات', 'Back to Settings'],
-  ['محفظتي', 'My Wallet'],
-  ['قريباً', 'Soon'],
-  ['قسائم هلا كودي', 'Hala Code Vouchers'],
-  ['لغة التطبيق', 'App Language'],
-  ['تسجيل مندوب', 'Delegate Registration'],
-  ['صفحة المندوب', 'Delegate Panel'],
-  ['وضع التطبيق', 'Dark Mode'],
-  ['سكون التطبيق', 'Keep Screen Awake'],
-  ['التواصل والقنوات الرسمية', 'Official Contact & Channels'],
-  ['التواصل معنا عبر الواتساب', 'Contact us on WhatsApp'],
-  ['قناة تطبيق هلا بيك عبر الواتساب', 'Hala Beek WhatsApp Channel'],
-  ['صفحة تطبيق هلا بيك عبر الفيسبوك', 'Hala Beek Facebook Page'],
-  ['تسجيل الخروج', 'Sign Out'],
-  ['تغيير المحافظة', 'Change Governorate'],
-  ['اختر المحافظة', 'Select Governorate'],
-  ['حجز', 'Book'],
-  ['حجز موعد', 'Book Appointment'],
-  ['حجز ليوم غد', 'Book for Tomorrow'],
-  ['العيادة مفتوحة', 'Clinic Open'],
-  ['العيادة مغلقة', 'Clinic Closed'],
-  ['فتح العيادة', 'Open Clinic'],
-  ['إغلاق العيادة', 'Close Clinic'],
-  ['إيقاف استقبال الحجوزات مؤقتاً', 'Pause Bookings'],
-  ['الطبيب متأخر عن موعده', 'Doctor Delayed'],
-  ['تفعيل إشعار المكالمات', 'Call Notifications'],
-  ['الصيدليات', 'Pharmacies'],
-  ['المستشفيات', 'Hospitals'],
-  ['حسابي', 'My Account'],
-  ['فتح لوحة الإدارة', 'Open Admin Panel'],
-  ['إرسال طلب تسجيل مندوب', 'Submit Delegate Request'],
-  ['إظهار الصيدلية داخل هلا بيك', 'List Pharmacy in Hala Beek'],
-  ['الكل', 'All'],
-  ['باطنية', 'Internal'],
-  ['أطفال', 'Pediatrics'],
-  ['أسنان', 'Dental'],
-  ['جلدية', 'Dermatology'],
-  ['قلبية', 'Cardiology'],
-  ['عيون', 'Ophthalmology'],
-  ['المندوبون', 'Delegates'],
-  ['هلا كودي', 'Hala Code'],
-  ['الإعلان', 'Ads'],
-  ['طلبات الأطباء', 'Doctor Requests'],
-  ['الأطباء', 'Doctors'],
-  ['طلبات الصيدليات', 'Pharmacy Requests']
+const TR_TRIPLES = [
+  ['الرئيسية', 'Home', 'سەرەکی'],
+  ['المفضلة', 'Favorites', 'دڵخوازەکان'],
+  ['حجوزاتي', 'My Bookings', 'نۆرەکانم'],
+  ['تسجيل طبيب', 'Register Doctor', 'تۆمارکردنی پزیشک'],
+  ['ملفي الطبي', 'My Medical Profile', 'پرۆفایلی پزیشکیم'],
+  ['السكرتير', 'Secretary', 'سکرتێر'],
+  ['المزيد', 'More', 'زیاتر'],
+  ['الإعدادات', 'Settings', 'ڕێکخستنەکان'],
+  ['عودة إلى المزيد', 'Back to More', 'گەڕانەوە بۆ زیاتر'],
+  ['عودة إلى الإعدادات', 'Back to Settings', 'گەڕانەوە بۆ ڕێکخستنەکان'],
+  ['محفظتي', 'My Wallet', 'جزدانەکەم'],
+  ['قريباً', 'Soon', 'بەمزوانە'],
+  ['قسائم هلا كودي', 'Hala Code Vouchers', 'کۆبۆنەکانی هەلا کۆدی'],
+  ['لغة التطبيق', 'App Language', 'زمانی ئەپ'],
+  ['تسجيل مندوب', 'Delegate Registration', 'تۆمارکردنی نوێنەر'],
+  ['صفحة المندوب', 'Delegate Panel', 'پەڕەی نوێنەر'],
+  ['وضع التطبيق', 'Dark Mode', 'دۆخی تاریک'],
+  ['سكون التطبيق', 'Keep Screen Awake', 'نەکوژانەوەی شاشە'],
+  ['التواصل والقنوات الرسمية', 'Official Contact & Channels', 'پەیوەندی و کەناڵە فەرمییەکان'],
+  ['التواصل معنا عبر الواتساب', 'Contact us on WhatsApp', 'پەیوەندیمان پێوە بکە لە واتساپ'],
+  ['قناة تطبيق هلا بيك عبر الواتساب', 'Hala Beek WhatsApp Channel', 'کەناڵی هەلا بێک لە واتساپ'],
+  ['صفحة تطبيق هلا بيك عبر الفيسبوك', 'Hala Beek Facebook Page', 'پەڕەی هەلا بێک لە فەیسبووک'],
+  ['تسجيل الخروج', 'Sign Out', 'چوونە دەرەوە'],
+  ['تغيير المحافظة', 'Change Governorate', 'گۆڕینی پارێزگا'],
+  ['اختر المحافظة', 'Select Governorate', 'پارێزگا هەڵبژێرە'],
+  ['البصرة', 'Basra', 'بەسرە'],
+  ['حجز', 'Book', 'نۆرەگرتن'],
+  ['حجز موعد', 'Book Appointment', 'نۆرەگرتن'],
+  ['حجز ليوم غد', 'Book for Tomorrow', 'نۆرەگرتن بۆ سبەی'],
+  ['حجز موعد عند الطبيب', 'Book Appointment', 'نۆرەگرتن لای پزیشک'],
+  ['العيادة مفتوحة', 'Clinic Open', 'کلینیک کراوەیە'],
+  ['العيادة مغلقة', 'Clinic Closed', 'کلینیک داخراوە'],
+  ['فتح العيادة', 'Open Clinic', 'کردنەوەی کلینیک'],
+  ['إغلاق العيادة', 'Close Clinic', 'داخستنی کلینیک'],
+  ['إيقاف استقبال الحجوزات مؤقتاً', 'Pause Bookings', 'ڕاگرتنی نۆرەگرتن بەشێوەی کاتی'],
+  ['الطبيب متأخر عن موعده', 'Doctor Delayed', 'پزیشک دواکەوتووە'],
+  ['تفعيل إشعار المكالمات', 'Call Notifications', 'چالاککردنی ئاگادارکردنەوەی پەیوەندی'],
+  ['الصيدليات', 'Pharmacies', 'دەرمانخانەکان'],
+  ['المستشفيات', 'Hospitals', 'نەخۆشخانەکان'],
+  ['حسابي', 'My Account', 'هەژمارەکەم'],
+  ['تكسي هلا بيك', 'Hala Beek Taxi', 'تەکسی هەلا بێک'],
+  ['دليل الصيدليات القريبة', 'Nearby Pharmacies', 'ڕێبەری دەرمانخانە نزیکەکان'],
+  ['دليل المستشفيات القريبة', 'Nearby Hospitals', 'ڕێبەری نەخۆشخانە نزیکەکان'],
+  ['الملف الشخصي', 'Profile', 'پرۆفایل'],
+  ['تسجيل سكرتير والربط بالباركود', 'Secretary QR Link', 'تۆمارکردنی سکرتێر بە بارکۆد'],
+  ['الربط المباشر بعيادة الطبيب', 'Direct Clinic Link', 'بەستنەوەی ڕاستەوخۆ بە کلینیک'],
+  ['الأطباء المميزون والاشتراك', 'Featured Doctors & Plans', 'پزیشکە دیارەکان و بەشداریکردن'],
+  ['الأطباء المميزون', 'Featured Doctors', 'پزیشکە دیارەکان'],
+  ['ملف الطبيب المميز', 'Featured Doctor Profile', 'پرۆفایلی پزیشکی دیار'],
+  ['السيرة الذاتية', 'Biography', 'ژیاننامە'],
+  ['واتساب', 'WhatsApp', 'واتساپ'],
+  ['الخريطة', 'Map', 'نەخشە'],
+  ['مشاركة الموقع', 'Share Location', 'هاوبەشکردنی شوێن'],
+  ['للإبلاغ عن مشكلة', 'Report an Issue', 'ڕاپۆرتکردنی کێشە'],
+  ['إرسال البلاغ للإدارة', 'Send Report to Admin', 'ناردنی ڕاپۆرت بۆ بەڕێوەبەرایەتی'],
+  ['الاتصال بسكرتير العيادة - مجاناً', 'Call Clinic Secretary - Free', 'پەیوەندیکردن بە سکرتێر - بێبەرامبەر'],
+  ['التسجيل الاعتيادي', 'Standard Registration', 'تۆمارکردنی ئاسایی'],
+  ['التسجيل المميز VIP', 'VIP Registration', 'تۆمارکردنی VIP'],
+  ['إرسال طلب التسجيل', 'Submit Registration', 'ناردنی داواکاری تۆمارکردن'],
+  ['الدفع عبر سوبر كي (100.000 د.ع) وإرسال الطلب (قريباً)', 'Pay via SuperQi (100,000 IQD) & Submit (Soon)', 'پارەدان بە سوپەرکی (100,000 دینار) و ناردن (بەمزوانە)'],
+  ['خدمة تكسي هلا بيك ستتوفر قريباً', 'Hala Beek Taxi service is coming soon', 'خزمەتگوزاری تەکسی هەلا بێک بەمزوانە بەردەست دەبێت'],
+  ['الاشتراك المدفوع في ميزة الأطباء المميزون سيكون متاحاً قريباً', 'Featured Doctors paid subscription is coming soon', 'بەشداریکردن لە پزیشکە دیارەکان بەمزوانە بەردەست دەبێت'],
+  ['فتح لوحة الإدارة', 'Open Admin Panel', 'کردنەوەی پانێڵی بەڕێوەبردن'],
+  ['إرسال طلب تسجيل مندوب', 'Submit Delegate Request', 'ناردنی داواکاری نوێنەر'],
+  ['إظهار الصيدلية داخل هلا بيك', 'List Pharmacy in Hala Beek', 'نیشاندانی دەرمانخانە لە هەلا بێک'],
+  ['طلبات الأطباء', 'Doctor Requests', 'داواکارییەکانی پزیشکان'],
+  ['الأطباء', 'Doctors', 'پزیشکان'],
+  ['اشتراكات VIP', 'VIP Subscriptions', 'بەشداربووانی VIP'],
+  ['طلبات الصيدليات', 'Pharmacy Requests', 'داواکارییەکانی دەرمانخانە'],
+  ['التخصصات الطبية', 'Medical Specialties', 'پسپۆڕییە پزیشکییەکان'],
+  ['الإعلان', 'Ads', 'ڕیکلام'],
+  ['هلا كودي', 'Hala Code', 'هەلا کۆدی'],
+  ['المندوبون', 'Delegates', 'نوێنەران'],
+  ['بلاغات الأطباء', 'Doctor Issues', 'ڕاپۆرتەکانی پزیشکان'],
+  ['الكل', 'All', 'هەموو'],
+  ['باطنية', 'Internal', 'ناوخۆیی'],
+  ['أطفال', 'Pediatrics', 'منداڵان'],
+  ['أسنان', 'Dental', 'ددان'],
+  ['جلدية', 'Dermatology', 'پێست'],
+  ['نسائية', 'OB/GYN', 'ژنان'],
+  ['قلبية', 'Cardiology', 'دڵ'],
+  ['عظام', 'Orthopedics', 'ئێسک'],
+  ['عيون', 'Ophthalmology', 'چاو'],
+  ['تقييم الطبيب', 'Rate Doctor', 'هەڵسەنگاندنی پزیشک'],
+  ['إرسال التقييم', 'Submit Rating', 'ناردنی هەڵسەنگاندن'],
+  ['تم نسخ موقع العيادة للمشاركة', 'Clinic location copied to share', 'شوێنی کلینیک کۆپی کرا'],
+  ['تم إرسال البلاغ للإدارة بنجاح', 'Report sent to admin successfully', 'ڕاپۆرت بە سەرکەوتوویی نێردرا'],
+  ['تم حذف الصورة', 'Image deleted', 'وێنەکە سڕایەوە'],
+  ['تمت إضافة الصورة إلى البانر المتناوب بنجاح', 'Banner image added successfully', 'وێنەی ڕیکلام بە سەرکەوتوویی زیاد کرا'],
+  ['اختر صورة أولاً', 'Please select an image first', 'تکایە سەرەتا وێنەیەک هەڵبژێرە'],
+  ['يرجى تسجيل الدخول أولاً', 'Please sign in first', 'تکایە سەرەتا بچۆ ژوورەوە'],
+  ['تم تحديد موقع العيادة بنجاح', 'Clinic location detected successfully', 'شوێنی کلینیک دیاری کرا']
 ];
 function applyFullStaticTranslation(lang) {
-  const isEn = lang === 'en';
-  const map = new Map(isEn ? AR_EN_PAIRS : AR_EN_PAIRS.map(([a, e]) => [e, a]));
+  const l = (lang === 'en' || lang === 'ku') ? lang : 'ar';
+  const targetIdx = l === 'en' ? 1 : (l === 'ku' ? 2 : 0);
+  const reverseMap = new Map();
+  TR_TRIPLES.forEach(t => {
+    reverseMap.set(t[0], t[targetIdx]);
+    reverseMap.set(t[1], t[targetIdx]);
+    reverseMap.set(t[2], t[targetIdx]);
+  });
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
     const raw = node.nodeValue;
     const trimmed = raw ? raw.trim() : '';
     if (!trimmed) continue;
-    if (map.has(trimmed)) {
-      node.nodeValue = raw.replace(trimmed, map.get(trimmed));
+    if (reverseMap.has(trimmed)) {
+      const next = reverseMap.get(trimmed);
+      if (next !== trimmed) node.nodeValue = raw.replace(trimmed, next);
     }
   }
   const searchDoc = document.getElementById('searchDoctorInput');
-  if (searchDoc) searchDoc.placeholder = isEn ? 'Search doctor, clinic, or district...' : 'ابحث باسم الطبيب، العيادة، أو القضاء...';
+  if (searchDoc) {
+    searchDoc.placeholder = l === 'en' ? 'Search doctor, clinic, or district...' : (l === 'ku' ? 'گەڕان بەدوای پزیشک، کلینیک یان قەزا...' : 'ابحث باسم الطبيب، العيادة، أو القضاء...');
+  }
   const searchPh = document.getElementById('searchPharmacyInput');
-  if (searchPh) searchPh.placeholder = isEn ? 'Search pharmacy or area...' : 'ابحث باسم الصيدلية أو المنطقة...';
+  if (searchPh) {
+    searchPh.placeholder = l === 'en' ? 'Search pharmacy or area...' : (l === 'ku' ? 'گەڕان بەدوای دەرمانخانە یان ناوچە...' : 'ابحث باسم الصيدلية أو المنطقة...');
+  }
 }
 
 function formatArabicTimestamp(ts) {
@@ -5132,7 +5251,9 @@ async function renderAdminIssuesPanel(container) {
 }
 
 document.addEventListener('click', async ev => {
-  if (ev.target?.id === 'closeFeaturedProfileBtn') {
+  if (ev.target?.closest('#moreTaxiSoonBtn')) {
+    showToast('خدمة تكسي هلا بيك ستتوفر قريباً');
+  } else if (ev.target?.id === 'closeFeaturedProfileBtn') {
     closeModal('featuredDoctorProfileModal');
   } else if (ev.target?.id === 'closeDoctorIssueBtn') {
     closeModal('doctorIssueModal');

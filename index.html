@@ -274,14 +274,21 @@
                 <label class="pay-option vip-option">
                   <input type="radio" name="docPlan" value="vip" />
                   <div>
+                    <div>التسجيل المميز VIP <span class="vip-badge-inline">VIP</span></div>
+                    <span class="hint-text" style="margin:0;">ظهور دائم ومميز في مقدمة قائمة الأطباء (مجاني)</span>
+                  </div>
+                </label>
+                <label class="pay-option vip-option">
+                  <input type="radio" name="docPlan" value="featured" />
+                  <div>
                     <div>الأطباء المميزون <span class="vip-badge-inline">قريباً</span></div>
-                    <span class="hint-text" style="margin:0;">اشتراك مدفوع (100,000 د.ع) — ظهور متحرك أعلى القائمة، علامة توثيق، سيرة ذاتية، اتصال وواتساب مباشر واتصال هلا كودي مجاني. (التسجيل المجاني للأطباء يتم عبر المندوب)</span>
+                    <span class="hint-text" style="margin:0;">اشتراك مدفوع (100,000 د.ع) — ظهور متحرك أعلى القائمة، علامة توثيق زرقاء، سيرة ذاتية، واتساب واتصال مباشر، واتصال هلا كودي مجاني. (التسجيل المجاني بهذه الميزة يتم عبر المندوب)</span>
                   </div>
                 </label>
               </div>
             </div>
             <div id="docVipGpsBox" class="field-group hidden" style="background:#fffdf5; border:1.5px solid #d4af37; border-radius:14px; padding:12px;">
-              <label>الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لمشتركي الأطباء المميزين) *</label>
+              <label>الموقع الجغرافي الدقيق للعيادة (GPS - إلزامي لمشتركي VIP والمميز) *</label>
               <button id="detectDocGpsBtn" type="button" class="btn-secondary" style="margin-bottom:8px;">تحديد موقع العيادة تلقائياً (GPS)</button>
               <input id="docLocationInput" type="text" placeholder="أو الصق إحداثيات/رابط خرائط Google (مثال: 30.5085, 47.7804)" dir="ltr" />
               <p id="docCoordsPreview" class="hint-text hidden" style="margin:6px 0 0; color:#15803d; font-weight:700;"></p>
@@ -399,6 +406,11 @@
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M14 20h2"/></svg></span>
             <span class="more-item-title">تسجيل سكرتير والربط بالباركود</span>
             <span id="moreSecRegSub" class="more-item-sub">الربط المباشر بعيادة الطبيب</span>
+          </button>
+          <button id="moreTaxiSoonBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+            <span class="more-item-title">تكسي هلا بيك</span>
+            <span class="more-item-sub">قريباً</span>
           </button>
           <button type="button" data-more-tab="viewSettings" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
@@ -824,6 +836,7 @@
         <div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">
           <button type="button" data-lang-pick="ar" class="lang-opt-btn"><span>العربية</span><span>AR</span></button>
           <button type="button" data-lang-pick="en" class="lang-opt-btn"><span>English</span><span>EN</span></button>
+          <button type="button" data-lang-pick="ku" class="lang-opt-btn"><span>کوردی</span><span>KU</span></button>
         </div>
       </div>
     </div>
