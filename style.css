@@ -2388,7 +2388,9 @@ body.dark-mode .taxi-tab-btn.active {
 }
 .taxi-map-canvas {
   width: 100%;
-  height: 300px;
+  height: 430px;
+  min-height: 52vh;
+  max-height: 520px;
   border-radius: 14px;
   overflow: hidden;
   border: 1.5px solid rgba(212, 164, 55, 0.5);
@@ -2648,14 +2650,44 @@ body.dark-mode .taxi-trip-btn.active { background: #7a0e2b; color: #f8dc82; }
   border-radius: 2px;
 }
 .taxi-car-bubble {
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: #7a0e2b;
   color: #f5cf6e;
-  border: 2.5px solid #f5cf6e;
+  border: 2px solid #f5cf6e;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(122, 14, 43, 0.45);
+  box-shadow: 0 3px 10px rgba(122, 14, 43, 0.48);
+  transition: transform 0.55s linear;
+}
+.leaflet-marker-icon.taxi-live-car-icon {
+  transition: transform 0.65s linear;
+}
+.taxi-recenter-btn {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: #7a0e2b;
+  border: 1.5px solid rgba(122, 14, 43, 0.35);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  cursor: pointer;
+}
+.taxi-driver-map-canvas {
+  width: 100%;
+  height: 290px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(212, 164, 55, 0.5);
+  background: #f3e9dc;
+  margin-bottom: 8px;
 }

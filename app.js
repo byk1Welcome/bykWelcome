@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { initTaxiModule, openTaxiView, openCaptainView, renderAdminTaxiPanel, renderDelegateTaxiSection } from './taxi_module.js';
+import { initTaxiModule, openTaxiView, openCaptainView, openFieldCaptainView, renderAdminTaxiPanel, renderDelegateTaxiSection } from './taxi_module.js';
 import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByDoctor } from './hala_code.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
@@ -3874,6 +3874,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initTaxiModule({ db, auth, state, showToast, isAdminUser, escapeHtml, compressImageFile });
   document.getElementById('backFromTaxiBtn')?.addEventListener('click', () => switchTab('viewMore'));
   document.getElementById('openCaptainRegBtn')?.addEventListener('click', () => { switchTab('viewTaxi'); openCaptainView(); });
+  document.getElementById('openFieldCaptainBtn')?.addEventListener('click', () => { switchTab('viewTaxi'); openFieldCaptainView(); });
   document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
     startPatientCallByDoctor(state.selectedDocForBook);
   });

@@ -1,15 +1,18 @@
 /**
- * تكسي هلا بيك — النسخة الاحترافية الكاملة (Uber / Careem / Baly UX)
- * - بدون أزرار (+) و (-) مع دعم Pinch to Zoom الكامل
- * - شريط Taxi Hala Bek أنيق مع نسب ترخيص صغير © OSM
- * - فصل كامل بين واجهة الراكب (اطلب تكسي / رحلاتي) وواجهة السائق (تسجيل كابتن هلا بيك ← لوحة السائق)
- * - تأكيد الانطلاق من هنا (علامة خضراء: نقطة الانطلاق) + نقطة الوصول (علامة زرقاء: نقطة الوصول)
- * - الاحتفاظ باسم المكان داخل خانة البحث (وليس الإحداثيات)
- * - إلغاء مربع الموافقة على السعر + إلغاء خانة موقعي الحالي GPS + إلغاء زر الطوارئ 104
- * - تسعير متدرج وعادل (1,500 د.ع حد أدنى → 2,000 د.ع عند 10 كم → 35,000 د.ع حد أقصى)
- * - سيارة متحركة مباشرة مع مسار السائق نحو الراكب + إشعاران خارجيان فقط:
- *   1) تم قبول الطلب، السائق في الطريق إليك
- *   2) السائق أمام المنزل
+ * تكسي هلا بيك — النسخة الاحترافية المطوّرة (Uber / Careem / Baly UX)
+ * - بدون ذهاب وإياب (رحلة اعتيادية اتجاه واحد فقط)
+ * - فتح الخارطة مباشرة على موقع الراكب الحقيقي عبر GPS بدقة عالية
+ * - حصر الخارطة داخل حدود محافظة البصرة حصراً (maxBounds + minZoom: 10)
+ * - ألوان خريطة حيوية وواضحة (CartoDB Voyager مجاني) ومساحة عرض أكبر
+ * - بدون أزرار (+) و (-) مع دعم Pinch to Zoom + شريط Taxi Hala Bek
+ * - فصل كامل: تسجيل كابتن هلا بيك (سائق ذاتي ← لوحة السائق) + كابتن ميداني (تسجيل سائقين جدد ومتابعة حالتهم)
+ * - رفع صورة البطاقة الوطنية (الوجه الأمامي + الوجه الخلفي) إجبارياً في جميع نماذج التسجيل
+ * - أيقونة سيارة متحركة صغيرة (28×28) بحركة ناعمة وتوجيه حسب الاتجاه
+ * - إشعار تلقائي بالمسافة الجغرافية (Geofence ≤ 100م): «السائق أمام المنزل» دون ضغط يدوي
+ * - خريطة تفاعلية للسائق بعد قبول الرحلة (الانطلاق، الوصول، المسار، وموقعه الحي)
+ * - إعادة تهيئة واجهة الراكب تلقائياً عند انتهاء أو إلغاء الرحلة بدون إعادة فتح التطبيق
+ * - تعديل حر لنقطة الانطلاق والوجهة قبل الضغط على «اطلب تكسي هلا بيك الآن»
+ * - جدول التسعير العادل المعتمد لمحافظة البصرة (0–5 كم: 1,500 | 10 كم: 3,000 | 20 كم: 6,000 | 30 كم: 9,500 | 40 كم: 13,000 | 60 كم: 20,000 | 80 كم: 27,500 | 100+ كم: 35,000 د.ع)
  */
 import {
   collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
@@ -18,18 +21,23 @@ import {
 
 let ctx = null;
 let taxiMap = null;
+let driverMap = null;
 let pickupMarker = null;
 let destMarker = null;
 let driverMarker = null;
 let routeLayer = null;
 let driverRouteLayer = null;
 
+let drvPickupMarker = null;
+let drvDestMarker = null;
+let drvSelfMarker = null;
+let drvRouteLayer = null;
+
 let taxiConfigCache = {
   serviceActive: true,
   activeGovs: ['البصرة'],
   minFare: 1500,
-  tenKmFare: 2000,
-  perKmAfter10: 500,
+  tenKmFare: 3000,
   maxFare: 35000,
   officialLaunchDate: '2026-12-23'
 };
@@ -37,15 +45,18 @@ let taxiConfigCache = {
 let taxiAdminSubTab = 'drivers_pending';
 let myDriverRecord = null;
 let taxiViewTab = 'map'; // 'map' | 'history' (passenger ONLY)
-let tripType = 'one_way'; // 'one_way' | 'round_trip'
+let mapPickMode = 'pickup'; // 'pickup' | 'dest'
 let searchDebounceTimer = null;
 
 let pickupPt = null; // { lat, lng, label }
-let pickupConfirmed = false;
 let destPt = null;   // { lat, lng, label }
-let lastQuote = null; // { distanceKm, durationMin, fare, tripType }
+let lastQuote = null; // { distanceKm, durationMin, fare }
 let lastNotifiedStatusByRide = {};
 let lastDriverRoutePush = 0;
+let prevPassengerActiveRideId = null;
+let lastDriverCarPos = null;
+let lastDriverHeadingDeg = 0;
+let autoArrivedRideIds = new Set();
 
 let unsubMyRide = null;
 let unsubOpenRides = null;
@@ -58,6 +69,9 @@ let gpsWatchId = null;
 let wakeLockRef = null;
 
 const DEFAULT_BASRA_CENTER = [30.5085, 47.7804];
+// حدود محافظة البصرة الجغرافية حصراً
+const BASRA_BOUNDS = [[29.85, 46.40], [31.35, 48.65]];
+const VOYAGER_TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
 
 export function initTaxiModule(sharedCtx) {
   ctx = sharedCtx;
@@ -77,6 +91,18 @@ function roundTo250(n) {
   return Math.round(n / 250) * 250;
 }
 
+function isWithinBasra(lat, lng) {
+  return lat >= BASRA_BOUNDS[0][0] && lat <= BASRA_BOUNDS[1][0] &&
+         lng >= BASRA_BOUNDS[0][1] && lng <= BASRA_BOUNDS[1][1];
+}
+
+function clampToBasra(lat, lng) {
+  return {
+    lat: Math.min(BASRA_BOUNDS[1][0] - 0.01, Math.max(BASRA_BOUNDS[0][0] + 0.01, lat)),
+    lng: Math.min(BASRA_BOUNDS[1][1] - 0.01, Math.max(BASRA_BOUNDS[0][1] + 0.01, lng))
+  };
+}
+
 function haversineKm(a, b) {
   const R = 6371;
   const dLat = (b.lat - a.lat) * Math.PI / 180;
@@ -87,24 +113,35 @@ function haversineKm(a, b) {
   return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
-// تسعير متدرج وعادل حسب المسافة (1,500 د.ع حد أدنى -> 2,000 د.ع عند 10 كم -> 35,000 د.ع حد أقصى)
+function calcHeadingDeg(fromPt, toPt) {
+  if (!fromPt || !toPt) return 0;
+  if (haversineKm(fromPt, toPt) < 0.005) return lastDriverHeadingDeg;
+  const y = Math.sin((toPt.lng - fromPt.lng) * Math.PI / 180) * Math.cos(toPt.lat * Math.PI / 180);
+  const x = Math.cos(fromPt.lat * Math.PI / 180) * Math.sin(toPt.lat * Math.PI / 180) -
+            Math.sin(fromPt.lat * Math.PI / 180) * Math.cos(toPt.lat * Math.PI / 180) *
+            Math.cos((toPt.lng - fromPt.lng) * Math.PI / 180);
+  return Math.round(((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360);
+}
+
+// جدول التسعير المتدرج العادل المعتمد لمحافظة البصرة:
+// 0-5 كم = 1,500 | 10 كم = 3,000 | 15 كم = 4,500 | 20 كم = 6,000
+// 30 كم = 9,500 | 40 كم = 13,000 | 60 كم = 20,000 | 80 كم = 27,500 | 100+ كم = 35,000 د.ع
 function computeTieredFare(distanceKm) {
   const minF = Number(taxiConfigCache.minFare || 1500);
-  const tenKmF = Number(taxiConfigCache.tenKmFare || 2000);
-  const perKmAfter10 = Number(taxiConfigCache.perKmAfter10 || 500);
   const maxF = Number(taxiConfigCache.maxFare || 35000);
   const km = Math.max(0, Number(distanceKm || 0));
 
   let raw = minF;
   if (km <= 5) {
     raw = minF;
-  } else if (km <= 10) {
-    raw = minF + ((km - 5) / 5) * Math.max(0, tenKmF - minF);
-  } else if (km <= 30) {
-    raw = tenKmF + (km - 10) * perKmAfter10;
+  } else if (km <= 20) {
+    raw = 1500 + (km - 5) * 300;
+  } else if (km <= 60) {
+    raw = 6000 + (km - 20) * 350;
+  } else if (km <= 100) {
+    raw = 20000 + (km - 60) * 375;
   } else {
-    const at30 = tenKmF + 20 * perKmAfter10;
-    raw = at30 + (km - 30) * (perKmAfter10 * 1.25);
+    raw = maxF;
   }
   return Math.min(maxF, Math.max(minF, roundTo250(raw)));
 }
@@ -141,7 +178,7 @@ async function reverseGeocodeName(lat, lng) {
     }
     if (data?.display_name) return data.display_name.split(',').slice(0, 2).join(' - ');
   } catch (_) {}
-  return 'موقع محدد على الخريطة';
+  return 'موقع محدد داخل البصرة';
 }
 
 function sendPassengerNotification(title, body) {
@@ -207,7 +244,7 @@ function statusBadgeHtml(status) {
 }
 
 function sourceLabel(src, delName) {
-  if (src === 'delegate') return `مندوب ميداني${delName ? ` (${esc(delName)})` : ''}`;
+  if (src === 'delegate') return `كابتن ميداني${delName ? ` (${esc(delName)})` : ''}`;
   if (src === 'admin') return 'الإدارة مباشرة';
   return 'تسجيل ذاتي';
 }
@@ -235,6 +272,24 @@ async function compressImg(file, maxW = 900, q = 0.72) {
   });
 }
 
+function makeCarDivIcon(headingDeg = 0) {
+  return window.L.divIcon({
+    className: 'taxi-live-car-icon',
+    html: `<div class="taxi-car-bubble" style="transform:rotate(${headingDeg}deg);"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2L19 21L12 17L5 21L12 2Z"/></svg></div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14]
+  });
+}
+
+function makeLabeledPin(label, colorCls, dotColor) {
+  return window.L.divIcon({
+    className: 'taxi-pin-wrap',
+    html: `<div class="taxi-pin-pill ${colorCls}"><span>${esc(label)}</span><i style="background:${dotColor};"></i></div><div class="taxi-pin-stem"></div>`,
+    iconSize: [120, 38],
+    iconAnchor: [60, 38]
+  });
+}
+
 async function acquireTaxiWakeLock() {
   try {
     if ('wakeLock' in navigator && !wakeLockRef) {
@@ -259,15 +314,50 @@ function startDriverGpsWatch() {
   const uid = ctx.state.user.uid;
   let lastPush = 0;
   gpsWatchId = navigator.geolocation.watchPosition(pos => {
+    const carPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    if (myDriverRecord) {
+      myDriverRecord.currentLat = carPos.lat;
+      myDriverRecord.currentLng = carPos.lng;
+    }
+    if (driverMap && drvSelfMarker) {
+      const h = calcHeadingDeg(lastDriverCarPos, carPos);
+      lastDriverCarPos = carPos;
+      lastDriverHeadingDeg = h;
+      drvSelfMarker.setLatLng([carPos.lat, carPos.lng]);
+      drvSelfMarker.setIcon(makeCarDivIcon(h));
+    }
+
+    // تحديث تلقائي لحالة الوصول عند دخول نطاق 100 متر من نقطة الانطلاق (Geofence)
+    if (
+      driverActiveRide &&
+      driverActiveRide.pickup &&
+      ['accepted', 'arriving'].includes(driverActiveRide.status) &&
+      !autoArrivedRideIds.has(driverActiveRide.id)
+    ) {
+      const kmToPickup = haversineKm(carPos, driverActiveRide.pickup);
+      if (kmToPickup <= 0.1) {
+        autoArrivedRideIds.add(driverActiveRide.id);
+        updateDoc(doc(ctx.db, 'taxi_rides', driverActiveRide.id), {
+          status: 'arrived',
+          arrivedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }).then(() => {
+          toast('تم إشعار الراكب تلقائياً: السائق أمام المنزل');
+        }).catch(() => {
+          autoArrivedRideIds.delete(driverActiveRide.id);
+        });
+      }
+    }
+
     const now = Date.now();
     if (now - lastPush < 4000) return;
     lastPush = now;
     updateDoc(doc(ctx.db, 'taxi_drivers', uid), {
-      currentLat: pos.coords.latitude,
-      currentLng: pos.coords.longitude,
+      currentLat: carPos.lat,
+      currentLng: carPos.lng,
       lastLocAt: serverTimestamp()
     }).catch(() => {});
-  }, () => {}, { enableHighAccuracy: true, maximumAge: 4000, timeout: 12000 });
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 });
 }
 
 export async function loadTaxiConfig() {
@@ -291,37 +381,58 @@ export async function syncCaptainButtonLabel() {
   }
 }
 
-function makeLabeledPin(label, colorCls, dotColor) {
-  return window.L.divIcon({
-    className: 'taxi-pin-wrap',
-    html: `<div class="taxi-pin-pill ${colorCls}"><span>${esc(label)}</span><i style="background:${dotColor};"></i></div><div class="taxi-pin-stem"></div>`,
-    iconSize: [120, 38],
-    iconAnchor: [60, 38]
-  });
-}
-
-function clearMapLayers() {
-  if (!taxiMap) return;
-  if (pickupMarker) { try { taxiMap.removeLayer(pickupMarker); } catch (_) {} pickupMarker = null; }
-  if (destMarker) { try { taxiMap.removeLayer(destMarker); } catch (_) {} destMarker = null; }
-  if (driverMarker) { try { taxiMap.removeLayer(driverMarker); } catch (_) {} driverMarker = null; }
-  if (routeLayer) { try { taxiMap.removeLayer(routeLayer); } catch (_) {} routeLayer = null; }
-  if (driverRouteLayer) { try { taxiMap.removeLayer(driverRouteLayer); } catch (_) {} driverRouteLayer = null; }
+function updatePickModeButtons() {
+  const pBtn = document.getElementById('taxiModePickupBtn');
+  const dBtn = document.getElementById('taxiModeDestBtn');
+  if (pBtn) pBtn.classList.toggle('active', mapPickMode === 'pickup');
+  if (dBtn) dBtn.classList.toggle('active', mapPickMode === 'dest');
 }
 
 function updateMapOverlays() {
   if (!taxiMap || typeof window.L === 'undefined') return;
+  const canDrag = !activeRide;
   if (pickupPt) {
-    if (pickupMarker) pickupMarker.setLatLng([pickupPt.lat, pickupPt.lng]);
-    else pickupMarker = window.L.marker([pickupPt.lat, pickupPt.lng], {
-      icon: makeLabeledPin('نقطة الانطلاق', 'taxi-pin-start', '#16a34a')
-    }).addTo(taxiMap);
+    if (pickupMarker) {
+      pickupMarker.setLatLng([pickupPt.lat, pickupPt.lng]);
+      if (pickupMarker.dragging) canDrag ? pickupMarker.dragging.enable() : pickupMarker.dragging.disable();
+    } else {
+      pickupMarker = window.L.marker([pickupPt.lat, pickupPt.lng], {
+        icon: makeLabeledPin('نقطة الانطلاق', 'taxi-pin-start', '#16a34a'),
+        draggable: true
+      }).addTo(taxiMap);
+      pickupMarker.on('dragend', async ev => {
+        if (activeRide) return;
+        const ll = ev.target.getLatLng();
+        const clamped = clampToBasra(ll.lat, ll.lng);
+        pickupPt = { lat: Number(clamped.lat.toFixed(6)), lng: Number(clamped.lng.toFixed(6)), label: 'نقطة الانطلاق' };
+        ev.target.setLatLng([pickupPt.lat, pickupPt.lng]);
+        const nm = await reverseGeocodeName(pickupPt.lat, pickupPt.lng);
+        if (pickupPt && !activeRide) pickupPt.label = nm;
+        if (pickupPt && destPt) recalcAndRenderQuote();
+      });
+    }
   }
   if (destPt) {
-    if (destMarker) destMarker.setLatLng([destPt.lat, destPt.lng]);
-    else destMarker = window.L.marker([destPt.lat, destPt.lng], {
-      icon: makeLabeledPin('نقطة الوصول', 'taxi-pin-end', '#2563eb')
-    }).addTo(taxiMap);
+    if (destMarker) {
+      destMarker.setLatLng([destPt.lat, destPt.lng]);
+      if (destMarker.dragging) canDrag ? destMarker.dragging.enable() : destMarker.dragging.disable();
+    } else {
+      destMarker = window.L.marker([destPt.lat, destPt.lng], {
+        icon: makeLabeledPin('نقطة الوصول', 'taxi-pin-end', '#2563eb'),
+        draggable: true
+      }).addTo(taxiMap);
+      destMarker.on('dragend', async ev => {
+        if (activeRide) return;
+        const ll = ev.target.getLatLng();
+        const clamped = clampToBasra(ll.lat, ll.lng);
+        const nm = await reverseGeocodeName(clamped.lat, clamped.lng);
+        destPt = { lat: Number(clamped.lat.toFixed(6)), lng: Number(clamped.lng.toFixed(6)), label: nm };
+        ev.target.setLatLng([destPt.lat, destPt.lng]);
+        const dInp = document.getElementById('taxiDestInput');
+        if (dInp) dInp.value = nm;
+        if (pickupPt && destPt) recalcAndRenderQuote();
+      });
+    }
   }
 }
 
@@ -332,12 +443,12 @@ function drawRouteOnMap(geojson, a, b) {
     routeLayer = window.L.geoJSON(geojson, {
       style: { color: '#7a0e2b', weight: 5, opacity: 0.92 }
     }).addTo(taxiMap);
-    try { taxiMap.fitBounds(routeLayer.getBounds(), { padding: [34, 34] }); } catch (_) {}
+    try { taxiMap.fitBounds(routeLayer.getBounds(), { padding: [36, 36] }); } catch (_) {}
   } else if (a && b) {
     routeLayer = window.L.polyline([[a.lat, a.lng], [b.lat, b.lng]], {
       color: '#7a0e2b', weight: 4, dashArray: '6 6'
     }).addTo(taxiMap);
-    try { taxiMap.fitBounds(routeLayer.getBounds(), { padding: [34, 34] }); } catch (_) {}
+    try { taxiMap.fitBounds(routeLayer.getBounds(), { padding: [36, 36] }); } catch (_) {}
   }
 }
 
@@ -352,15 +463,14 @@ async function recalcAndRenderQuote() {
   box.classList.remove('hidden');
   box.innerHTML = `<div style="text-align:center; font-weight:700;">جاري حساب المسافة والوقت والسعر...</div>`;
   const rawQ = await fetchRouteAndQuote(pickupPt, destPt);
-  const mult = tripType === 'round_trip' ? 2 : 1;
-  const distKm = Number((rawQ.distanceKm * mult).toFixed(2));
-  const durMin = Math.round(rawQ.durationMin * mult);
+  const distKm = Number(rawQ.distanceKm.toFixed(2));
+  const durMin = Math.round(rawQ.durationMin);
   const fare = computeTieredFare(distKm);
-  lastQuote = { distanceKm: distKm, durationMin: durMin, fare, tripType };
+  lastQuote = { distanceKm: distKm, durationMin: durMin, fare };
   drawRouteOnMap(rawQ.geojson, pickupPt, destPt);
   box.innerHTML = `
     <div class="taxi-quote-grid">
-      <div><span>المسافة ${tripType === 'round_trip' ? '(ذهاب وإياب)' : '(ذهاب)'}</span><strong>${distKm} كم</strong></div>
+      <div><span>المسافة</span><strong>${distKm} كم</strong></div>
       <div><span>الوقت المتوقع</span><strong>${durMin} دقيقة</strong></div>
       <div><span>السعر النقدي</span><strong style="color:#7a0e2b;">${fare.toLocaleString()} د.ع</strong></div>
     </div>
@@ -393,7 +503,7 @@ async function submitPassengerRideRequest() {
       durationMin: lastQuote.durationMin,
       fare: lastQuote.fare,
       paymentMethod: 'cash',
-      tripType: lastQuote.tripType || 'one_way',
+      tripType: 'one_way',
       status: 'searching',
       cancelReason: '',
       createdAt: serverTimestamp(),
@@ -415,20 +525,24 @@ function listenToLiveDriverLocation(driverUid, ridePickup) {
     const d = snap.data();
     if (!d.currentLat || !d.currentLng || !taxiMap || typeof window.L === 'undefined') return;
     const carPos = { lat: d.currentLat, lng: d.currentLng };
-    const carIcon = window.L.divIcon({
-      className: 'taxi-live-car-icon',
-      html: `<div class="taxi-car-bubble"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/></svg></div>`,
-      iconSize: [36, 36],
-      iconAnchor: [18, 18]
-    });
-    if (driverMarker) driverMarker.setLatLng([carPos.lat, carPos.lng]);
-    else driverMarker = window.L.marker([carPos.lat, carPos.lng], { icon: carIcon }).addTo(taxiMap);
+    const heading = calcHeadingDeg(lastDriverCarPos, carPos);
+    lastDriverCarPos = carPos;
+    lastDriverHeadingDeg = heading;
+    const carIcon = makeCarDivIcon(heading);
+    if (driverMarker) {
+      driverMarker.setLatLng([carPos.lat, carPos.lng]);
+      driverMarker.setIcon(carIcon);
+    } else {
+      driverMarker = window.L.marker([carPos.lat, carPos.lng], { icon: carIcon }).addTo(taxiMap);
+    }
 
     const target = ridePickup || pickupPt;
     if (target) {
       const kmLeft = haversineKm(carPos, target);
       const etaEl = document.getElementById('taxiLiveEtaTxt');
-      if (etaEl) etaEl.textContent = `يبعد السائق عنك ${kmLeft.toFixed(1)} كم — الوقت التقريبي: ${Math.max(1, Math.round(kmLeft * 2.5))} دقيقة`;
+      if (etaEl) etaEl.textContent = kmLeft <= 0.1
+        ? 'السائق أمام المنزل الآن'
+        : `يبعد السائق عنك ${kmLeft.toFixed(1)} كم — الوقت التقريبي: ${Math.max(1, Math.round(kmLeft * 2.5))} دقيقة`;
       const now = Date.now();
       if (now - lastDriverRoutePush > 7000) {
         lastDriverRoutePush = now;
@@ -475,15 +589,26 @@ function listenToPassengerActiveRide(uid) {
       }
     }
 
+    const hadActiveBefore = Boolean(prevPassengerActiveRideId);
+    prevPassengerActiveRideId = live ? live.id : null;
     activeRide = live || null;
+
+    // إعادة ضبط واجهة الراكب تلقائياً وفورياً عند انتهاء أو إلغاء الرحلة
+    if (hadActiveBefore && !live) {
+      resetBookingUiForNewRide();
+      recenterPassengerGps(false);
+    }
+
     if (live?.driverUid && ['accepted', 'arriving', 'arrived', 'started'].includes(live.status)) {
       if (taxiMap) setTimeout(() => { try { taxiMap.invalidateSize(); } catch (_) {} }, 120);
       listenToLiveDriverLocation(live.driverUid, live.pickup);
     } else if (unsubLiveDriver) {
       unsubLiveDriver(); unsubLiveDriver = null;
+      lastDriverCarPos = null;
       if (driverMarker && taxiMap) { try { taxiMap.removeLayer(driverMarker); } catch (_) {} driverMarker = null; }
       if (driverRouteLayer && taxiMap) { try { taxiMap.removeLayer(driverRouteLayer); } catch (_) {} driverRouteLayer = null; }
     }
+    updateMapOverlays();
     renderPassengerRideStatusCard(live, latestDone);
   });
 }
@@ -491,6 +616,8 @@ function listenToPassengerActiveRide(uid) {
 function resetBookingUiForNewRide() {
   destPt = null;
   lastQuote = null;
+  mapPickMode = 'dest';
+  lastDriverCarPos = null;
   const dInp = document.getElementById('taxiDestInput');
   if (dInp) dInp.value = '';
   const sugg = document.getElementById('taxiDestSuggestions');
@@ -501,6 +628,8 @@ function resetBookingUiForNewRide() {
   if (routeLayer && taxiMap) { try { taxiMap.removeLayer(routeLayer); } catch (_) {} routeLayer = null; }
   if (driverMarker && taxiMap) { try { taxiMap.removeLayer(driverMarker); } catch (_) {} driverMarker = null; }
   if (driverRouteLayer && taxiMap) { try { taxiMap.removeLayer(driverRouteLayer); } catch (_) {} driverRouteLayer = null; }
+  updatePickModeButtons();
+  updateMapOverlays();
   if (taxiMap) setTimeout(() => { try { taxiMap.invalidateSize(); } catch (_) {} }, 150);
 }
 
@@ -518,7 +647,6 @@ function renderPassengerRideStatusCard(live, toRate) {
 
   if (!live && toRate) {
     if (bookingControls) bookingControls.classList.remove('hidden');
-    resetBookingUiForNewRide();
     box.classList.remove('hidden');
     box.innerHTML = `
       <div class="card-box" style="margin-bottom:10px; border:1.5px solid #d4af37;">
@@ -594,13 +722,12 @@ function renderPassengerRideStatusCard(live, toRate) {
     const queryTxt = prompt('أدخل اسم الوجهة الجديدة في البصرة:');
     if (!queryTxt) return;
     const r = await searchNominatim(queryTxt);
-    if (!r) { toast('لم يتم العثور على الوجهة الجديدة', 'warn'); return; }
+    if (!r) { toast('لم يتم العثور على الوجهة الجديدة داخل البصرة', 'warn'); return; }
     const q = await fetchRouteAndQuote(live.pickup, r);
-    const mult = live.tripType === 'round_trip' ? 2 : 1;
-    const newDist = Number((q.distanceKm * mult).toFixed(2));
+    const newDist = Number(q.distanceKm.toFixed(2));
     const newFare = computeTieredFare(newDist);
     await updateDoc(doc(ctx.db, 'taxi_rides', live.id), {
-      destination: r, distanceKm: newDist, durationMin: Math.round(q.durationMin * mult),
+      destination: r, distanceKm: newDist, durationMin: Math.round(q.durationMin),
       fare: newFare, updatedAt: serverTimestamp()
     });
     destPt = r;
@@ -627,17 +754,48 @@ async function reportTaxiIssue(ride, type = 'complaint') {
 }
 
 async function searchNominatim(qText) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=iq&accept-language=ar&q=${encodeURIComponent(qText + ' البصرة')}`;
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=iq&viewbox=46.40,31.35,48.65,29.85&bounded=1&accept-language=ar&q=${encodeURIComponent(qText + ' البصرة')}`;
   const res = await fetch(url);
   const arr = await res.json();
   if (arr && arr[0]) {
+    const lat = Number(arr[0].lat);
+    const lng = Number(arr[0].lon);
+    if (!isWithinBasra(lat, lng)) return null;
     return {
-      lat: Number(arr[0].lat),
-      lng: Number(arr[0].lon),
+      lat, lng,
       label: qText.trim() || arr[0].display_name.split(',').slice(0, 2).join(' - ')
     };
   }
   return null;
+}
+
+function recenterPassengerGps(showToastOnFail = true) {
+  if (!navigator.geolocation) {
+    if (showToastOnFail) toast('المتصفح لا يدعم تحديد الموقع GPS', 'warn');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const rawLat = Number(pos.coords.latitude.toFixed(6));
+    const rawLng = Number(pos.coords.longitude.toFixed(6));
+    const within = isWithinBasra(rawLat, rawLng);
+    const target = within ? { lat: rawLat, lng: rawLng } : { lat: DEFAULT_BASRA_CENTER[0], lng: DEFAULT_BASRA_CENTER[1] };
+    if (!activeRide) {
+      pickupPt = { lat: target.lat, lng: target.lng, label: 'نقطة الانطلاق' };
+      mapPickMode = 'dest';
+      updatePickModeButtons();
+    }
+    if (taxiMap) taxiMap.setView([target.lat, target.lng], 15);
+    updateMapOverlays();
+    if (!within && showToastOnFail) {
+      toast('الخدمة متاحة حالياً داخل محافظة البصرة فقط', 'warn');
+    } else if (!activeRide) {
+      const nm = await reverseGeocodeName(target.lat, target.lng);
+      if (pickupPt && !activeRide) pickupPt.label = nm;
+    }
+    if (!activeRide && pickupPt && destPt) recalcAndRenderQuote();
+  }, () => {
+    if (showToastOnFail) toast('يرجى تفعيل GPS لتحديد موقعك الحالي بدقة', 'warn');
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
 }
 
 function ensureLeafletMap() {
@@ -647,7 +805,6 @@ function ensureLeafletMap() {
     el.innerHTML = `<div class="taxi-map-fallback">تعذر تحميل مكتبة الخريطة حالياً؛ تأكد من اتصال الإنترنت.</div>`;
     return;
   }
-  // إذا كان العنصر قد أعيد بناؤه في DOM نعيد إنشاء الخريطة بنظافة تامة
   if (taxiMap && taxiMap.getContainer() !== el) {
     try { taxiMap.remove(); } catch (_) {}
     taxiMap = null;
@@ -659,45 +816,50 @@ function ensureLeafletMap() {
   }
 
   taxiMap = window.L.map(el, {
-    zoomControl: false,        // بدون أزرار (+) و (-)
-    attributionControl: false, // إخفاء شريط Leaflet الكبير
-    touchZoom: true,           // تكبير وتصغير بإصبعين
+    zoomControl: false,
+    attributionControl: false,
+    touchZoom: true,
     doubleClickZoom: true,
-    scrollWheelZoom: true
-  }).setView(DEFAULT_BASRA_CENTER, 14);
+    scrollWheelZoom: true,
+    minZoom: 10,
+    maxZoom: 19,
+    maxBounds: BASRA_BOUNDS,
+    maxBoundsViscosity: 1.0
+  }).setView(pickupPt ? [pickupPt.lat, pickupPt.lng] : DEFAULT_BASRA_CENTER, 15);
 
-  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19
+  window.L.tileLayer(VOYAGER_TILE_URL, {
+    subdomains: 'abcd',
+    maxZoom: 19,
+    minZoom: 10
   }).addTo(taxiMap);
 
   taxiMap.on('click', async ev => {
-    const lat = Number(ev.latlng.lat.toFixed(6));
-    const lng = Number(ev.latlng.lng.toFixed(6));
-    if (!pickupConfirmed) {
+    if (activeRide) return; // تقفل الإحداثيات بعد طلب الرحلة
+    const clamped = clampToBasra(ev.latlng.lat, ev.latlng.lng);
+    const lat = Number(clamped.lat.toFixed(6));
+    const lng = Number(clamped.lng.toFixed(6));
+    if (mapPickMode === 'pickup') {
       pickupPt = { lat, lng, label: 'نقطة الانطلاق' };
       updateMapOverlays();
-      return;
+      const nm = await reverseGeocodeName(lat, lng);
+      if (pickupPt && !activeRide) pickupPt.label = nm;
+      mapPickMode = 'dest';
+      updatePickModeButtons();
+      if (destPt) recalcAndRenderQuote();
+    } else {
+      const placeName = await reverseGeocodeName(lat, lng);
+      destPt = { lat, lng, label: placeName };
+      const dInp = document.getElementById('taxiDestInput');
+      if (dInp) dInp.value = placeName;
+      updateMapOverlays();
+      if (pickupPt && destPt) recalcAndRenderQuote();
     }
-    const placeName = await reverseGeocodeName(lat, lng);
-    destPt = { lat, lng, label: placeName };
-    const dInp = document.getElementById('taxiDestInput');
-    if (dInp) dInp.value = placeName;
-    updateMapOverlays();
-    recalcAndRenderQuote();
   });
 
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(async pos => {
-      const lat = Number(pos.coords.latitude.toFixed(6));
-      const lng = Number(pos.coords.longitude.toFixed(6));
-      if (!pickupPt) {
-        pickupPt = { lat, lng, label: 'نقطة الانطلاق' };
-        taxiMap.setView([lat, lng], 15);
-        updateMapOverlays();
-        const nm = await reverseGeocodeName(lat, lng);
-        if (pickupPt) pickupPt.label = nm;
-      }
-    }, () => {}, { enableHighAccuracy: true, timeout: 7000 });
+  if (!pickupPt) {
+    recenterPassengerGps(false);
+  } else {
+    updateMapOverlays();
   }
 }
 
@@ -723,26 +885,25 @@ function renderPassengerTaxiShell() {
       <div class="card-box" style="padding:10px; margin-bottom:10px;">
         <div class="taxi-map-shell">
           <div id="taxiMapCanvas" class="taxi-map-canvas"></div>
+          <button type="button" id="taxiRecenterGpsBtn" class="taxi-recenter-btn" title="موقعي الحالي" aria-label="تحديد موقعي الحالي">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+          </button>
           <div class="taxi-brand-wm">Taxi Hala Bek • <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OSM</a></div>
         </div>
 
         <div id="taxiActiveRideBox" class="hidden" style="margin-top:8px;"></div>
 
         <div id="taxiBookingControls" style="margin-top:8px;">
-          <button type="button" id="taxiConfirmPickupBtn" class="btn-book full-w" style="margin-bottom:8px;">
-            ${pickupConfirmed ? '✓ تم تأكيد نقطة الانطلاق (تحديث)' : 'تأكيد الانطلاق من هنا'}
-          </button>
+          <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <button type="button" id="taxiModePickupBtn" class="taxi-pick-btn ${mapPickMode === 'pickup' ? 'active' : ''}">تحديد / تعديل الانطلاق</button>
+            <button type="button" id="taxiModeDestBtn" class="taxi-pick-btn ${mapPickMode === 'dest' ? 'active' : ''}">تحديد / تعديل الوصول</button>
+          </div>
 
           <div style="display:flex; gap:6px;">
-            <input id="taxiDestInput" type="text" placeholder="ابحث عن نقطة الوصول (مثال: هلا بيك)..." value="${esc(destPt?.label || '')}" autocomplete="off" style="flex:1;" />
+            <input id="taxiDestInput" type="text" placeholder="ابحث عن نقطة الوصول داخل البصرة..." value="${esc(destPt?.label || '')}" autocomplete="off" style="flex:1;" />
             <button type="button" id="taxiSearchDestBtn" class="btn-gold" style="padding:0 14px;">بحث</button>
           </div>
           <div id="taxiDestSuggestions" class="taxi-suggestions-list hidden"></div>
-
-          <div class="taxi-trip-type-row">
-            <button type="button" id="tripTypeOneWayBtn" class="taxi-trip-btn ${tripType === 'one_way' ? 'active' : ''}">رحلة ذهاب فقط</button>
-            <button type="button" id="tripTypeRoundBtn" class="taxi-trip-btn ${tripType === 'round_trip' ? 'active' : ''}">رحلة ذهاب وإياب</button>
-          </div>
 
           <div id="taxiQuoteBox" class="hidden" style="margin-top:10px; padding:10px; border-radius:12px; background:rgba(122,14,43,0.06); border:1px solid rgba(122,14,43,0.2);"></div>
         </div>
@@ -763,39 +924,16 @@ function renderPassengerTaxiShell() {
 
   if (taxiViewTab === 'map') {
     ensureLeafletMap();
-    document.getElementById('taxiConfirmPickupBtn')?.addEventListener('click', async () => {
-      if (!pickupPt) {
-        if (navigator.geolocation) {
-          navigator.geolocation.getCurrentPosition(async pos => {
-            pickupPt = { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)), label: 'نقطة الانطلاق' };
-            pickupConfirmed = true;
-            if (taxiMap) taxiMap.setView([pickupPt.lat, pickupPt.lng], 16);
-            updateMapOverlays();
-            document.getElementById('taxiConfirmPickupBtn').textContent = '✓ تم تأكيد نقطة الانطلاق (تحديث)';
-            toast('تم تثبيت نقطة الانطلاق — اختر نقطة الوصول الآن');
-            const nm = await reverseGeocodeName(pickupPt.lat, pickupPt.lng);
-            if (pickupPt) pickupPt.label = nm;
-          }, () => toast('يرجى تفعيل GPS لتحديد موقعك الحالي', 'warn'));
-        }
-        return;
-      }
-      pickupConfirmed = true;
-      updateMapOverlays();
-      document.getElementById('taxiConfirmPickupBtn').textContent = '✓ تم تأكيد نقطة الانطلاق (تحديث)';
-      toast('تم تثبيت نقطة الانطلاق — يمكنك الآن اختيار نقطة الوصول');
+    document.getElementById('taxiRecenterGpsBtn')?.addEventListener('click', () => recenterPassengerGps(true));
+    document.getElementById('taxiModePickupBtn')?.addEventListener('click', () => {
+      mapPickMode = 'pickup';
+      updatePickModeButtons();
+      toast('اضغط على الخريطة أو اسحب العلامة الخضراء لتعديل نقطة الانطلاق');
     });
-
-    document.getElementById('tripTypeOneWayBtn')?.addEventListener('click', () => {
-      tripType = 'one_way';
-      document.getElementById('tripTypeOneWayBtn')?.classList.add('active');
-      document.getElementById('tripTypeRoundBtn')?.classList.remove('active');
-      if (pickupPt && destPt) recalcAndRenderQuote();
-    });
-    document.getElementById('tripTypeRoundBtn')?.addEventListener('click', () => {
-      tripType = 'round_trip';
-      document.getElementById('tripTypeRoundBtn')?.classList.add('active');
-      document.getElementById('tripTypeOneWayBtn')?.classList.remove('active');
-      if (pickupPt && destPt) recalcAndRenderQuote();
+    document.getElementById('taxiModeDestBtn')?.addEventListener('click', () => {
+      mapPickMode = 'dest';
+      updatePickModeButtons();
+      toast('اضغط على الخريطة أو اسحب العلامة الزرقاء لتعديل نقطة الوصول');
     });
 
     document.getElementById('taxiDestInput')?.addEventListener('input', ev => {
@@ -806,21 +944,20 @@ function renderPassengerTaxiShell() {
       if (val.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
       searchDebounceTimer = setTimeout(async () => {
         try {
-          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=iq&accept-language=ar&q=${encodeURIComponent(val + ' البصرة')}`;
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=iq&viewbox=46.40,31.35,48.65,29.85&bounded=1&accept-language=ar&q=${encodeURIComponent(val + ' البصرة')}`;
           const res = await fetch(url);
           const arr = await res.json();
-          if (!arr?.length) { box.classList.add('hidden'); return; }
+          const inBasra = (arr || []).filter(it => isWithinBasra(Number(it.lat), Number(it.lon)));
+          if (!inBasra.length) { box.classList.add('hidden'); return; }
           box.classList.remove('hidden');
-          box.innerHTML = arr.map((it, i) => `<button type="button" class="taxi-sugg-item" data-sidx="${i}">${esc(it.display_name.split(',').slice(0, 3).join(' - '))}</button>`).join('');
+          box.innerHTML = inBasra.map((it, i) => `<button type="button" class="taxi-sugg-item" data-sidx="${i}">${esc(it.display_name.split(',').slice(0, 3).join(' - '))}</button>`).join('');
           box.querySelectorAll('.taxi-sugg-item').forEach(b => {
             b.addEventListener('click', () => {
-              const pick = arr[Number(b.dataset.sidx)];
+              const pick = inBasra[Number(b.dataset.sidx)];
               if (!pick) return;
-              const shortName = val;
-              destPt = { lat: Number(pick.lat), lng: Number(pick.lon), label: shortName };
-              document.getElementById('taxiDestInput').value = shortName;
+              destPt = { lat: Number(pick.lat), lng: Number(pick.lon), label: val };
+              document.getElementById('taxiDestInput').value = val;
               box.classList.add('hidden');
-              pickupConfirmed = true;
               updateMapOverlays();
               recalcAndRenderQuote();
             });
@@ -833,16 +970,15 @@ function renderPassengerTaxiShell() {
       const val = (document.getElementById('taxiDestInput')?.value || '').trim();
       if (!val) { toast('اكتب اسم نقطة الوصول أولاً', 'warn'); return; }
       const res = await searchNominatim(val);
-      if (!res) { toast('لم يتم العثور على المكان؛ يمكنك الضغط مباشرة على الخريطة', 'warn'); return; }
+      if (!res) { toast('لم يتم العثور على المكان داخل البصرة؛ يمكنك الضغط مباشرة على الخريطة', 'warn'); return; }
       destPt = res;
       document.getElementById('taxiDestInput').value = res.label;
-      pickupConfirmed = true;
       updateMapOverlays();
       recalcAndRenderQuote();
     });
 
     if (ctx?.state?.user?.uid) listenToPassengerActiveRide(ctx.state.user.uid);
-    if (pickupPt && destPt) recalcAndRenderQuote();
+    if (pickupPt && destPt && !activeRide) recalcAndRenderQuote();
   } else {
     renderTaxiHistoryTab();
   }
@@ -871,6 +1007,66 @@ async function renderTaxiHistoryTab() {
   }
 }
 
+// ---------------- خريطة السائق بعد قبول الطلب ----------------
+async function ensureDriverRideMap(active) {
+  const el = document.getElementById('taxiDriverMapCanvas');
+  if (!el || typeof window.L === 'undefined' || !active?.pickup || !active?.destination) return;
+  if (driverMap && driverMap.getContainer() !== el) {
+    try { driverMap.remove(); } catch (_) {}
+    driverMap = null;
+    drvPickupMarker = null; drvDestMarker = null; drvSelfMarker = null; drvRouteLayer = null;
+  }
+  if (!driverMap) {
+    driverMap = window.L.map(el, {
+      zoomControl: false,
+      attributionControl: false,
+      touchZoom: true,
+      minZoom: 10,
+      maxZoom: 19,
+      maxBounds: BASRA_BOUNDS,
+      maxBoundsViscosity: 1.0
+    }).setView([active.pickup.lat, active.pickup.lng], 14);
+    window.L.tileLayer(VOYAGER_TILE_URL, {
+      subdomains: 'abcd',
+      maxZoom: 19,
+      minZoom: 10
+    }).addTo(driverMap);
+  }
+  if (drvPickupMarker) drvPickupMarker.setLatLng([active.pickup.lat, active.pickup.lng]);
+  else drvPickupMarker = window.L.marker([active.pickup.lat, active.pickup.lng], {
+    icon: makeLabeledPin('نقطة الانطلاق', 'taxi-pin-start', '#16a34a')
+  }).addTo(driverMap);
+
+  if (drvDestMarker) drvDestMarker.setLatLng([active.destination.lat, active.destination.lng]);
+  else drvDestMarker = window.L.marker([active.destination.lat, active.destination.lng], {
+    icon: makeLabeledPin('نقطة الوصول', 'taxi-pin-end', '#2563eb')
+  }).addTo(driverMap);
+
+  if (myDriverRecord?.currentLat && myDriverRecord?.currentLng) {
+    if (drvSelfMarker) drvSelfMarker.setLatLng([myDriverRecord.currentLat, myDriverRecord.currentLng]);
+    else drvSelfMarker = window.L.marker([myDriverRecord.currentLat, myDriverRecord.currentLng], {
+      icon: makeCarDivIcon(lastDriverHeadingDeg)
+    }).addTo(driverMap);
+  }
+
+  try {
+    const q = await fetchRouteAndQuote(active.pickup, active.destination);
+    if (drvRouteLayer) { try { driverMap.removeLayer(drvRouteLayer); } catch (_) {} }
+    if (q.geojson && driverMap) {
+      drvRouteLayer = window.L.geoJSON(q.geojson, {
+        style: { color: '#7a0e2b', weight: 4.5, opacity: 0.92 }
+      }).addTo(driverMap);
+      driverMap.fitBounds(drvRouteLayer.getBounds(), { padding: [30, 30] });
+    } else if (driverMap) {
+      drvRouteLayer = window.L.polyline([[active.pickup.lat, active.pickup.lng], [active.destination.lat, active.destination.lng]], {
+        color: '#7a0e2b', weight: 4, dashArray: '6 6'
+      }).addTo(driverMap);
+      driverMap.fitBounds(drvRouteLayer.getBounds(), { padding: [30, 30] });
+    }
+  } catch (_) {}
+  setTimeout(() => { try { driverMap?.invalidateSize(); } catch (_) {} }, 150);
+}
+
 // ---------------- واجهة تسجيل كابتن هلا بيك / لوحة السائق فقط (من الإعدادات) ----------------
 export async function openCaptainView() {
   const wrap = document.getElementById('taxiViewBody');
@@ -895,6 +1091,19 @@ export async function openCaptainView() {
 
   wrap.innerHTML = `<div id="taxiSelfDriverBox"></div>`;
   renderSelfDriverBox();
+}
+
+// ---------------- واجهة كابتن ميداني المستقلة (من الإعدادات) ----------------
+export async function openFieldCaptainView() {
+  const wrap = document.getElementById('taxiViewBody');
+  if (!wrap) return;
+  await loadTaxiConfig();
+  if (!ctx?.state?.user?.uid) {
+    wrap.innerHTML = `<div class="card-box" style="text-align:center;">يرجى تسجيل الدخول أولاً.</div>`;
+    return;
+  }
+  wrap.innerHTML = `<div id="taxiFieldCaptainBox"></div>`;
+  renderDelegateTaxiSection(document.getElementById('taxiFieldCaptainBox'));
 }
 
 function renderDriverLiveDashboard() {
@@ -946,11 +1155,14 @@ function listenToDriverActiveRide() {
     driverActiveRide = active || null;
     const box = document.getElementById('taxiDriverActiveRideBox');
     if (!box) return;
-    if (!active) { box.innerHTML = ''; return; }
+    if (!active) {
+      if (driverMap) { try { driverMap.remove(); } catch (_) {} driverMap = null; }
+      drvPickupMarker = null; drvDestMarker = null; drvSelfMarker = null; drvRouteLayer = null;
+      box.innerHTML = '';
+      return;
+    }
     startDriverGpsWatch();
     const nextStepMap = {
-      accepted: { next: 'arrived', label: 'تأكيد الوصول (السائق أمام المنزل)' },
-      arriving: { next: 'arrived', label: 'تأكيد الوصول (السائق أمام المنزل)' },
       arrived: { next: 'started', label: 'بدء الرحلة' },
       started: { next: 'completed', label: 'إنهاء الرحلة (استلام النقد)' }
     };
@@ -961,17 +1173,20 @@ function listenToDriverActiveRide() {
           <strong style="color:#7a0e2b;">${rideStateLabel(active.status)}</strong>
           <span class="taxi-badge taxi-badge-ok">${Number(active.fare || 0).toLocaleString()} د.ع</span>
         </div>
+        <div id="taxiDriverMapCanvas" class="taxi-driver-map-canvas"></div>
         <div class="taxi-info-lines">
           <div>الراكب: <strong>${esc(active.patientName || '')}</strong></div>
           <div>الانطلاق: <strong>${esc(active.pickup?.label || '')}</strong></div>
           <div>الوجهة: <strong>${esc(active.destination?.label || '')}</strong></div>
           <div>المسافة: <strong>${active.distanceKm || '-'} كم</strong></div>
         </div>
+        ${['accepted', 'arriving'].includes(active.status) ? `<p class="hint-text" style="margin:6px 0 0; color:#15803d; font-weight:700;">سيصل إشعار «السائق أمام المنزل» للراكب تلقائياً فور وصولك ضمن 100 متر من نقطة الانطلاق.</p>` : ''}
         ${active.patientPhone ? `<a href="tel:${esc(active.patientPhone)}" class="btn-secondary full-w" style="margin-top:8px; display:block; text-align:center; text-decoration:none;">اتصال بالراكب</a>` : ''}
         ${step ? `<button id="driverAdvanceRideBtn" type="button" class="btn-primary full-w" style="margin-top:8px;">${step.label}</button>` : ''}
         <button id="driverCancelRideBtn" type="button" class="btn-danger-soft full-w" style="margin-top:6px;">إلغاء الرحلة</button>
       </div>
     `;
+    ensureDriverRideMap(active);
     document.getElementById('driverAdvanceRideBtn')?.addEventListener('click', async () => {
       try {
         await updateDoc(doc(ctx.db, 'taxi_rides', active.id), { status: step.next, updatedAt: serverTimestamp() });
@@ -1076,7 +1291,9 @@ function buildDriverRegFormHtml(formId, submitLabel) {
       </div>
       <div class="field-group"><label>صورة السائق الشخصية *</label><input name="driverPhoto" type="file" accept="image/*" required /></div>
       <div class="field-group"><label>صورة السيارة *</label><input name="carPhoto" type="file" accept="image/*" required /></div>
-      <div class="field-group"><label>صورة إجازة السوق / الهوية *</label><input name="idPhoto" type="file" accept="image/*" required /></div>
+      <div class="field-group"><label>صورة إجازة السوق *</label><input name="idPhoto" type="file" accept="image/*" required /></div>
+      <div class="field-group"><label>صورة البطاقة الوطنية — الوجه الأمامي *</label><input name="idFrontPhoto" type="file" accept="image/*" required /></div>
+      <div class="field-group"><label>صورة البطاقة الوطنية — الوجه الخلفي *</label><input name="idBackPhoto" type="file" accept="image/*" required /></div>
       <button type="submit" class="btn-primary full-w">${submitLabel}</button>
     </form>
   `;
@@ -1104,7 +1321,8 @@ function renderSelfDriverBox() {
 
   box.innerHTML = `
     <div class="card-box">
-      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تسجيل كابتن هلا بيك</h3>
+      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تسجيل كابتن هلا بيك (سائق)</h3>
+      <p class="hint-text" style="margin-top:0;">مخصص لتسجيل نفسك كسائق داخل تكسي هلا بيك. بعد موافقة الإدارة يتحول هذا القسم إلى لوحة السائق.</p>
       ${myDriverRecord?.status === 'needs_edit' ? `<div class="taxi-admin-note" style="margin-bottom:10px;">طلب تعديل من الإدارة: ${esc(myDriverRecord.adminNote || 'يرجى تحديث البيانات وإعادة الإرسال')}</div>` : ''}
       ${buildDriverRegFormHtml('taxiSelfRegForm', 'إرسال طلب التسجيل للمراجعة')}
     </div>
@@ -1120,6 +1338,8 @@ function renderSelfDriverBox() {
       const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
       const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
       const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
+      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
+      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
       const fy = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
       const uid = ctx.state.user.uid;
       const payload = {
@@ -1132,7 +1352,7 @@ function renderSelfDriverBox() {
         carModelYear: String(fd.get('carModelYear') || '').trim(),
         carColor: String(fd.get('carColor') || '').trim(),
         plateNumber: String(fd.get('plateNumber') || '').trim(),
-        driverPhotoUrl, carPhotoUrl, idPhotoUrl,
+        driverPhotoUrl, carPhotoUrl, idPhotoUrl, idFrontPhotoUrl, idBackPhotoUrl,
         registrationSource: 'self', delegateUid: null, delegateName: null,
         status: 'pending', isOnline: false,
         freeYearStart: fy.start, freeYearEnd: fy.end,
@@ -1152,12 +1372,12 @@ function renderSelfDriverBox() {
   });
 }
 
-// ---------------- قسم المندوب الميداني ----------------
+// ---------------- قسم الكابتن الميداني (تسجيل سائقين جدد ومتابعة حالتهم) ----------------
 export async function renderDelegateTaxiSection(container) {
   if (!container || !ctx?.state?.user?.uid) return;
   await loadTaxiConfig();
   const uid = ctx.state.user.uid;
-  const delName = ctx.state.userProfile?.name || ctx.state.user?.displayName || 'مندوب هلا بيك';
+  const delName = ctx.state.userProfile?.name || ctx.state.user?.displayName || 'كابتن ميداني';
   let mySubmitted = [];
   try {
     const snap = await getDocs(query(collection(ctx.db, 'taxi_drivers'), where('delegateUid', '==', uid)));
@@ -1165,9 +1385,9 @@ export async function renderDelegateTaxiSection(container) {
   } catch (_) {}
 
   container.innerHTML = `
-    <div class="card-box" style="margin-top:12px;">
-      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تكسي هلا بيك — تسجيل سائق جديد</h3>
-      <p class="hint-text" style="margin-top:0;">الموافقة وتفعيل حساب السائق تتم من قبل الإدارة فقط.</p>
+    <div class="card-box" style="margin-top:4px;">
+      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">كابتن ميداني — تسجيل سائق جديد</h3>
+      <p class="hint-text" style="margin-top:0;">مخصص لتسجيل سائقين جدد في تكسي هلا بيك ومتابعة حالة طلباتهم. الموافقة والتفعيل من الإدارة فقط.</p>
       ${buildDriverRegFormHtml('taxiDelegateRegForm', 'إرسال طلب تسجيل السائق للإدارة')}
     </div>
     <div class="card-box" style="margin-top:10px;">
@@ -1200,6 +1420,8 @@ export async function renderDelegateTaxiSection(container) {
       const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
       const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
       const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
+      const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
+      const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
       const fy = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
       const docId = 'del_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       await setDoc(doc(ctx.db, 'taxi_drivers', docId), {
@@ -1212,7 +1434,7 @@ export async function renderDelegateTaxiSection(container) {
         carModelYear: String(fd.get('carModelYear') || '').trim(),
         carColor: String(fd.get('carColor') || '').trim(),
         plateNumber: String(fd.get('plateNumber') || '').trim(),
-        driverPhotoUrl, carPhotoUrl, idPhotoUrl,
+        driverPhotoUrl, carPhotoUrl, idPhotoUrl, idFrontPhotoUrl, idBackPhotoUrl,
         registrationSource: 'delegate', delegateUid: uid, delegateName: delName,
         status: 'pending', isOnline: false,
         freeYearStart: fy.start, freeYearEnd: fy.end,
@@ -1255,7 +1477,7 @@ export async function renderAdminTaxiPanel(container) {
   const fy = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
   const delStatsMap = {};
   drivers.filter(d => d.registrationSource === 'delegate').forEach(d => {
-    const key = d.delegateName || d.delegateUid || 'مندوب';
+    const key = d.delegateName || d.delegateUid || 'كابتن ميداني';
     if (!delStatsMap[key]) delStatsMap[key] = { total: 0, approved: 0, pending: 0 };
     delStatsMap[key].total += 1;
     if (d.status === 'approved') delStatsMap[key].approved += 1;
@@ -1272,14 +1494,15 @@ export async function renderAdminTaxiPanel(container) {
   } else if (taxiAdminSubTab === 'settings') {
     bodyHtml = `
       <form id="taxiAdminConfigForm" class="card-box form-stack">
-        <h3 class="section-title" style="margin-top:0;">جدول التسعير المتدرج (الإدارة فقط)</h3>
-        <div class="grid-2">
-          <div class="field-group"><label>أقل سعر/عمولة (د.ع)</label><input name="minFare" type="number" value="${Number(taxiConfigCache.minFare || 1500)}" required /></div>
-          <div class="field-group"><label>سعر 10 كم (د.ع)</label><input name="tenKmFare" type="number" value="${Number(taxiConfigCache.tenKmFare || 2000)}" required /></div>
+        <h3 class="section-title" style="margin-top:0;">جدول التسعير العادل المعتمد (البصرة)</h3>
+        <div class="taxi-info-lines" style="margin-bottom:8px;">
+          <div>0–5 كم: <strong>1,500 د.ع</strong> • 10 كم: <strong>3,000 د.ع</strong> • 20 كم: <strong>6,000 د.ع</strong></div>
+          <div>30 كم: <strong>9,500 د.ع</strong> • 40 كم: <strong>13,000 د.ع</strong> • 60 كم: <strong>20,000 د.ع</strong></div>
+          <div>80 كم: <strong>27,500 د.ع</strong> • 100+ كم: <strong>35,000 د.ع</strong></div>
         </div>
         <div class="grid-2">
-          <div class="field-group"><label>سعر كل كم بعد 10 كم (د.ع)</label><input name="perKmAfter10" type="number" value="${Number(taxiConfigCache.perKmAfter10 || 500)}" required /></div>
-          <div class="field-group"><label>أعلى سقف للعمولة (د.ع)</label><input name="maxFare" type="number" value="${Number(taxiConfigCache.maxFare || 35000)}" required /></div>
+          <div class="field-group"><label>أقل سعر (0–5 كم)</label><input name="minFare" type="number" value="${Number(taxiConfigCache.minFare || 1500)}" required /></div>
+          <div class="field-group"><label>أعلى سقف (100+ كم)</label><input name="maxFare" type="number" value="${Number(taxiConfigCache.maxFare || 35000)}" required /></div>
         </div>
         <div class="field-group"><label>تاريخ الإطلاق الرسمي (للسنة المجانية - داخلي)</label><input name="officialLaunchDate" type="date" value="${esc(fy.start)}" required /></div>
         <button type="submit" class="btn-primary full-w">حفظ إعدادات التسعير</button>
@@ -1289,7 +1512,7 @@ export async function renderAdminTaxiPanel(container) {
     bodyHtml = `<div class="card-box"><h3 class="section-title" style="margin-top:0;">إضافة سائق مباشرة من الإدارة</h3>${buildDriverRegFormHtml('taxiAdminAddDriverForm', 'إضافة واعتماد السائق مباشرة')}</div>`;
   } else if (taxiAdminSubTab === 'stats') {
     const keys = Object.keys(delStatsMap);
-    bodyHtml = `<div class="card-box"><h3 class="section-title" style="margin-top:0;">إحصائيات تسجيل السائقين حسب المندوب</h3>${keys.length === 0 ? `<p class="hint-text" style="margin:0;">لا توجد تسجيلات عن طريق المندوبين حتى الآن.</p>` : keys.map(k => `<div class="doc-card" style="padding:10px; margin-bottom:6px; display:flex; justify-content:space-between;"><strong>${esc(k)}</strong><span>الإجمالي: ${delStatsMap[k].total} • مقبول: ${delStatsMap[k].approved} • معلق: ${delStatsMap[k].pending}</span></div>`).join('')}</div>`;
+    bodyHtml = `<div class="card-box"><h3 class="section-title" style="margin-top:0;">إحصائيات الكباتن الميدانيين</h3>${keys.length === 0 ? `<p class="hint-text" style="margin:0;">لا توجد تسجيلات عن طريق الكباتن الميدانيين حتى الآن.</p>` : keys.map(k => `<div class="doc-card" style="padding:10px; margin-bottom:6px; display:flex; justify-content:space-between;"><strong>${esc(k)}</strong><span>الإجمالي: ${delStatsMap[k].total} • مقبول: ${delStatsMap[k].approved} • معلق: ${delStatsMap[k].pending}</span></div>`).join('')}</div>`;
   } else {
     const filtered = taxiAdminSubTab === 'drivers_approved' ? drivers.filter(d => d.status === 'approved') : drivers.filter(d => d.status !== 'approved');
     bodyHtml = filtered.length === 0 ? `<div class="card-box" style="text-align:center;">لا يوجد سائقون في هذا القسم حالياً.</div>`
@@ -1303,9 +1526,11 @@ export async function renderAdminTaxiPanel(container) {
             <div>السنة المجانية (داخلي): <strong>${esc(d.freeYearStart || fy.start)} ← ${esc(d.freeYearEnd || fy.end)}</strong></div>
           </div>
           <div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-            ${d.driverPhotoUrl ? `<img src="${esc(d.driverPhotoUrl)}" class="taxi-doc-thumb" alt="السائق" />` : ''}
-            ${d.carPhotoUrl ? `<img src="${esc(d.carPhotoUrl)}" class="taxi-doc-thumb" alt="السيارة" />` : ''}
-            ${d.idPhotoUrl ? `<img src="${esc(d.idPhotoUrl)}" class="taxi-doc-thumb" alt="الهوية" />` : ''}
+            ${d.driverPhotoUrl ? `<img src="${esc(d.driverPhotoUrl)}" class="taxi-doc-thumb" alt="السائق" title="صورة السائق" />` : ''}
+            ${d.carPhotoUrl ? `<img src="${esc(d.carPhotoUrl)}" class="taxi-doc-thumb" alt="السيارة" title="صورة السيارة" />` : ''}
+            ${d.idPhotoUrl ? `<img src="${esc(d.idPhotoUrl)}" class="taxi-doc-thumb" alt="إجازة السوق" title="إجازة السوق" />` : ''}
+            ${d.idFrontPhotoUrl ? `<img src="${esc(d.idFrontPhotoUrl)}" class="taxi-doc-thumb" alt="البطاقة الوطنية أمامي" title="البطاقة الوطنية (أمامي)" />` : ''}
+            ${d.idBackPhotoUrl ? `<img src="${esc(d.idBackPhotoUrl)}" class="taxi-doc-thumb" alt="البطاقة الوطنية خلفي" title="البطاقة الوطنية (خلفي)" />` : ''}
           </div>
           <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
             ${d.status !== 'approved' ? `<button type="button" class="btn-book taxi-act-btn" data-tact="approve" data-tdid="${esc(d.id)}">موافقة وتفعيل</button>` : ''}
@@ -1325,7 +1550,7 @@ export async function renderAdminTaxiPanel(container) {
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'issues' ? 'active' : ''}" data-tsub="issues">البلاغات (${issues.length})</button>
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'add_driver' ? 'active' : ''}" data-tsub="add_driver">إضافة سائق</button>
       <button type="button" class="atab-btn ${taxiAdminSubTab === 'settings' ? 'active' : ''}" data-tsub="settings">التسعير</button>
-      <button type="button" class="atab-btn ${taxiAdminSubTab === 'stats' ? 'active' : ''}" data-tsub="stats">المندوبون</button>
+      <button type="button" class="atab-btn ${taxiAdminSubTab === 'stats' ? 'active' : ''}" data-tsub="stats">الميدانيون</button>
     </div>
     ${bodyHtml}
   `;
@@ -1341,8 +1566,6 @@ export async function renderAdminTaxiPanel(container) {
     const fd = new FormData(ev.target);
     const nextCfg = {
       minFare: Number(fd.get('minFare') || 1500),
-      tenKmFare: Number(fd.get('tenKmFare') || 2000),
-      perKmAfter10: Number(fd.get('perKmAfter10') || 500),
       maxFare: Number(fd.get('maxFare') || 35000),
       officialLaunchDate: String(fd.get('officialLaunchDate') || new Date().toISOString().slice(0, 10)),
       updatedAt: serverTimestamp()
@@ -1358,6 +1581,8 @@ export async function renderAdminTaxiPanel(container) {
     const driverPhotoUrl = await compressImg(fd.get('driverPhoto'), 480, 0.72);
     const carPhotoUrl = await compressImg(fd.get('carPhoto'), 800, 0.7);
     const idPhotoUrl = await compressImg(fd.get('idPhoto'), 800, 0.7);
+    const idFrontPhotoUrl = await compressImg(fd.get('idFrontPhoto'), 800, 0.7);
+    const idBackPhotoUrl = await compressImg(fd.get('idBackPhoto'), 800, 0.7);
     const fy2 = computeFreeYearDates(taxiConfigCache.officialLaunchDate);
     const docId = 'adm_' + Date.now();
     await setDoc(doc(ctx.db, 'taxi_drivers', docId), {
@@ -1370,7 +1595,7 @@ export async function renderAdminTaxiPanel(container) {
       carModelYear: String(fd.get('carModelYear') || '').trim(),
       carColor: String(fd.get('carColor') || '').trim(),
       plateNumber: String(fd.get('plateNumber') || '').trim(),
-      driverPhotoUrl, carPhotoUrl, idPhotoUrl,
+      driverPhotoUrl, carPhotoUrl, idPhotoUrl, idFrontPhotoUrl, idBackPhotoUrl,
       registrationSource: 'admin', delegateUid: null, delegateName: null,
       status: 'approved', isOnline: false,
       freeYearStart: fy2.start, freeYearEnd: fy2.end,
@@ -1388,7 +1613,7 @@ export async function renderAdminTaxiPanel(container) {
       const id = btn.dataset.tdid; const act = btn.dataset.tact;
       if (act === 'delete') { await deleteDoc(doc(ctx.db, 'taxi_drivers', id)); toast('تم حذف ملف السائق'); }
       else {
-        const note = (act === 'needs_edit' || act === 'reject') ? (prompt('ملاحظة للسائق/المندوب (اختياري):', '') || '') : '';
+        const note = (act === 'needs_edit' || act === 'reject') ? (prompt('ملاحظة للسائق/الكابتن الميداني (اختياري):', '') || '') : '';
         const newStatus = act === 'approve' ? 'approved' : (act === 'needs_edit' ? 'needs_edit' : 'rejected');
         await updateDoc(doc(ctx.db, 'taxi_drivers', id), { status: newStatus, adminNote: note, updatedAt: serverTimestamp() });
         toast('تم تحديث حالة السائق بنجاح');
