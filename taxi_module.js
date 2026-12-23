@@ -29,6 +29,8 @@ let taxiAdminSubTab = 'drivers_pending';
 let myDriverRecord = null;
 let taxiViewTab = 'map';
 let mapPickMode = 'dest'; // 'pickup' | 'dest'
+let tripType = 'one_way'; // 'one_way' | 'round_trip'
+let searchDebounceTimer = null;
 
 let pickupPt = null; // { lat, lng, label }
 let destPt = null;   // { lat, lng, label }
@@ -258,12 +260,20 @@ async function recalcAndRenderQuote() {
   }
   box.classList.remove('hidden');
   box.innerHTML = `<div style="text-align:center; font-weight:700;">جاري حساب المسافة والوقت والسعر...</div>`;
-  const q = await fetchRouteAndQuote(pickupPt, destPt);
+  const rawQ = await fetchRouteAndQuote(pickupPt, destPt);
+  const mult = tripType === 'round_trip' ? 2 : 1;
+  const q = {
+    ...rawQ,
+    distanceKm: Number((rawQ.distanceKm * mult).toFixed(2)),
+    durationMin: Math.round(rawQ.durationMin * mult),
+    fare: roundTo250(rawQ.fare * mult),
+    tripType
+  };
   lastQuote = q;
-  drawRouteOnMap(q.geojson, pickupPt, destPt);
+  drawRouteOnMap(rawQ.geojson, pickupPt, destPt);
   box.innerHTML = `
     <div class="taxi-quote-grid">
-      <div><span>المسافة</span><strong>${q.distanceKm} كم</strong></div>
+      <div><span>المسافة ${tripType === 'round_trip' ? '(ذهاب وإياب)' : '(ذهاب)'}</span><strong>${q.distanceKm} كم</strong></div>
       <div><span>الوقت المتوقع</span><strong>${q.durationMin} دقيقة</strong></div>
       <div><span>السعر النقدي</span><strong style="color:#7a0e2b;">${q.fare.toLocaleString()} د.ع</strong></div>
     </div>
@@ -306,6 +316,7 @@ async function submitPassengerRideRequest() {
       fare: lastQuote.fare,
       fareApprovedByPatient: true,
       paymentMethod: 'cash',
+      tripType: lastQuote.tripType || 'one_way',
       status: 'searching',
       cancelReason: '',
       createdAt: serverTimestamp(),
@@ -607,7 +618,9 @@ function renderTaxiViewShell() {
   wrap.innerHTML = `
     <div class="taxi-top-tabs">
       <button type="button" class="taxi-tab-btn ${taxiViewTab === 'map' ? 'active' : ''}" data-tx-tab="map">اطلب تكسي</button>
-      <button type="button" class="taxi-tab-btn ${taxiViewTab === 'driver' ? 'active' : ''}" data-tx-tab="driver">${myDriverRecord?.status === 'approved' ? 'لوحة السائق' : (myDriverRecord ? 'ملفي كسائق' : 'سجّل كسائق')}</button>
+      ${myDriverRecord?.status === 'approved'
+        ? `<button type="button" class="taxi-tab-btn ${taxiViewTab === 'driver' ? 'active' : ''}" data-tx-tab="driver">لوحة السائق</button>`
+        : `<button type="button" class="taxi-tab-btn ${taxiViewTab === 'driver' ? 'active' : ''}" data-tx-tab="driver">${myDriverRecord ? 'ملفي كسائق' : 'سجّل كسائق'}</button>`}
       <button type="button" class="taxi-tab-btn ${taxiViewTab === 'history' ? 'active' : ''}" data-tx-tab="history">رحلاتي</button>
     </div>
 
@@ -624,8 +637,13 @@ function renderTaxiViewShell() {
             <input id="taxiPickupLabel" type="text" placeholder="موقع الانطلاق (GPS تلقائي أو اضغط على الخريطة)" value="${esc(pickupPt?.label || '')}" readonly />
           </div>
           <div style="display:flex; gap:6px;">
-            <input id="taxiDestInput" type="text" placeholder="ابحث عن الوجهة في البصرة (مثال: مستشفى الصدر)" value="${esc(destPt?.label || '')}" style="flex:1;" />
+            <input id="taxiDestInput" type="text" placeholder="اكتب اسم الوجهة المقترحة في البصرة..." value="${esc(destPt?.label || '')}" autocomplete="off" style="flex:1;" />
             <button type="button" id="taxiSearchDestBtn" class="btn-gold" style="padding:0 14px;">بحث</button>
+          </div>
+          <div id="taxiDestSuggestions" class="taxi-suggestions-list hidden"></div>
+          <div class="taxi-trip-type-row">
+            <button type="button" id="tripTypeOneWayBtn" class="taxi-trip-btn ${tripType === 'one_way' ? 'active' : ''}">رحلة ذهاب فقط</button>
+            <button type="button" id="tripTypeRoundBtn" class="taxi-trip-btn ${tripType === 'round_trip' ? 'active' : ''}">رحلة ذهاب وإياب</button>
           </div>
           <div id="taxiQuoteBox" class="hidden" style="margin-top:10px; padding:10px; border-radius:12px; background:rgba(122,14,43,0.06); border:1px solid rgba(122,14,43,0.2);"></div>
         </div>
@@ -633,10 +651,7 @@ function renderTaxiViewShell() {
     </div>
 
     <div id="taxiTabDriver" class="${taxiViewTab === 'driver' ? '' : 'hidden'}">
-      <div class="card-box" style="margin-bottom:10px; background:rgba(212,164,55,0.08); border:1.5px solid rgba(212,164,55,0.5);">
-        <strong style="display:block; color:#7a0e2b; margin-bottom:4px;">السنة الأولى مجانية لجميع السائقين</strong>
-        <p class="hint-text" style="margin:0;">الفترة المجانية الموحدة: <strong>${esc(freeYr.start)} ← ${esc(freeYr.end)}</strong>. جميع السيارات المقبولة ضمن نظام واحد موحد بدون تصنيفات.</p>
-      </div>
+
       <div id="taxiSelfDriverBox"></div>
     </div>
 
@@ -665,6 +680,46 @@ function renderTaxiViewShell() {
       document.getElementById('pickModeDestBtn').classList.add('active');
       document.getElementById('pickModePickupBtn').classList.remove('active');
       toast('اضغط على الخريطة لتحديد الوجهة');
+    });
+    document.getElementById('tripTypeOneWayBtn')?.addEventListener('click', () => {
+      tripType = 'one_way';
+      document.getElementById('tripTypeOneWayBtn')?.classList.add('active');
+      document.getElementById('tripTypeRoundBtn')?.classList.remove('active');
+      if (pickupPt && destPt) recalcAndRenderQuote();
+    });
+    document.getElementById('tripTypeRoundBtn')?.addEventListener('click', () => {
+      tripType = 'round_trip';
+      document.getElementById('tripTypeRoundBtn')?.classList.add('active');
+      document.getElementById('tripTypeOneWayBtn')?.classList.remove('active');
+      if (pickupPt && destPt) recalcAndRenderQuote();
+    });
+    document.getElementById('taxiDestInput')?.addEventListener('input', ev => {
+      const val = (ev.target.value || '').trim();
+      const box = document.getElementById('taxiDestSuggestions');
+      if (!box) return;
+      if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+      if (val.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      searchDebounceTimer = setTimeout(async () => {
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=iq&q=${encodeURIComponent(val + ' البصرة')}`;
+          const res = await fetch(url);
+          const arr = await res.json();
+          if (!arr?.length) { box.classList.add('hidden'); return; }
+          box.classList.remove('hidden');
+          box.innerHTML = arr.map((it, i) => `<button type="button" class="taxi-sugg-item" data-sidx="${i}">${esc(it.display_name.split(',').slice(0, 3).join(' - '))}</button>`).join('');
+          box.querySelectorAll('.taxi-sugg-item').forEach(b => {
+            b.addEventListener('click', () => {
+              const pick = arr[Number(b.dataset.sidx)];
+              if (!pick) return;
+              destPt = { lat: Number(pick.lat), lng: Number(pick.lon), label: pick.display_name.split(',').slice(0, 2).join(' - ') };
+              document.getElementById('taxiDestInput').value = destPt.label;
+              box.classList.add('hidden');
+              updateMapOverlays();
+              recalcAndRenderQuote();
+            });
+          });
+        } catch (_) { box.classList.add('hidden'); }
+      }, 420);
     });
     document.getElementById('taxiSearchDestBtn')?.addEventListener('click', async () => {
       const val = (document.getElementById('taxiDestInput')?.value || '').trim();
@@ -1021,7 +1076,7 @@ export async function renderDelegateTaxiSection(container) {
   container.innerHTML = `
     <div class="card-box" style="margin-top:12px;">
       <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تكسي هلا بيك — تسجيل سائق جديد</h3>
-      <p class="hint-text" style="margin-top:0;">التسجيل خلال السنة الأولى مجاني تماماً ولا يحق طلب أي مبلغ من السائق. الموافقة والتفعيل تتم من الإدارة فقط.</p>
+      <p class="hint-text" style="margin-top:0;">الموافقة وتفعيل حساب السائق تتم من قبل الإدارة فقط.</p>
       ${buildDriverRegFormHtml('taxiDelegateRegForm', 'إرسال طلب تسجيل السائق للإدارة')}
     </div>
     <div class="card-box" style="margin-top:10px;">
@@ -1310,5 +1365,75 @@ export async function renderAdminTaxiPanel(container) {
         renderAdminTaxiPanel(container);
       } catch (err) { toast('تعذر التنفيذ: ' + (err.code || err.message), 'error'); }
     });
+  });
+}
+
+
+export async function openCaptainView() {
+  const wrap = document.getElementById('taxiViewBody');
+  if (!wrap) return;
+  if (!ctx?.state?.user?.uid) {
+    wrap.innerHTML = `<div class="card-box" style="text-align:center;">يرجى تسجيل الدخول أولاً.</div>`;
+    return;
+  }
+  const uid = ctx.state.user.uid;
+  let reqData = null;
+  try {
+    const snap = await getDoc(doc(ctx.db, 'delegate_requests', uid));
+    reqData = snap.exists() ? snap.data() : null;
+  } catch (_) {}
+
+  if (reqData?.status === 'approved') {
+    wrap.innerHTML = `<div id="captainApprovedBox"></div>`;
+    await renderDelegateTaxiSection(document.getElementById('captainApprovedBox'));
+    return;
+  }
+
+  if (reqData?.status === 'pending') {
+    wrap.innerHTML = `
+      <div class="card-box" style="text-align:center;">
+        <h3 class="section-title" style="color:#7a0e2b;">طلبك ككابتن هلا بيك قيد المراجعة</h3>
+        <p class="hint-text">تم استلام طلبك بنجاح. فور موافقة الإدارة يمكنك تسجيل السائقين مباشرة من حسابك.</p>
+      </div>
+    `;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="card-box">
+      <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تسجيل كابتن هلا بيك</h3>
+      <p class="hint-text" style="margin-top:0;">قدّم طلبك للانضمام ككابتن معتمد لتسجيل السائقين في تكسي هلا بيك (بانتظار موافقة الإدارة).</p>
+      <form id="captainRegForm" class="form-stack">
+        <div class="field-group"><label>الاسم الكامل *</label><input name="fullName" type="text" value="${esc(ctx.state.userProfile?.name || '')}" required /></div>
+        <div class="field-group"><label>رقم الهاتف *</label><input name="phone" type="tel" value="${esc(ctx.state.userProfile?.phone || '')}" dir="ltr" required /></div>
+        <div class="field-group"><label>المحافظة *</label><input name="gov" type="text" value="البصرة" required /></div>
+        <div class="field-group"><label>القضاء / المنطقة *</label><input name="district" type="text" placeholder="مثال: قضاء الزبير" required /></div>
+        <button type="submit" class="btn-primary full-w">إرسال طلب تسجيل كابتن هلا بيك</button>
+      </form>
+    </div>
+  `;
+
+  document.getElementById('captainRegForm')?.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      const fd = new FormData(ev.target);
+      await setDoc(doc(ctx.db, 'delegate_requests', uid), {
+        uid,
+        name: String(fd.get('fullName') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        gov: String(fd.get('gov') || 'البصرة').trim(),
+        district: String(fd.get('district') || '').trim(),
+        roleType: 'captain',
+        status: 'pending',
+        createdAt: serverTimestamp()
+      }, { merge: true });
+      toast('تم إرسال طلب تسجيل كابتن هلا بيك — بانتظار موافقة الإدارة');
+      openCaptainView();
+    } catch (err) {
+      toast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
+      if (btn) btn.disabled = false;
+    }
   });
 }

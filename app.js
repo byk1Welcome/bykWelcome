@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { initTaxiModule, openTaxiView, renderAdminTaxiPanel, renderDelegateTaxiSection } from './taxi_module.js';
+import { initTaxiModule, openTaxiView, openCaptainView, renderAdminTaxiPanel, renderDelegateTaxiSection } from './taxi_module.js';
 import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByDoctor } from './hala_code.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
@@ -3873,6 +3873,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initHalaCodeModule({ db, auth, state, showToast, isAdminUser, escapeHtml, getDoctorDisplayName });
   initTaxiModule({ db, auth, state, showToast, isAdminUser, escapeHtml, compressImageFile });
   document.getElementById('backFromTaxiBtn')?.addEventListener('click', () => switchTab('viewMore'));
+  document.getElementById('openCaptainRegBtn')?.addEventListener('click', () => { switchTab('viewTaxi'); openCaptainView(); });
   document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
     startPatientCallByDoctor(state.selectedDocForBook);
   });
@@ -4057,8 +4058,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     pulling = false;
     const diff = e.changedTouches[0].clientY - touchStartY;
     if (diff > 85 && window.scrollY <= 0) {
-      showToast('جاري تحديث البيانات...');
-      await refreshAllData();
+      const ptrEl = document.getElementById('ptrSpinnerWrap');
+      if (ptrEl) ptrEl.classList.remove('hidden');
+      try {
+        await refreshAllData();
+      } finally {
+        if (ptrEl) ptrEl.classList.add('hidden');
+      }
     }
   }, { passive: true });
 
