@@ -1,4 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { initTaxiModule, openTaxiView, renderAdminTaxiPanel, renderDelegateTaxiSection } from './taxi_module.js';
 import { initHalaCodeModule, refreshHalaCodeListeners, renderWalletHalaSection, renderSecretaryHalaCard, renderAdminHalaCodePanel, startPatientCallByDoctor } from './hala_code.js';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js";
 import {
@@ -3291,6 +3292,9 @@ function renderAdminList() {
   } else if (state.adminTab === 'issues') {
     renderAdminIssuesPanel(el);
     return;
+  } else if (state.adminTab === 'taxi') {
+    renderAdminTaxiPanel(el);
+    return;
   } else if (state.adminTab === 'ads') {
     const ad = state.currentAd;
     el.innerHTML = `
@@ -3843,10 +3847,10 @@ function switchTab(tabId, fromPopState = false) {
     } catch (_) {}
   }
   state.currentTab = tabId;
-  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDelegateReg', 'viewDelegatePanel', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
+  ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDelegateReg', 'viewDelegatePanel', 'viewTaxi', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDoctorReg', 'viewDelegateReg', 'viewDelegatePanel'];
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDoctorReg', 'viewDelegateReg', 'viewDelegatePanel', 'viewTaxi'];
   const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
   if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -3854,6 +3858,8 @@ function switchTab(tabId, fromPopState = false) {
     b.classList.toggle('active', match);
   });
   if (tabId === 'viewFavorites') renderFavorites();
+  if (tabId === 'viewTaxi') openTaxiView();
+  if (tabId === 'viewDelegatePanel') renderDelegateTaxiSection(document.getElementById('delegateTaxiWrap'));
   if (tabId === 'viewHalaVouchers') { refreshHalaCodeListeners(); renderWalletHalaSection(); }
   if (tabId === 'viewSecretary') { refreshHalaCodeListeners(); renderSecretaryHalaCard(); }
   if (tabId === 'viewHospitals' && !state.userCoords) {
@@ -3865,6 +3871,8 @@ function switchTab(tabId, fromPopState = false) {
 document.addEventListener('DOMContentLoaded', async () => {
   initThemeFromStorage();
   initHalaCodeModule({ db, auth, state, showToast, isAdminUser, escapeHtml, getDoctorDisplayName });
+  initTaxiModule({ db, auth, state, showToast, isAdminUser, escapeHtml, compressImageFile });
+  document.getElementById('backFromTaxiBtn')?.addEventListener('click', () => switchTab('viewMore'));
   document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
     startPatientCallByDoctor(state.selectedDocForBook);
   });

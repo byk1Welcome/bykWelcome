@@ -13,6 +13,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -407,10 +409,10 @@
             <span class="more-item-title">تسجيل سكرتير والربط بالباركود</span>
             <span id="moreSecRegSub" class="more-item-sub">الربط المباشر بعيادة الطبيب</span>
           </button>
-          <button id="moreTaxiSoonBtn" type="button" class="more-item-card">
+          <button id="moreTaxiBtn" type="button" data-more-tab="viewTaxi" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
             <span class="more-item-title">تكسي هلا بيك</span>
-            <span class="more-item-sub">قريباً</span>
+            <span class="more-item-sub">الخريطة وتسجيل السائقين</span>
           </button>
           <button type="button" data-more-tab="viewSettings" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
@@ -505,6 +507,15 @@
       </main>
 
       <!-- صفحة المندوب (بعد موافقة الإدارة) -->
+      <!-- قسم تكسي هلا بيك (مستقل عن النظام الطبي) -->
+      <main id="viewTaxi" class="view-panel hidden pad-page">
+        <div class="page-head">
+          <h2>تكسي هلا بيك</h2>
+          <button id="backFromTaxiBtn" type="button" class="btn-secondary" style="padding:6px 12px; font-size:12px;">عودة إلى المزيد</button>
+        </div>
+        <div id="taxiViewBody"></div>
+      </main>
+
       <main id="viewDelegatePanel" class="view-panel hidden pad-page">
         <div class="page-head">
           <h2 data-i18n="delegate_panel">صفحة المندوب</h2>
@@ -557,6 +568,7 @@
           <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
           <button type="button" data-atab="delegates" class="atab-btn">المندوبون</button>
           <button type="button" data-atab="issues" class="atab-btn">بلاغات الأطباء</button>
+          <button type="button" data-atab="taxi" class="atab-btn">تكسي هلا بيك</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
