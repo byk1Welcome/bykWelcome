@@ -1651,8 +1651,12 @@ export async function renderAdminTaxiPanel(container) {
 
   let bodyHtml = '';
   if (taxiAdminSubTab === 'rides') {
+    const clearableCnt = rides.filter(r => r.status === 'completed' || r.status === 'cancelled').length;
+    const clearBtnHtml = clearableCnt > 0
+      ? `<button type="button" id="taxiClearRidesLogBtn" class="btn-danger-soft full-w" style="margin-bottom:10px;">محو سجل الرحلات المكتملة والملغاة (${clearableCnt})</button>`
+      : '';
     bodyHtml = rides.length === 0 ? `<div class="card-box" style="text-align:center;">لا توجد رحلات مسجلة بعد.</div>`
-      : rides.map(r => `<div class="card-box" style="margin-bottom:8px;"><div style="display:flex; justify-content:space-between;"><strong style="color:#7a0e2b;">${rideStateLabel(r.status)}</strong><span class="taxi-badge taxi-badge-ok">${Number(r.fare || 0).toLocaleString()} د.ع</span></div><div class="taxi-info-lines"><div>الراكب: <strong>${esc(r.patientName || '')}</strong> • السائق: <strong>${esc(r.driverName || '—')}</strong></div><div>الوجهة: <strong>${esc(r.destination?.label || '')}</strong></div>${r.cancelReason ? `<div>السبب: <strong>${esc(r.cancelReason)}</strong></div>` : ''}</div></div>`).join('');
+      : clearBtnHtml + rides.map(r => `<div class="card-box" style="margin-bottom:8px;"><div style="display:flex; justify-content:space-between;"><strong style="color:#7a0e2b;">${rideStateLabel(r.status)}</strong><span class="taxi-badge taxi-badge-ok">${Number(r.fare || 0).toLocaleString()} د.ع</span></div><div class="taxi-info-lines"><div>الراكب: <strong>${esc(r.patientName || '')}</strong> • السائق: <strong>${esc(r.driverName || '—')}</strong></div><div>الوجهة: <strong>${esc(r.destination?.label || '')}</strong></div>${r.cancelReason ? `<div>السبب: <strong>${esc(r.cancelReason)}</strong></div>` : ''}</div></div>`).join('');
   } else if (taxiAdminSubTab === 'issues') {
     bodyHtml = issues.length === 0 ? `<div class="card-box" style="text-align:center;">لا توجد بلاغات حالياً.</div>`
       : issues.map(i => `<div class="card-box" style="margin-bottom:8px;"><div style="display:flex; justify-content:space-between;"><strong style="color:#7a0e2b;">شكوى رحلة</strong><span class="pill-badge">${esc(i.reporterName || '')}</span></div><p style="font-size:13px; margin:6px 0;">${esc(i.details || '')}</p><button type="button" class="btn-danger-soft taxi-del-issue-btn" data-iid="${esc(i.id)}">حذف البلاغ</button></div>`).join('');
@@ -1750,6 +1754,18 @@ export async function renderAdminTaxiPanel(container) {
 
   container.querySelectorAll('[data-tsub]').forEach(btn => {
     btn.addEventListener('click', () => { taxiAdminSubTab = btn.dataset.tsub; renderAdminTaxiPanel(container); });
+  });
+  document.getElementById('taxiClearRidesLogBtn')?.addEventListener('click', async () => {
+    const clearable = rides.filter(r => r.status === 'completed' || r.status === 'cancelled');
+    if (!clearable.length) { toast('لا توجد رحلات مكتملة أو ملغاة للمحو', 'warn'); return; }
+    if (!confirm(`هل أنت متأكد من محو سجل ${clearable.length} رحلة مكتملة/ملغاة؟ (لن تتأثر أي رحلة جارية حالياً)`)) return;
+    try {
+      await Promise.all(clearable.map(r => deleteDoc(doc(ctx.db, 'taxi_rides', r.id))));
+      toast(`تم محو ${clearable.length} رحلة من السجل بنجاح`);
+      renderAdminTaxiPanel(container);
+    } catch (err) {
+      toast('تعذر محو السجل: ' + (err.code || err.message), 'error');
+    }
   });
   container.querySelectorAll('.taxi-del-issue-btn').forEach(btn => {
     btn.addEventListener('click', async () => { await deleteDoc(doc(ctx.db, 'taxi_issues', btn.dataset.iid)).catch(() => {}); toast('تم حذف البلاغ'); renderAdminTaxiPanel(container); });
