@@ -6,7 +6,7 @@
  *   - No deduction on call request, rejection, no-answer, or connection failure.
  *   - Single atomic Firestore runTransaction deduction on accept with `charged: true` idempotency guard.
  *   - Zero audio recording or audio file storage.
- *   - No fixed call duration limit.
+ *   - Strict 5-minute (300s) call duration limit with automatic termination.
  *   - 100% Free Spark-compatible WebRTC audio fixes (STUN pool, ICE queue, Autoplay unlock, live ICE state).
  */
 
@@ -343,14 +343,21 @@ function hideCallOverlay() {
   document.getElementById('halaCallOverlay')?.classList.add('hidden');
 }
 
+const MAX_CALL_DURATION_SEC = 300; // 5 دقائق كحد أقصى للمكالمة
 function startCallTimer() {
   if (callTimerId) clearInterval(callTimerId);
   callStartedAtMs = Date.now();
   const el = document.getElementById('halaCallTimer');
-  if (el) el.textContent = '00:00';
+  if (el) el.textContent = '00:00 / 05:00';
   callTimerId = setInterval(() => {
-    if (!el) return;
-    el.textContent = formatMMSS((Date.now() - callStartedAtMs) / 1000);
+    const elapsedSec = (Date.now() - callStartedAtMs) / 1000;
+    if (el) el.textContent = `${formatMMSS(Math.min(elapsedSec, MAX_CALL_DURATION_SEC))} / 05:00`;
+    if (elapsedSec >= MAX_CALL_DURATION_SEC) {
+      clearInterval(callTimerId);
+      callTimerId = null;
+      ctx?.showToast?.('انتهت مدة المكالمة المعتمدة (5 دقائق) — تم الإنهاء تلقائياً', 'info');
+      endActiveCall();
+    }
   }, 1000);
 }
 
@@ -658,7 +665,7 @@ export async function startPatientCallByDoctor(doctorObj) {
     ctx.showToast('لا يوجد سكرتير مرتبط بهذه العيادة حالياً', 'warn');
     return;
   }
-  const isFreeVip = Boolean(doctorObj.isVip === true || (doctorObj.planType === 'vip' && doctorObj.vipStatus === 'approved'));
+  const isFreeVip = Boolean(doctorObj.status === 'approved' && (doctorObj.planType === 'featured' || doctorObj.isFeatured === true));
   let voucher = null;
   if (!isFreeVip) {
     voucher = getBestActiveVoucher();

@@ -113,12 +113,38 @@ export async function ensureIdentityKeys(uid, serverKeyVersion = 1) {
 /**
  * Rotates the user's ECDH keypair in IndexedDB with a new version.
  */
+function archiveKeyIntoHistory(existing) {
+  const hist = Array.isArray(existing?.previousKeys) ? [...existing.previousKeys] : [];
+  if (existing?.privateKey && existing?.publicKeyJwk) {
+    const dup = hist.some(k => k.version === existing.version && k.publicKeyJwk?.x === existing.publicKeyJwk?.x);
+    if (!dup) {
+      hist.unshift({
+        version: existing.version || 1,
+        publicKey: existing.publicKey,
+        privateKey: existing.privateKey,
+        publicKeyJwk: existing.publicKeyJwk,
+        archivedAt: Date.now()
+      });
+    }
+  }
+  return hist.slice(0, 10);
+}
+
+export async function computePublicKeyFingerprint(publicKeyJwk) {
+  if (!publicKeyJwk || !window.crypto?.subtle) return '';
+  const canonical = JSON.stringify({ crv: publicKeyJwk.crv, kty: publicKeyJwk.kty, x: publicKeyJwk.x, y: publicKeyJwk.y });
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return hex.slice(0, 16).match(/.{1,4}/g).join('-');
+}
+
 export async function rotateIdentityKeys(uid, nextVersion) {
   if (!uid || !window.crypto?.subtle) throw new Error('التشفير غير مدعوم');
   const existing = await getVaultRecord(uid);
   const version = nextVersion || ((existing?.version || 1) + 1);
   const id = await generateNonExtractableIdentity(version);
-  const rec = { uid, ...id };
+  const previousKeys = archiveKeyIntoHistory(existing);
+  const rec = { uid, ...id, previousKeys };
   await putVaultRecord(rec);
   return { publicKeyJwk: rec.publicKeyJwk, keyVersion: rec.version };
 }
@@ -237,35 +263,40 @@ export async function decryptMedicalPayload(envelope, myUid) {
     return { _locked: true, reason: 'missing_local_key' };
   }
 
-  try {
-    const salt = base64ToBytes(wrapEntry.salt);
-    const wrapIv = base64ToBytes(wrapEntry.iv);
-    const wkBytes = base64ToBytes(wrapEntry.wk);
-    const kek = await deriveSharedKek(myRec.privateKey, envelope.senderPubJwk, salt);
-    const rawDek = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: wrapIv },
-      kek,
-      wkBytes
-    );
-    const dek = await crypto.subtle.importKey(
-      'raw',
-      rawDek,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt']
-    );
-    const dataIv = base64ToBytes(envelope.iv);
-    const ctBytes = base64ToBytes(envelope.ct);
-    const ptBuf = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: dataIv },
-      dek,
-      ctBytes
-    );
-    const jsonStr = new TextDecoder().decode(ptBuf);
-    return JSON.parse(jsonStr);
-  } catch (_) {
-    return { _locked: true, reason: 'decrypt_failed' };
+  const candidates = [myRec.privateKey, ...(Array.isArray(myRec.previousKeys) ? myRec.previousKeys.map(k => k.privateKey).filter(Boolean) : [])];
+  const salt = base64ToBytes(wrapEntry.salt);
+  const wrapIv = base64ToBytes(wrapEntry.iv);
+  const wkBytes = base64ToBytes(wrapEntry.wk);
+  const dataIv = base64ToBytes(envelope.iv);
+  const ctBytes = base64ToBytes(envelope.ct);
+
+  for (const privKey of candidates) {
+    try {
+      const kek = await deriveSharedKek(privKey, envelope.senderPubJwk, salt);
+      const rawDek = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: wrapIv },
+        kek,
+        wkBytes
+      );
+      const dek = await crypto.subtle.importKey(
+        'raw',
+        rawDek,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+      );
+      const ptBuf = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: dataIv },
+        dek,
+        ctBytes
+      );
+      const jsonStr = new TextDecoder().decode(ptBuf);
+      return JSON.parse(jsonStr);
+    } catch (_) {
+      // Try next archived key version
+    }
   }
+  return { _locked: true, reason: 'decrypt_failed' };
 }
 
 /**
@@ -321,12 +352,14 @@ export async function createEncryptedKeyBackup(uid, passphrase, nextVersion) {
   // Zero out temporary plaintext key bytes in memory
   pkcs8.fill(0);
 
+  const previousKeys = archiveKeyIntoHistory(existing);
   await putVaultRecord({
     uid,
     version,
     publicKey: exportablePair.publicKey,
     privateKey: nonExtractablePriv,
     publicKeyJwk,
+    previousKeys,
     createdAt: Date.now()
   });
 
@@ -403,12 +436,15 @@ export async function restoreEncryptedKeyBackup(uid, backupJsonStr, passphrase) 
     []
   );
 
+  const existingBeforeRestore = await getVaultRecord(uid);
+  const previousKeys = archiveKeyIntoHistory(existingBeforeRestore);
   await putVaultRecord({
     uid,
     version: data.keyVersion || 1,
     publicKey,
     privateKey,
     publicKeyJwk: data.publicKeyJwk,
+    previousKeys,
     createdAt: Date.now()
   });
 
