@@ -1223,7 +1223,7 @@ function renderFieldCaptainRegistrationBox() {
   box.innerHTML = `
     <div class="card-box">
       <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">طلب اعتماد كابتن ميداني</h3>
-      <p class="hint-text" style="margin-top:0;">لا يمكنك تسجيل السائقين إلا بعد مراجعة وموافقة الإدارة على طلبك. بعد الاعتماد تتحول هذه الصفحة تلقائياً إلى نافذة تسجيل السائقين.</p>
+      <p class="hint-text" style="margin-top:0;">بعد اعتماد الإدارة والموافقة، ستصبح النافذة قابلة لتسجيل السائقين.</p>
       ${myFieldCaptainRecord?.status === 'needs_edit' ? `<div class="taxi-admin-note" style="margin-bottom:10px;">ملاحظة الإدارة للتعديل: ${esc(myFieldCaptainRecord.adminNote || 'يرجى تحديث البيانات وإعادة الإرسال')}</div>` : ''}
       <form id="taxiFieldCaptainRegForm" class="form-stack">
         <div class="field-group"><label>الاسم الثلاثي *</label><input name="fullName" type="text" placeholder="الاسم الثلاثي الكامل" required /></div>
@@ -1485,7 +1485,7 @@ function renderSelfDriverBox() {
   box.innerHTML = `
     <div class="card-box">
       <h3 class="section-title" style="margin-top:0; color:#7a0e2b;">تسجيل كابتن هلا بيك (سائق)</h3>
-      <p class="hint-text" style="margin-top:0;">مخصص لتسجيل نفسك كسائق داخل تكسي هلا بيك. بعد موافقة الإدارة يتحول هذا القسم إلى لوحة السائق.</p>
+      <p class="hint-text" style="margin-top:0;">مخصص لتسجيل نفسك، وبعد الموافقة من قبل الإدارة تصبح سائقاً معتمداً.</p>
       ${myDriverRecord?.status === 'needs_edit' ? `<div class="taxi-admin-note" style="margin-bottom:10px;">طلب تعديل من الإدارة: ${esc(myDriverRecord.adminNote || 'يرجى تحديث البيانات وإعادة الإرسال')}</div>` : ''}
       ${buildDriverRegFormHtml('taxiSelfRegForm', 'إرسال طلب التسجيل للمراجعة')}
     </div>

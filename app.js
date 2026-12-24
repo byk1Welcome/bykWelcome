@@ -114,7 +114,7 @@ const bannerCarouselEngine = {
       this.timer = setInterval(() => {
         this.idx = (this.idx + 1) % this.items.length;
         this.render();
-      }, 10000);
+      }, 5000);
     }
   },
   sync(items) {
@@ -1829,7 +1829,7 @@ function renderPharmacyOwnerControls() {
       <strong style="color:#7a0e2b; font-size:13px;">إدارة صيدليتي: ${mp.name}</strong>
       <span class="status-pill ${isOpen ? 'open' : 'closed'}">${isOpen ? 'مفتوحة الآن' : 'مغلقة الآن'}</span>
     </div>
-    <p class="hint-text" style="margin-bottom:8px;">تتغير حالة الصيدلية يدوياً من قبلك فقط، وتبقى ساعات العمل ظاهرة للزبائن كمعلومات إرشادية.</p>
+    <p class="hint-text" style="margin-bottom:8px;">تغيير حالة الوقت للصيدلية من قبلك فقط</p>
     <div class="grid-2" style="margin-bottom:8px;">
       <input id="ownerPharmOpenTime" type="text" value="${mp.openTime || '8:00 ص'}" placeholder="وقت الفتح" />
       <input id="ownerPharmCloseTime" type="text" value="${mp.closeTime || '12:00 منتصف الليل'}" placeholder="وقت الإغلاق" />
@@ -4293,7 +4293,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         status: 'pending', isActive: false, isOpenNow: true, createdAt: serverTimestamp()
       });
       closeModal('pharmacyModal');
-      showToast('تم إرسال طلب الصيدلية ودفع الاشتراك بنجاح؛ بانتظار موافقة الإدارة');
+      showToast('تم إرسال طلب الصيدلية، بانتظار موافقة الإدارة');
       await refreshAllData();
     } catch (err) {
       showToast('تعذر إرسال طلب الصيدلية: ' + (err.code || err.message), 'error');
@@ -4478,7 +4478,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         status: 'pending', isActive: false, isOpenNow: true,
         approvedCount: 0, currentQueueNumber: 0, isPaused: false, isDelayed: false, currentSessionId: String(Date.now()), createdAt: serverTimestamp()
       });
-      showToast(planType === 'vip' ? 'تم الدفع عبر سوبر كي؛ سيتم مراجعة طلبك من قبل الإدارة' : 'تم إرسال طلب التسجيل؛ سيتم مراجعته من قبل الإدارة');
+      showToast('سيتم مراجعة طلبك من قبل الإدارة');
       await refreshAllData();
     } catch (err) {
       showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
