@@ -2388,9 +2388,9 @@ body.dark-mode .taxi-tab-btn.active {
 }
 .taxi-map-canvas {
   width: 100%;
-  height: 430px;
-  min-height: 52vh;
-  max-height: 520px;
+  height: 56vh;
+  min-height: 420px;
+  max-height: 600px;
   border-radius: 14px;
   overflow: hidden;
   border: 1.5px solid rgba(212, 164, 55, 0.5);
@@ -2650,7 +2650,10 @@ body.dark-mode .taxi-trip-btn.active { background: #7a0e2b; color: #f8dc82; }
   border-radius: 2px;
 }
 .taxi-osm-vivid .leaflet-tile-pane {
-  filter: saturate(1.32) contrast(1.07) brightness(0.99);
+  filter: grayscale(0.92) contrast(1.08) brightness(0.97);
+}
+body.dark-mode .taxi-osm-vivid .leaflet-tile-pane {
+  filter: grayscale(0.95) invert(0.88) hue-rotate(180deg) contrast(1.06);
 }
 .taxi-car-bubble {
   width: 32px;

@@ -3847,7 +3847,7 @@ function checkGpsOnEntry(forceShow = false) {
   );
 }
 
-function switchTab(tabId, fromPopState = false) {
+function switchTab(tabId, fromPopState = false, skipTaxiAuto = false) {
   if (!fromPopState && tabId !== state.currentTab) {
     try {
       history.pushState({ appScreen: tabId, modalId: null }, '');
@@ -3857,7 +3857,7 @@ function switchTab(tabId, fromPopState = false) {
   ['viewHome', 'viewFavorites', 'viewMore', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDelegateReg', 'viewDelegatePanel', 'viewTaxi', 'viewPharmacies', 'viewHospitals', 'viewBookings', 'viewDoctorReg', 'viewSecretary', 'viewAccount', 'viewAdmin'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== tabId);
   });
-  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDoctorReg', 'viewDelegateReg', 'viewDelegatePanel', 'viewTaxi'];
+  const moreGroup = ['viewPharmacies', 'viewHospitals', 'viewAccount', 'viewSettings', 'viewWallet', 'viewHalaVouchers', 'viewDoctorReg', 'viewDelegateReg', 'viewDelegatePanel'];
   const isDocOwner = Boolean(state.myDoctorProfile && state.myDoctorProfile.status === 'approved');
   if (isDocOwner && tabId === 'viewDoctorReg') moreGroup.push('viewDoctorReg');
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -3865,7 +3865,7 @@ function switchTab(tabId, fromPopState = false) {
     b.classList.toggle('active', match);
   });
   if (tabId === 'viewFavorites') renderFavorites();
-  if (tabId === 'viewTaxi') openTaxiView();
+  if (tabId === 'viewTaxi' && !skipTaxiAuto) openTaxiView();
   if (tabId === 'viewDelegatePanel') renderDelegateTaxiSection(document.getElementById('delegateTaxiWrap'));
   if (tabId === 'viewHalaVouchers') { refreshHalaCodeListeners(); renderWalletHalaSection(); }
   if (tabId === 'viewSecretary') { refreshHalaCodeListeners(); renderSecretaryHalaCard(); }
@@ -3880,8 +3880,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initHalaCodeModule({ db, auth, state, showToast, isAdminUser, escapeHtml, getDoctorDisplayName });
   initTaxiModule({ db, auth, state, showToast, isAdminUser, escapeHtml, compressImageFile });
   document.getElementById('backFromTaxiBtn')?.addEventListener('click', () => switchTab('viewMore'));
-  document.getElementById('openCaptainRegBtn')?.addEventListener('click', () => { switchTab('viewTaxi'); openCaptainView(); });
-  document.getElementById('openFieldCaptainBtn')?.addEventListener('click', () => { switchTab('viewTaxi'); openFieldCaptainView(); });
+  document.getElementById('openCaptainRegBtn')?.addEventListener('click', () => { switchTab('viewTaxi', false, true); openCaptainView(); });
+  document.getElementById('openFieldCaptainBtn')?.addEventListener('click', () => { switchTab('viewTaxi', false, true); openFieldCaptainView(); });
   document.getElementById('bookCallSecBtn')?.addEventListener('click', () => {
     startPatientCallByDoctor(state.selectedDocForBook);
   });

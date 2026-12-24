@@ -416,10 +416,20 @@
             <span class="more-item-title">تسجيل سكرتير والربط بالباركود</span>
             <span id="moreSecRegSub" class="more-item-sub">الربط المباشر بعيادة الطبيب</span>
           </button>
-          <button id="moreTaxiBtn" type="button" data-more-tab="viewTaxi" class="more-item-card">
-            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
-            <span class="more-item-title">تكسي هلا بيك</span>
-            <span class="more-item-sub">الخريطة وتسجيل السائقين</span>
+          <button id="openCaptainRegBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/></svg></span>
+            <span id="captainBtnLabel" class="more-item-title">تسجيل كابتن هلا بيك</span>
+            <span class="more-item-sub">انضم كسائق معتمد</span>
+          </button>
+          <button id="openFieldCaptainBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg></span>
+            <span id="fieldCaptainBtnLabel" class="more-item-title">كابتن ميداني</span>
+            <span class="more-item-sub">تسجيل السائقين الجدد</span>
+          </button>
+          <button id="openDelegateRegBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M16 14l2 2 4-4"/></svg></span>
+            <span id="delegateBtnLabel" class="more-item-title" data-i18n="delegate_reg">تسجيل مندوب</span>
+            <span class="more-item-sub">تسجيل الأطباء والمراكز</span>
           </button>
           <button type="button" data-more-tab="viewSettings" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
@@ -446,15 +456,6 @@
           <button id="openLangModalBtn" type="button" class="btn-secondary full-w set-icon-btn">
             <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span data-i18n="app_language">لغة التطبيق</span></span>
             <strong id="currentLangLabel">العربية</strong>
-          </button>
-          <button id="openCaptainRegBtn" type="button" class="btn-secondary full-w set-icon-btn">
-            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/></svg><span id="captainBtnLabel">تسجيل كابتن هلا بيك</span></span>
-          </button>
-          <button id="openFieldCaptainBtn" type="button" class="btn-secondary full-w set-icon-btn">
-            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span id="fieldCaptainBtnLabel">كابتن ميداني</span></span>
-          </button>
-          <button id="openDelegateRegBtn" type="button" class="btn-secondary full-w set-icon-btn">
-            <span class="set-btn-inner"><svg class="set-svg-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M16 14l2 2 4-4"/></svg><span id="delegateBtnLabel" data-i18n="delegate_reg">تسجيل مندوب</span></span>
           </button>
           <div class="pill-toggle-stack">
             <button id="appThemeToggleBtn" type="button" class="pill-toggle-row" aria-pressed="false">
@@ -596,6 +597,10 @@
         <button data-tab="viewFavorites" class="nav-btn">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
           <span>المفضلة</span>
+        </button>
+        <button data-tab="viewTaxi" class="nav-btn">
+          <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><path d="M9 7V5h6v2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/></svg></span>
+          <span>تكسي</span>
         </button>
         <button data-tab="viewBookings" class="nav-btn">
           <span class="nav-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><circle cx="8.5" cy="14.5" r="1"/><circle cx="12" cy="14.5" r="1"/><circle cx="15.5" cy="14.5" r="1"/></svg></span>

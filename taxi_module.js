@@ -78,6 +78,14 @@ let routeAbortCtrl = null;
 let myFieldCaptainRecord = null;
 let acceptedMetaByRide = {}; // { [rideId]: { atMs, startPos, closeHits } }
 let driverMapRouteKey = '';
+let gpsBackupIntervalId = null;
+
+function updateCarMarkerHeadingOnly(marker, headingDeg) {
+  try {
+    const el = marker?.getElement?.()?.querySelector?.('.taxi-car-bubble');
+    if (el) el.style.transform = `rotate(${headingDeg}deg)`;
+  } catch (_) {}
+}
 
 export function initTaxiModule(sharedCtx) {
   ctx = sharedCtx;
@@ -344,6 +352,10 @@ function stopDriverGpsWatch() {
     navigator.geolocation.clearWatch(gpsWatchId);
     gpsWatchId = null;
   }
+  if (gpsBackupIntervalId !== null) {
+    clearInterval(gpsBackupIntervalId);
+    gpsBackupIntervalId = null;
+  }
   releaseTaxiWakeLock();
 }
 function startDriverGpsWatch() {
@@ -352,18 +364,27 @@ function startDriverGpsWatch() {
   acquireTaxiWakeLock();
   const uid = ctx.state.user.uid;
   let lastPush = 0;
-  gpsWatchId = navigator.geolocation.watchPosition(pos => {
+  const handleDriverPosition = pos => {
     const carPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const computedH = calcHeadingDeg(lastDriverCarPos, carPos);
+    const h = (pos.coords.heading && !Number.isNaN(pos.coords.heading) && pos.coords.heading >= 0)
+      ? Math.round(pos.coords.heading)
+      : computedH;
+    lastDriverCarPos = carPos;
+    lastDriverHeadingDeg = h;
+
     if (myDriverRecord) {
       myDriverRecord.currentLat = carPos.lat;
       myDriverRecord.currentLng = carPos.lng;
+      myDriverRecord.heading = h;
     }
-    if (driverMap && drvSelfMarker) {
-      const h = calcHeadingDeg(lastDriverCarPos, carPos);
-      lastDriverCarPos = carPos;
-      lastDriverHeadingDeg = h;
-      smoothMoveMarker(drvSelfMarker, carPos.lat, carPos.lng, 1600);
-      drvSelfMarker.setIcon(makeCarDivIcon(h));
+    if (driverMap) {
+      if (drvSelfMarker) {
+        smoothMoveMarker(drvSelfMarker, carPos.lat, carPos.lng, 1600);
+        updateCarMarkerHeadingOnly(drvSelfMarker, h);
+      } else {
+        drvSelfMarker = window.L.marker([carPos.lat, carPos.lng], { icon: makeCarDivIcon(h) }).addTo(driverMap);
+      }
     }
 
     // تحديث تلقائي لحالة الوصول فقط عند اقتراب حقيقي ومستقر (≤ 60 متر لقراءتين متتاليتين وبعد 12 ثانية على الأقل من القبول)
@@ -402,14 +423,27 @@ function startDriverGpsWatch() {
     }
 
     const now = Date.now();
-    if (now - lastPush < 2000) return;
+    if (now - lastPush < 1800) return;
     lastPush = now;
     updateDoc(doc(ctx.db, 'taxi_drivers', uid), {
       currentLat: carPos.lat,
       currentLng: carPos.lng,
+      heading: h,
       lastLocAt: serverTimestamp()
     }).catch(() => {});
-  }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 });
+  };
+
+  gpsWatchId = navigator.geolocation.watchPosition(handleDriverPosition, () => {}, {
+    enableHighAccuracy: true, maximumAge: 1500, timeout: 10000
+  });
+  if (gpsBackupIntervalId === null) {
+    gpsBackupIntervalId = setInterval(() => {
+      if (!driverActiveRide && !myDriverRecord?.isOnline) return;
+      navigator.geolocation.getCurrentPosition(handleDriverPosition, () => {}, {
+        enableHighAccuracy: true, maximumAge: 0, timeout: 8000
+      });
+    }, 3000);
+  }
 }
 
 export async function loadTaxiConfig() {
@@ -577,15 +611,16 @@ function listenToLiveDriverLocation(driverUid, ridePickup) {
     const d = snap.data();
     if (!d.currentLat || !d.currentLng || !taxiMap || typeof window.L === 'undefined') return;
     const carPos = { lat: d.currentLat, lng: d.currentLng };
-    const heading = calcHeadingDeg(lastDriverCarPos, carPos);
+    const heading = (typeof d.heading === 'number' && !Number.isNaN(d.heading))
+      ? d.heading
+      : calcHeadingDeg(lastDriverCarPos, carPos);
     lastDriverCarPos = carPos;
     lastDriverHeadingDeg = heading;
-    const carIcon = makeCarDivIcon(heading);
     if (driverMarker) {
       smoothMoveMarker(driverMarker, carPos.lat, carPos.lng, 1600);
-      driverMarker.setIcon(carIcon);
+      updateCarMarkerHeadingOnly(driverMarker, heading);
     } else {
-      driverMarker = window.L.marker([carPos.lat, carPos.lng], { icon: carIcon }).addTo(taxiMap);
+      driverMarker = window.L.marker([carPos.lat, carPos.lng], { icon: makeCarDivIcon(heading) }).addTo(taxiMap);
     }
 
     const target = ridePickup || pickupPt;
@@ -926,10 +961,6 @@ function renderPassengerTaxiShell() {
   const wrap = document.getElementById('taxiViewBody');
   if (!wrap) return;
   wrap.innerHTML = `
-    <div class="taxi-top-tabs">
-      <button type="button" class="taxi-tab-btn ${taxiViewTab === 'map' ? 'active' : ''}" data-tx-tab="map">اطلب تكسي</button>
-      <button type="button" class="taxi-tab-btn ${taxiViewTab === 'history' ? 'active' : ''}" data-tx-tab="history">رحلاتي</button>
-    </div>
 
     <div id="taxiTabMap" class="${taxiViewTab === 'map' ? '' : 'hidden'}">
       <div class="card-box" style="padding:10px; margin-bottom:10px;">
