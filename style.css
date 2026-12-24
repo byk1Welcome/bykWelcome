@@ -2697,3 +2697,15 @@ body.dark-mode .taxi-osm-vivid .leaflet-tile-pane {
   background: #f3e9dc;
   margin-bottom: 8px;
 }
+
+/* قسم التمريض والطب البيطري */
+.nurse-card { border-right: 4px solid #0e7490; }
+.vet-card { border-right: 4px solid #2e7d32; }
+.nurse-badge { display:inline-block; background:#e0f2fe; color:#0c4a6e; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; margin-bottom:6px; }
+.vet-badge { display:inline-block; background:#e8f5e9; color:#1b5e20; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; margin-bottom:6px; }
+body.dark-mode .nurse-badge { background:#0c4a6e; color:#bae6fd; }
+body.dark-mode .vet-badge { background:#1b5e20; color:#c8e6c9; }
+.nv-actions-row { display:flex; gap:8px; margin-top:10px; }
+.nv-actions-row a { flex:1; text-align:center; text-decoration:none; padding:9px 10px; border-radius:10px; font-size:13px; font-weight:800; }
+.nv-call-btn { background:#7a0e2b; color:#fff; }
+.nv-wa-btn { background:#1e7f43; color:#fff; }

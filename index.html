@@ -120,7 +120,7 @@
             <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
               
               <button id="openAboutBtn" type="button" class="btn-circle-about">حول هلا بيك</button>
-              <button id="openGovModalBtn" type="button" class="btn-gold">تغيير المحافظة</button>
+              <button id="openGovModalBtn" type="button" class="btn-gold">اختر المنطقة</button>
             </div>
           </div>
           <input id="searchDoctorInput" type="text" class="search-input" placeholder="ابحث باسم الطبيب، العيادة، أو القضاء..." />
@@ -530,6 +530,8 @@
           <p class="hint-text" style="margin:0;">جميع البيانات المرسلة من خلالك تصل إلى الإدارة للمراجعة والموافقة ولا تظهر للمستخدمين قبل الموافقة.</p>
           <button id="delAddDoctorBtn" type="button" class="btn-primary full-w">👨‍⚕️ تسجيل طبيب</button>
           <button id="delAddPharmacyBtn" type="button" class="btn-gold full-w">إظهار الصيدلية داخل هلا بيك</button>
+          <button id="delAddNurseBtn" type="button" class="btn-secondary full-w" style="font-weight:800;">تسجيل ممرض جديد (قسم التمريض)</button>
+          <button id="delAddVetBtn" type="button" class="btn-secondary full-w" style="font-weight:800;">تسجيل عيادة بيطرية (الطب البيطري)</button>
         </div>
         <div class="card-box" style="margin-top:10px;">
           <div class="page-head" style="margin-bottom:8px;">
@@ -573,7 +575,10 @@
           <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
           <button type="button" data-atab="delegates" class="atab-btn">المندوبون</button>
           <button type="button" data-atab="issues" class="atab-btn">بلاغات الأطباء</button>
+          <button type="button" data-atab="nurses" class="atab-btn">التمريض</button>
+          <button type="button" data-atab="vets" class="atab-btn">الطب البيطري</button>
           <button type="button" data-atab="taxi" class="atab-btn">تكسي هلا بيك</button>
+          <button type="button" data-atab="app_version" class="atab-btn">تحديث التطبيق</button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -917,6 +922,129 @@
             <textarea id="issueDetailsInput" rows="3" placeholder="اكتب وصفاً مختصراً للمشكلة ليتم مراجعتها من الإدارة..." required></textarea>
           </div>
           <button id="submitIssueBtn" type="submit" class="btn-primary full-w">إرسال البلاغ للإدارة</button>
+        </form>
+      </div>
+    </div>
+
+  
+    <!-- نافذة تأكيد الخروج من التطبيق -->
+    <div id="exitConfirmModal" class="modal-backdrop hidden">
+      <div class="modal-sheet" style="max-width:360px; text-align:center;">
+        <div class="modal-head" style="justify-content:center;">
+          <h3>تأكيد الخروج</h3>
+        </div>
+        <p style="font-size:15px; font-weight:700; line-height:1.7; margin:12px 0 20px;">هل أنت متأكد من رغبتك في الخروج من التطبيق؟</p>
+        <div class="dual-actions">
+          <button id="confirmExitYesBtn" type="button" class="btn-primary">نعم</button>
+          <button id="confirmExitNoBtn" type="button" class="btn-gold">كلا</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- نافذة تحديث التطبيق من الداخل -->
+    <div id="appUpdateModal" class="modal-backdrop hidden">
+      <div class="modal-sheet" style="max-width:360px; text-align:center;">
+        <div class="modal-head" style="justify-content:center;">
+          <h3>تحديث متوفر</h3>
+        </div>
+        <p id="appUpdateMessage" style="font-size:15px; font-weight:700; line-height:1.7; margin:12px 0 8px;">يرجى تحديث التطبيق للاستفادة من أحدث الميزات والتحسينات</p>
+        <p id="appUpdateVersionText" class="hint-text" style="margin:0 0 18px;"></p>
+        <button id="appUpdateNowBtn" type="button" class="btn-primary full-w">تحديث</button>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل ممرض جديد (للمندوبين المعتمدين فقط) -->
+    <div id="nurseRegModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تسجيل ممرض جديد</h3>
+          <button id="closeNurseRegBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p class="hint-text" style="margin:0 0 10px;">هذا النموذج مخصص للمندوبين المعتمدين فقط. بعد الإرسال ينتظر الممرض موافقة الإدارة، وبعد الموافقة يظهر ضمن أيقونة (الكل) فقط.</p>
+        <form id="nurseRegForm" class="form-stack">
+          <div class="field-group">
+            <label>الاسم الكامل للممرض *</label>
+            <input id="nurseNameInput" type="text" placeholder="مثال: علي حسين كاظم" required />
+          </div>
+          <div class="field-group">
+            <label>الاختصاص / نوع الخدمة التمريضية *</label>
+            <input id="nurseServiceInput" type="text" placeholder="مثال: تمريض منزلي، تضميد جروح، حقن ومغذي" required />
+          </div>
+          <div class="field-group">
+            <label>المحافظة *</label>
+            <select id="nurseGovSelect" required></select>
+          </div>
+          <div class="field-group">
+            <label>المنطقة / القضاء *</label>
+            <input id="nurseDistrictInput" type="text" placeholder="مثال: العشار، الزبير، الطويسة" required />
+          </div>
+          <div class="field-group">
+            <label>رقم الهاتف للتواصل *</label>
+            <input id="nursePhoneInput" type="tel" dir="ltr" placeholder="07XXXXXXXXX" required />
+          </div>
+          <div class="field-group">
+            <label>العنوان التفصيلي *</label>
+            <input id="nurseAddressInput" type="text" placeholder="أقرب نقطة دالة" required />
+          </div>
+          <div class="field-group">
+            <label>أوقات العمل / التوفر</label>
+            <input id="nurseHoursInput" type="text" placeholder="مثال: يومياً 9 صباحاً - 9 مساءً" />
+          </div>
+          <div class="field-group">
+            <label>ملاحظات إضافية</label>
+            <textarea id="nurseNotesInput" rows="2" placeholder="أي معلومات إضافية مفيدة للمراجعين..."></textarea>
+          </div>
+          <button id="submitNurseRegBtn" type="submit" class="btn-primary full-w">إرسال طلب تسجيل الممرض</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- نافذة تسجيل عيادة بيطرية (للمندوبين المعتمدين فقط) -->
+    <div id="vetRegModal" class="modal-backdrop hidden">
+      <div class="modal-sheet">
+        <div class="modal-head">
+          <h3>تسجيل عيادة بيطرية</h3>
+          <button id="closeVetRegBtn" type="button" class="close-btn">✕</button>
+        </div>
+        <p class="hint-text" style="margin:0 0 10px;">هذا النموذج مخصص للمندوبين المعتمدين فقط. بعد موافقة الإدارة تظهر العيادة حصرياً داخل أيقونة (الطب البيطري) فقط.</p>
+        <form id="vetRegForm" class="form-stack">
+          <div class="field-group">
+            <label>اسم العيادة البيطرية *</label>
+            <input id="vetClinicNameInput" type="text" placeholder="مثال: عيادة الرحمة البيطرية" required />
+          </div>
+          <div class="field-group">
+            <label>اسم الطبيب / صاحب العيادة *</label>
+            <input id="vetOwnerNameInput" type="text" placeholder="مثال: د. محمد عبد الله" required />
+          </div>
+          <div class="field-group">
+            <label>الخدمات البيطرية *</label>
+            <input id="vetServiceInput" type="text" placeholder="مثال: حيوانات أليفة، لقاحات، علاج مواشي" required />
+          </div>
+          <div class="field-group">
+            <label>المحافظة *</label>
+            <select id="vetGovSelect" required></select>
+          </div>
+          <div class="field-group">
+            <label>المنطقة / القضاء *</label>
+            <input id="vetDistrictInput" type="text" placeholder="مثال: العشار، الزبير، أبو الخصيب" required />
+          </div>
+          <div class="field-group">
+            <label>رقم الهاتف للتواصل *</label>
+            <input id="vetPhoneInput" type="tel" dir="ltr" placeholder="07XXXXXXXXX" required />
+          </div>
+          <div class="field-group">
+            <label>العنوان التفصيلي *</label>
+            <input id="vetAddressInput" type="text" placeholder="أقرب نقطة دالة" required />
+          </div>
+          <div class="field-group">
+            <label>أوقات العمل</label>
+            <input id="vetHoursInput" type="text" placeholder="مثال: يومياً 10 صباحاً - 8 مساءً" />
+          </div>
+          <div class="field-group">
+            <label>ملاحظات إضافية</label>
+            <textarea id="vetNotesInput" rows="2" placeholder="أي معلومات إضافية..."></textarea>
+          </div>
+          <button id="submitVetRegBtn" type="submit" class="btn-primary full-w">إرسال طلب تسجيل العيادة البيطرية</button>
         </form>
       </div>
     </div>
