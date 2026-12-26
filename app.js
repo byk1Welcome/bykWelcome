@@ -163,6 +163,8 @@ const state = {
   vetClinics: [],
   allowAppExit: false,
   appUpdateInfo: null,
+  platformFeeIqd: 0,
+  showPlatformFeeBreakdown: false,
   pharmacies: [],
   myDoctorProfile: null,
   myPharmacyProfile: null,
@@ -1252,8 +1254,9 @@ async function refreshAllData() {
       isAdminUser() ? getDocs(collection(db, 'secretary_requests')).catch(() => null) : Promise.resolve(null),
       getDocs(collection(db, 'nurses')).catch(() => null),
       getDocs(collection(db, 'vet_clinics')).catch(() => null),
-      getDoc(doc(db, 'app_config', 'version')).catch(() => null)
-    ]).then(([pharmSnap, hospSnap, specSnap, ratingsSnap, spReqSnap, srSnap, nurseSnap, vetSnap, verSnap]) => {
+      getDoc(doc(db, 'app_config', 'version')).catch(() => null),
+      getDoc(doc(db, 'app_config', 'pricing')).catch(() => null)
+    ]).then(([pharmSnap, hospSnap, specSnap, ratingsSnap, spReqSnap, srSnap, nurseSnap, vetSnap, verSnap, pricingSnap]) => {
       if (pharmSnap) {
         const allPharms = pharmSnap.docs.map(p => ({ id: p.id, ...p.data() }));
         state.pharmacies = allPharms;
@@ -1285,6 +1288,12 @@ async function refreshAllData() {
       }
       if (vetSnap?.docs) {
         state.vetClinics = vetSnap.docs.map(x => ({ id: x.id, ...x.data() }));
+        renderDoctors();
+      }
+      if (pricingSnap && pricingSnap.exists()) {
+        const pr = pricingSnap.data();
+        state.platformFeeIqd = Math.max(0, parseInt(pr.platformFeeIqd, 10) || 0);
+        state.showPlatformFeeBreakdown = Boolean(pr.showPlatformFeeBreakdown);
         renderDoctors();
       }
       if (verSnap && verSnap.exists()) {
@@ -1560,7 +1569,7 @@ function buildDoctorCardHtml(d) {
         ${vipFlag && (d.lat || d.location) ? `<div style="margin-top:6px;">${renderMapActionButtons(d, d.clinic || d.name, true)}</div>` : ''}
       </div>
       <div class="doc-footer">
-        <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${Number(d.fee).toLocaleString()} د.ع</div></div>
+        <div><span class="hint-text" style="margin:0;">الكشفية</span><div class="fee-val">${getFinalBookingFee(d.fee).toLocaleString()} د.ع</div></div>
         <div style="display:flex; align-items:center; gap:6px;">
           ${adminFlag ? `<span class="admin-count-badge" title="حجوزات المقاعد">${d.approvedCount || 0}</span>` : ''}
           <button type="button" class="fav-heart-btn js-fav-doc ${favFlag ? 'active' : ''}" data-fav-doc-id="${escapeHtml(d.id)}" aria-label="إضافة إلى المفضلة">${favFlag ? '♥' : '♡'}</button>
@@ -2106,7 +2115,7 @@ function openBookingModal(docId, mode = 'bus') {
       <div>📍 العنوان: <strong>${docObj.gov} - ${docObj.district} - ${docObj.neighborhood}</strong></div>
       ${!isCrossGov && docObj.phone ? `<div>📞 للتواصل مع العيادة: <strong dir="ltr">${docObj.phone}</strong></div>` : ''}
       ${isApp ? `<div>📌 نوع الحجز: <strong>حجز موعد من محافظة ${state.user?.gov || '-'} (الدفع عبر سوبر كي حصراً – قريباً)</strong></div>` : ''}
-      <div>💳 الكشفية: <strong>${Number(docObj.fee).toLocaleString()} د.ع</strong></div>
+      <div>💳 الكشفية: <strong>${getFinalBookingFee(docObj.fee).toLocaleString()} د.ع</strong>${state.showPlatformFeeBreakdown && state.platformFeeIqd > 0 ? ` <span class="hint-text">(تشمل رسوم الخدمة ${state.platformFeeIqd.toLocaleString()} د.ع)</span>` : ''}</div>
     </div>
   `;
   const fnInput = document.getElementById('bookPatientFullName');
@@ -3994,7 +4003,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backFromDelegateRegBtn')?.addEventListener('click', () => switchTab('viewSettings'));
   document.getElementById('openDelegatePanelBtn')?.addEventListener('click', () => switchTab('viewDelegatePanel'));
   document.getElementById('backFromDelegatePanelBtn')?.addEventListener('click', () => switchTab('viewSettings'));
-  document.getElementById('delAddDoctorBtn')?.addEventListener('click', () => switchTab('viewDoctorReg'));
+  document.getElementById('delAddDoctorBtn')?.addEventListener('click', () => {
+    switchTab('viewDoctorReg');
+    const checkedPlan = document.querySelector('input[name="docPlan"]:checked');
+    if (checkedPlan) checkedPlan.dispatchEvent(new Event('change'));
+  });
   document.getElementById('delAddPharmacyBtn')?.addEventListener('click', () => openModal('pharmacyModal'));
   document.getElementById('delegateRegForm')?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -4421,7 +4434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         patientId: state.user.uid, patientName: state.user.name || 'مريض', patientFullName: fullName,
         patientPhone: isApp ? patientPhone : (state.user.phone || ''),
         patientGovernorate: state.user.gov || '',
-        day: isApp ? 'موعد' : state.selectedDay, targetDate, queueNumber: null, fee: d.fee,
+        day: isApp ? 'موعد' : state.selectedDay, targetDate, queueNumber: null, baseFee: Number(d.fee || 0), platformFee: Number(state.platformFeeIqd || 0), fee: getFinalBookingFee(d.fee),
         paymentMethod: payMethod,
         paymentRef,
         paymentStatus: payMethod === 'superqi' ? 'paid' : 'unpaid',
@@ -4908,9 +4921,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const btn = document.getElementById('docSubmitBtn');
       const gpsBox = document.getElementById('docVipGpsBox');
       if (btn) {
-        if (r.value === 'featured') {
+        if (r.value === 'featured' && !state.isApprovedDelegate && !isAdminUser()) {
           btn.disabled = true;
           btn.textContent = 'الدفع عبر سوبر كي (100.000 د.ع) وإرسال الطلب (قريباً)';
+        } else if (r.value === 'featured' && state.isApprovedDelegate) {
+          btn.disabled = false;
+          btn.textContent = 'إرسال طلب التسجيل (مجاني عبر المندوب)';
         } else {
           btn.disabled = false;
           btn.textContent = 'إرسال طلب التسجيل';
@@ -5434,9 +5450,20 @@ function isNewerVersion(remoteVer, localVer) {
   return false;
 }
 
+function getFinalBookingFee(baseFee) {
+  const base = Number(baseFee || 0);
+  const fee = Math.max(0, Number(state.platformFeeIqd || 0));
+  return base + fee;
+}
+
 function checkAppVersionData(data) {
   if (!data || !data.latestVersion) return;
   state.appUpdateInfo = data;
+  // استثناء حساب الإدارة من الإيقاف بسبب التحديث
+  if (isAdminUser()) return;
+  try {
+    if (sessionStorage.getItem('hala_skipped_update_ver') === String(data.latestVersion)) return;
+  } catch (_) {}
   if (isNewerVersion(data.latestVersion, CURRENT_APP_VERSION)) {
     const msgEl = document.getElementById('appUpdateMessage');
     const verEl = document.getElementById('appUpdateVersionText');
@@ -5653,6 +5680,47 @@ async function renderAdminAppVersionPanel(container) {
       showToast('تعذر حفظ الإصدار: ' + err.message, 'error');
     }
   });
+
+  // قسم إدارة رسوم الخدمة (SuperQi) للإدارة فقط
+  let curFee = { platformFeeIqd: 0, showPlatformFeeBreakdown: false };
+  try {
+    const pSnap = await getDoc(doc(db, 'app_config', 'pricing'));
+    if (pSnap.exists()) curFee = { ...curFee, ...pSnap.data() };
+  } catch (_) {}
+  const feeBox = document.createElement('div');
+  feeBox.className = 'card-box';
+  feeBox.style.marginTop = '12px';
+  feeBox.innerHTML = `
+    <h3 class="section-title">إعداد رسوم الخدمة والكشفية (خاص بالإدارة)</h3>
+    <p class="hint-text">اضبط القيمة على <strong>0</strong> حالياً قبل إطلاق الدفع، وعند تفعيل <strong>SuperQi</strong> ضعها <strong>2000</strong> لتُضاف تلقائياً لجميع الكشفيات والحجوزات.</p>
+    <div class="field-group">
+      <label>المبلغ الإضافي الثابت (دينار عراقي)</label>
+      <input id="adminPlatformFeeInput" type="number" min="0" step="250" dir="ltr" value="${Number(curFee.platformFeeIqd || 0)}" />
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; margin:8px 0 12px; font-weight:700; cursor:pointer;">
+      <input id="adminShowFeeBreakdownInput" type="checkbox" ${curFee.showPlatformFeeBreakdown ? 'checked' : ''} />
+      <span>إظهار تفصيل رسوم الخدمة للمستخدمين</span>
+    </label>
+    <button id="savePlatformFeeBtn" type="button" class="btn-primary full-w">حفظ إعداد رسوم الخدمة</button>
+  `;
+  container.appendChild(feeBox);
+  document.getElementById('savePlatformFeeBtn')?.addEventListener('click', async () => {
+    const platformFeeIqd = Math.max(0, parseInt(document.getElementById('adminPlatformFeeInput')?.value, 10) || 0);
+    const showPlatformFeeBreakdown = Boolean(document.getElementById('adminShowFeeBreakdownInput')?.checked);
+    try {
+      await setDoc(doc(db, 'app_config', 'pricing'), {
+        platformFeeIqd,
+        showPlatformFeeBreakdown,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      state.platformFeeIqd = platformFeeIqd;
+      state.showPlatformFeeBreakdown = showPlatformFeeBreakdown;
+      renderDoctors();
+      showToast('تم حفظ إعداد رسوم الخدمة بنجاح');
+    } catch (err) {
+      showToast('تعذر حفظ الرسوم: ' + err.message, 'error');
+    }
+  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -5669,6 +5737,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // تحديث التطبيق من الداخل
   document.getElementById('appUpdateNowBtn')?.addEventListener('click', performInAppUpdate);
+  document.getElementById('appUpdateLaterBtn')?.addEventListener('click', () => {
+    try {
+      if (state.appUpdateInfo?.latestVersion) {
+        sessionStorage.setItem('hala_skipped_update_ver', String(state.appUpdateInfo.latestVersion));
+      }
+    } catch (_) {}
+    document.getElementById('appUpdateModal')?.classList.add('hidden');
+  });
 
   // تسجيل ممرض جديد (للمندوبين المعتمدين فقط)
   document.getElementById('delAddNurseBtn')?.addEventListener('click', () => {
@@ -5708,7 +5784,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.target.reset();
       closeModal('nurseRegModal');
       showToast('تم إرسال طلب تسجيل الممرض بنجاح، بانتظار موافقة الإدارة');
-      loadData();
+      refreshAllData();
     } catch (err) {
       showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
     } finally {
@@ -5755,7 +5831,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.target.reset();
       closeModal('vetRegModal');
       showToast('تم إرسال طلب تسجيل العيادة البيطرية بنجاح، بانتظار موافقة الإدارة');
-      loadData();
+      refreshAllData();
     } catch (err) {
       showToast('تعذر إرسال الطلب: ' + (err.code || err.message), 'error');
     } finally {
