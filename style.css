@@ -2709,3 +2709,226 @@ body.dark-mode .vet-badge { background:#1b5e20; color:#c8e6c9; }
 .nv-actions-row a { flex:1; text-align:center; text-decoration:none; padding:9px 10px; border-radius:10px; font-size:13px; font-weight:800; }
 .nv-call-btn { background:#7a0e2b; color:#fff; }
 .nv-wa-btn { background:#1e7f43; color:#fff; }
+
+/* ===== شبكة أيقونات الإدارة الفخمة (مطابقة للتصميم 3 أعمدة SVG) ===== */
+.admin-tabs-lux-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  overflow: visible !important;
+  flex-wrap: unset !important;
+  padding: 6px 2px 12px !important;
+  white-space: normal !important;
+}
+.atab-lux-card {
+  position: relative;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 16px !important;
+  padding: 6px 6px 12px !important;
+  min-height: 92px;
+  cursor: pointer;
+  overflow: visible;
+  box-shadow: 0 5px 14px rgba(93, 7, 30, 0.14);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.atab-lux-card:active { transform: scale(0.96); }
+.atab-lux-card.active {
+  box-shadow: 0 0 0 2.5px #d4a437, 0 8px 18px rgba(93, 7, 30, 0.28) !important;
+}
+.atab-lux-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.atab-lux-circle {
+  position: relative;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #7a0e2b, #4f0618);
+  border: 2.5px solid #ecc668;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+}
+.atab-lux-label {
+  position: relative;
+  z-index: 1;
+  margin-top: 7px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4a071a;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+
+/* ===== كبسولة الموقع داخل قسم الأطباء المميزين (بدون إظهار الإحداثيات) ===== */
+.fp-loc-capsule {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #fffaf0, #f4e3c1);
+  border: 2.5px solid #d4a437;
+  border-radius: 999px;
+  padding: 5px;
+  margin: 10px 0 8px;
+  box-shadow: 0 6px 18px rgba(122, 14, 43, 0.16);
+  direction: ltr;
+}
+.fp-loc-share-circle {
+  flex: 0 0 98px;
+  min-height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #9e1539, #5a071c 75%);
+  border: 3px solid #f0cb6e;
+  color: #fae7ba;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 800;
+  font-size: 12.5px;
+  line-height: 1.15;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(90, 7, 28, 0.35);
+}
+.fp-loc-map-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #6b0923;
+  padding: 8px 14px;
+  font-weight: 900;
+  font-size: 19px;
+  line-height: 1.25;
+  text-align: center;
+  direction: rtl;
+}
+
+/* ===== نافذة تأكيد الخروج الفخمة (مطابقة للصورة 50931.png) ===== */
+.lux-exit-dialog {
+  position: relative;
+  width: 92%;
+  max-width: 390px;
+  background: linear-gradient(180deg, #fffdf8, #f7ebcf);
+  border: 3px solid #d4a437;
+  border-radius: 26px;
+  padding: 46px 18px 20px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(40, 4, 14, 0.38);
+  overflow: visible;
+}
+.lux-exit-top-arch {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 36px;
+  border-radius: 22px 22px 0 0;
+  background: linear-gradient(90deg, #6e0a24 0%, #9b1639 50%, #6e0a24 100%);
+  border-bottom: 3px solid #e6be5f;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 72% 40%, 50% 95%, 28% 40%, 0 100%);
+  pointer-events: none;
+}
+.lux-exit-badge {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #9e1539, #54061a 78%);
+  border: 4px solid #f0cb6e;
+  color: #fae7ba;
+  font-size: 38px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(84, 6, 26, 0.42);
+  z-index: 2;
+}
+.lux-exit-title {
+  margin: 4px 0 10px;
+  color: #5c071e;
+  font-size: 24px;
+  font-weight: 900;
+}
+.lux-exit-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.lux-exit-divider span {
+  flex: 1;
+  max-width: 90px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #d4a437, transparent);
+}
+.lux-exit-divider b {
+  width: 10px;
+  height: 10px;
+  background: #d4a437;
+  transform: rotate(45deg);
+  display: inline-block;
+}
+.lux-exit-actions {
+  display: flex;
+  gap: 12px;
+  direction: rtl;
+}
+.lux-exit-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2.5px solid #d4a437;
+  font-size: 20px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.14);
+}
+.lux-exit-yes {
+  background: linear-gradient(180deg, #8e1132, #520619);
+  color: #fff4d8;
+}
+.lux-exit-no {
+  background: linear-gradient(180deg, #fffdf8, #f2e1be);
+  color: #5c071e;
+}
+.lux-exit-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+}
+.lux-ico-check { background: linear-gradient(145deg, #fae084, #c9972c); color: #520619; }
+.lux-ico-x { background: linear-gradient(145deg, #8e1132, #520619); color: #fff4d8; }
+
+/* صور الممرضين والعيادات البيطرية */
+.nv-card-top { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+.nv-avatar { width:58px; height:58px; border-radius:14px; object-fit:cover; border:2px solid #d4a437; flex-shrink:0; background:#f5eee1; }

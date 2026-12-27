@@ -1598,7 +1598,7 @@ export async function renderDelegateTaxiSection(container) {
         carColor: String(fd.get('carColor') || '').trim(),
         plateNumber: String(fd.get('plateNumber') || '').trim(),
         driverPhotoUrl, carPhotoUrl, idPhotoUrl, idFrontPhotoUrl, idBackPhotoUrl,
-        registrationSource: 'delegate', delegateUid: uid, delegateName: delName,
+        registrationSource: 'delegate', delegateUid: uid, delegateName: (delName && !String(delName).includes('@')) ? delName : 'مندوب معتمد',
         status: 'pending', isOnline: false,
         freeYearStart: fy.start, freeYearEnd: fy.end,
         feeStatus: 'free_first_year', feeStatusLabel: 'مجاني (السنة الأولى)',

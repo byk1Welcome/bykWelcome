@@ -152,7 +152,7 @@
         <div id="specialtyChips" class="chips-row"></div>
 
         <div class="list-meta">
-          <span>أطباء محافظة <strong id="govLabelCount">البصرة</strong></span>
+          <span id="homeListHeading"><span id="homeListHeadingPrefix">أطباء محافظة</span> <strong id="govLabelCount">البصرة</strong></span>
         </div>
 
         <!-- قسم الأطباء المميزون (متحرك أفقياً - الاسم والصورة فقط) -->
@@ -422,6 +422,16 @@
             <span id="delegateBtnLabel" class="more-item-title" data-i18n="delegate_reg">تسجيل مندوب</span>
             <span class="more-item-sub">تسجيل الأطباء والمراكز</span>
           </button>
+          <button id="openSelfNurseRegBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14l2.5-6h11L20 14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M12 10v4"/><path d="M10 12h4"/></svg></span>
+            <span class="more-item-title">تسجيل كممرض</span>
+            <span class="more-item-sub">التسجيل الذاتي لقسم التمريض</span>
+          </button>
+          <button id="openSelfVetRegBtn" type="button" class="more-item-card">
+            <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="8.5" r="1.7"/><circle cx="12" cy="6" r="1.7"/><circle cx="17" cy="8.5" r="1.7"/><path d="M12 11c-2.8 0-5 2.1-5 4.4 0 1.5 1.1 2.6 2.8 2.6.9 0 1.5-.3 2.2-.3s1.3.3 2.2.3c1.7 0 2.8-1.1 2.8-2.6 0-2.3-2.2-4.4-5-4.4z"/></svg></span>
+            <span class="more-item-title">تسجيل طبيب بيطري</span>
+            <span class="more-item-sub">التسجيل الذاتي للعيادات البيطرية</span>
+          </button>
           <button type="button" data-more-tab="viewSettings" class="more-item-card">
             <span class="more-item-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
             <span class="more-item-title">الإعدادات</span>
@@ -563,22 +573,262 @@
           <button id="backFromAdminBtn" type="button" class="btn-gold">عودة إلى حسابي</button>
         </div>
 
-        <div class="admin-tabs">
-          <button type="button" data-atab="pending" class="atab-btn active">طلبات الأطباء</button>
-          <button type="button" data-atab="approved" class="atab-btn">الأطباء</button>
-          <button type="button" data-atab="vip" class="atab-btn">اشتراكات VIP</button>
-          <button type="button" data-atab="pharm_pending" class="atab-btn">طلبات الصيدليات</button>
-          <button type="button" data-atab="pharm_approved" class="atab-btn">الصيدليات</button>
-          <button type="button" data-atab="hospitals" class="atab-btn">المستشفيات</button>
-          <button type="button" data-atab="specialties" class="atab-btn">التخصصات الطبية</button>
-          <button type="button" data-atab="ads" class="atab-btn">الإعلان</button>
-          <button type="button" data-atab="hala_code" class="atab-btn">هلا كودي</button>
-          <button type="button" data-atab="delegates" class="atab-btn">المندوبون</button>
-          <button type="button" data-atab="issues" class="atab-btn">بلاغات الأطباء</button>
-          <button type="button" data-atab="nurses" class="atab-btn">التمريض</button>
-          <button type="button" data-atab="vets" class="atab-btn">الطب البيطري</button>
-          <button type="button" data-atab="taxi" class="atab-btn">تكسي هلا بيك</button>
-          <button type="button" data-atab="app_version" class="atab-btn">تحديث التطبيق</button>
+        <div class="admin-tabs admin-tabs-lux-grid">
+          <button type="button" data-atab="pending" class="atab-btn atab-lux-card active">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC0" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM0" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG0" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC0)" stroke="url(#agG0)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM0)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG0)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG0)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 4h6v2H9z"/><path d="M9 10l1.5 1.5L13 9"/><line x1="14.5" y1="10.5" x2="16" y2="10.5"/><path d="M9 14l1.5 1.5L13 13"/></svg>
+            </span>
+            <span class="atab-lux-label">طلبات الأطباء</span>
+          </button>
+          <button type="button" data-atab="approved" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG1" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC1)" stroke="url(#agG1)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM1)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG1)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG1)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.2"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M9.5 14v2.5a1.5 1.5 0 0 0 3 0V14"/><circle cx="14.5" cy="16.5" r="1.1"/></svg>
+            </span>
+            <span class="atab-lux-label">الأطباء</span>
+          </button>
+          <button type="button" data-atab="vip" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC2)" stroke="url(#agG2)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM2)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG2)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG2)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="6"/><path d="M9.5 15l-1 6 3.5-2 3.5 2-1-6"/><path d="M9.5 8l1 2.2 1.5-1.5 1.5 1.5 1-2.2"/></svg>
+            </span>
+            <span class="atab-lux-label">اشتراكات VIP</span>
+          </button>
+          <button type="button" data-atab="pharm_pending" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG3" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC3)" stroke="url(#agG3)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM3)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG3)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG3)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9h12l1 11H5L6 9z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/><path d="M12 12v5"/><path d="M9.5 14.5h5"/></svg>
+            </span>
+            <span class="atab-lux-label">طلبات الصيدليات</span>
+          </button>
+          <button type="button" data-atab="pharm_approved" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC4" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG4" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC4)" stroke="url(#agG4)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM4)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG4)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG4)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6" width="8" height="14" rx="1.5"/><path d="M6.5 3h5v3h-5z"/><path d="M9 11v4"/><path d="M7 13h4"/><ellipse cx="16.5" cy="16.5" rx="3.2" ry="1.9" transform="rotate(-35 16.5 16.5)"/></svg>
+            </span>
+            <span class="atab-lux-label">الصيدليات</span>
+          </button>
+          <button type="button" data-atab="hospitals" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC5" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM5" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG5" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC5)" stroke="url(#agG5)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM5)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG5)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG5)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M10 20v-4h4v4"/><path d="M12 7v5"/><path d="M9.5 9.5h5"/></svg>
+            </span>
+            <span class="atab-lux-label">المستشفيات</span>
+          </button>
+          <button type="button" data-atab="specialties" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC6" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM6" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG6" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC6)" stroke="url(#agG6)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM6)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG6)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG6)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3"/><path d="M6 20c0-3.2 2.7-5.8 6-5.8s6 2.6 6 5.8"/><path d="M8.5 12.5a3.5 3.5 0 0 0 7 0"/></svg>
+            </span>
+            <span class="atab-lux-label">التخصصات الطبية</span>
+          </button>
+          <button type="button" data-atab="ads" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC7" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM7" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG7" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC7)" stroke="url(#agG7)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM7)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG7)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG7)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11v2a1 1 0 0 0 1 1h2l6 4V6L7 10H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 7a7 7 0 0 1 0 10"/></svg>
+            </span>
+            <span class="atab-lux-label">الإعلان</span>
+          </button>
+          <button type="button" data-atab="hala_code" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC8" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM8" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG8" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC8)" stroke="url(#agG8)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM8)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG8)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG8)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg>
+            </span>
+            <span class="atab-lux-label">هلا كودي</span>
+          </button>
+          <button type="button" data-atab="delegates" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC9" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM9" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG9" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC9)" stroke="url(#agG9)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM9)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG9)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG9)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="2.8"/><path d="M7 19c0-2.6 2.2-4.6 5-4.6s5 2 5 4.6"/><circle cx="6.2" cy="10" r="2"/><circle cx="17.8" cy="10" r="2"/><path d="M3 18.5c0-1.9 1.4-3.4 3.2-3.4"/><path d="M21 18.5c0-1.9-1.4-3.4-3.2-3.4"/></svg>
+            </span>
+            <span class="atab-lux-label">المندوبون</span>
+          </button>
+          <button type="button" data-atab="issues" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC10" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM10" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG10" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC10)" stroke="url(#agG10)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM10)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG10)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG10)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v5l-4.5 9A2 2 0 0 0 7.3 20h9.4a2 2 0 0 0 1.8-3L14 8V3"/><line x1="8" y1="15" x2="16" y2="15"/></svg>
+            </span>
+            <span class="atab-lux-label">بلاغات الأطباء</span>
+          </button>
+          <button type="button" data-atab="nurses" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC11" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM11" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG11" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC11)" stroke="url(#agG11)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM11)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG11)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG11)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14l2.5-6h11L20 14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M12 10v4"/><path d="M10 12h4"/></svg>
+            </span>
+            <span class="atab-lux-label">التمريض</span>
+          </button>
+          <button type="button" data-atab="vets" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC12" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM12" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG12" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC12)" stroke="url(#agG12)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM12)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG12)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG12)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="8.5" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="17" cy="8.5" r="1.8"/><circle cx="5.5" cy="13" r="1.5"/><path d="M12 11.2c-2.9 0-5.2 2.2-5.2 4.6 0 1.6 1.2 2.8 3 2.8.9 0 1.6-.4 2.2-.4s1.3.4 2.2.4c1.8 0 3-1.2 3-2.8 0-2.4-2.3-4.6-5.2-4.6z"/></svg>
+            </span>
+            <span class="atab-lux-label">الطب البيطري</span>
+          </button>
+          <button type="button" data-atab="taxi" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC13" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM13" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG13" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC13)" stroke="url(#agG13)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM13)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG13)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG13)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16h14l-1.5-6h-11L5 16z"/><path d="M9 10V8h6v2"/><circle cx="7.5" cy="16" r="1.8"/><circle cx="16.5" cy="16" r="1.8"/><path d="M4 13h16"/></svg>
+            </span>
+            <span class="atab-lux-label">تكسي هلا بيك</span>
+          </button>
+          <button type="button" data-atab="app_version" class="atab-btn atab-lux-card">
+            <svg class="atab-lux-bg" viewBox="0 0 140 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="agC14" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffaf0"/><stop offset="100%" stop-color="#f3e1bd"/></linearGradient>
+                <linearGradient id="agM14" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5d071e"/><stop offset="100%" stop-color="#921233"/></linearGradient>
+                <linearGradient id="agG14" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#b8871c"/><stop offset="50%" stop-color="#f6dc8a"/><stop offset="100%" stop-color="#c9972c"/></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="136" height="96" rx="18" fill="url(#agC14)" stroke="url(#agG14)" stroke-width="3"/>
+              <path d="M4 22 C4 10 12 4 24 4 L116 4 C128 4 136 10 136 22 L136 32 Q70 64 4 32 Z" fill="url(#agM14)"/>
+              <path d="M4 32 Q70 64 136 32" fill="none" stroke="url(#agG14)" stroke-width="4.5"/>
+              <line x1="48" y1="91" x2="92" y2="91" stroke="url(#agG14)" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span class="atab-lux-circle">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fae7ba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.3"/><path d="M12 12l7-7"/><path d="M16 5h3v3"/></svg>
+            </span>
+            <span class="atab-lux-label">تحديث التطبيق</span>
+          </button>
         </div>
 
         <div id="adminContentList" class="cards-stack"></div>
@@ -929,14 +1179,20 @@
   
     <!-- نافذة تأكيد الخروج من التطبيق -->
     <div id="exitConfirmModal" class="modal-backdrop hidden">
-      <div class="modal-sheet" style="max-width:360px; text-align:center;">
-        <div class="modal-head" style="justify-content:center;">
-          <h3>تأكيد الخروج</h3>
-        </div>
-        <p style="font-size:15px; font-weight:700; line-height:1.7; margin:12px 0 20px;">هل أنت متأكد من رغبتك في الخروج من التطبيق؟</p>
-        <div class="dual-actions">
-          <button id="confirmExitYesBtn" type="button" class="btn-primary">نعم</button>
-          <button id="confirmExitNoBtn" type="button" class="btn-gold">كلا</button>
+      <div class="lux-exit-dialog" role="dialog" aria-modal="true" aria-labelledby="luxExitTitle">
+        <div class="lux-exit-badge" aria-hidden="true">?</div>
+        <div class="lux-exit-top-arch" aria-hidden="true"></div>
+        <h3 id="luxExitTitle" class="lux-exit-title">متأكد من الخروج ؟</h3>
+        <div class="lux-exit-divider" aria-hidden="true"><span></span><b></b><span></span></div>
+        <div class="lux-exit-actions">
+          <button id="confirmExitYesBtn" type="button" class="lux-exit-btn lux-exit-yes">
+            <span class="lux-exit-ico lux-ico-check" aria-hidden="true">✓</span>
+            <span>نعم</span>
+          </button>
+          <button id="confirmExitNoBtn" type="button" class="lux-exit-btn lux-exit-no">
+            <span>كلا</span>
+            <span class="lux-exit-ico lux-ico-x" aria-hidden="true">✕</span>
+          </button>
         </div>
       </div>
     </div>
@@ -963,8 +1219,12 @@
           <h3>تسجيل ممرض جديد</h3>
           <button id="closeNurseRegBtn" type="button" class="close-btn">✕</button>
         </div>
-        <p class="hint-text" style="margin:0 0 10px;">هذا النموذج مخصص للمندوبين المعتمدين فقط. بعد الإرسال ينتظر الممرض موافقة الإدارة، وبعد الموافقة يظهر ضمن أيقونة (الكل) فقط.</p>
+        <p class="hint-text" style="margin:0 0 10px;">بعد إرسال الطلب ينتظر موافقة الإدارة، وعند الموافقة يظهر الممرض بصورته الشخصية ضمن أيقونة (التمريض) فقط.</p>
         <form id="nurseRegForm" class="form-stack">
+          <div class="field-group">
+            <label>الصورة الشخصية للممرض *</label>
+            <input id="nursePhotoInput" type="file" accept="image/*" required />
+          </div>
           <div class="field-group">
             <label>الاسم الكامل للممرض *</label>
             <input id="nurseNameInput" type="text" placeholder="مثال: علي حسين كاظم" required />
@@ -1009,8 +1269,12 @@
           <h3>تسجيل عيادة بيطرية</h3>
           <button id="closeVetRegBtn" type="button" class="close-btn">✕</button>
         </div>
-        <p class="hint-text" style="margin:0 0 10px;">هذا النموذج مخصص للمندوبين المعتمدين فقط. بعد موافقة الإدارة تظهر العيادة حصرياً داخل أيقونة (الطب البيطري) فقط.</p>
+        <p class="hint-text" style="margin:0 0 10px;">بعد إرسال الطلب ينتظر موافقة الإدارة، وعند الموافقة تظهر العيادة البيطرية بصورتها الشخصية حصرياً داخل أيقونة (الطب البيطري) فقط.</p>
         <form id="vetRegForm" class="form-stack">
+          <div class="field-group">
+            <label>الصورة الشخصية / شعار العيادة *</label>
+            <input id="vetPhotoInput" type="file" accept="image/*" required />
+          </div>
           <div class="field-group">
             <label>اسم العيادة البيطرية *</label>
             <input id="vetClinicNameInput" type="text" placeholder="مثال: عيادة الرحمة البيطرية" required />

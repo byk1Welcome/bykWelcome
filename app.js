@@ -144,7 +144,7 @@ function formatScheduleHtml(openTime, closeTime, workDays) {
   return `<div class="schedule-badge-row"><div>🕒 الدوام: <strong>${escapeHtml(openTime || '-')} – ${escapeHtml(closeTime || '-')}</strong></div>${daysLine}</div>`;
 }
 const CURRENT_APP_VERSION = '2.1.0';
-const SPECIALTIES = ['الكل', 'الطب البيطري', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
+const SPECIALTIES = ['الكل', 'الطب البيطري', 'التمريض', 'باطنية', 'أطفال', 'أسنان', 'جلدية', 'قلبية', 'عيون'];
 
 const state = {
   doctorRatings: [],
@@ -1595,6 +1595,7 @@ function bindDoctorCardEvents(container) {
 const SPEC_ICONS = {
   'الكل': `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>`,
   'الطب البيطري': `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="7" cy="8" r="2"/><circle cx="12" cy="5.5" r="2"/><circle cx="17" cy="8" r="2"/><circle cx="5.5" cy="12.5" r="1.7"/><path d="M12 11c-3.1 0-5.5 2.4-5.5 5 0 1.8 1.3 3 3.2 3 1 0 1.7-.4 2.3-.4s1.3.4 2.3.4c1.9 0 3.2-1.2 3.2-3 0-2.6-2.4-5-5.5-5z"/></svg>`,
+  'التمريض': `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 14l2.5-6h11L20 14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><rect x="11" y="9.5" width="2" height="5" fill="#fffef9"/><rect x="9.5" y="11" width="5" height="2" fill="#fffef9"/></svg>`,
   'باطنية': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M10 12v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/><line x1="5" y1="3" x2="7" y2="3"/><line x1="13" y1="3" x2="15" y2="3"/></svg>`,
   'أطفال': `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="7" r="2.8"/><path d="M3.5 19c0-2.8 2.2-4.8 5-4.8s5 2 5 4.8v1H3.5v-1z"/><circle cx="16.5" cy="8.5" r="2.3"/><path d="M13 19c0-2.2 1.6-3.8 3.8-3.8s3.7 1.6 3.7 3.8v1H13v-1z"/></svg>`,
   'أسنان': `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 3C5 3 3.5 5 3.5 8c0 2.7 1.2 4.8 2 7.5.6 2.1 1.1 5.5 2.4 5.5 1.1 0 1.6-2.8 2.3-4.6.4-1.1 1-1.6 1.8-1.6s1.4.5 1.8 1.6c.7 1.8 1.2 4.6 2.3 4.6 1.3 0 1.8-3.4 2.4-5.5.8-2.7 2-4.8 2-7.5 0-3-1.5-5-4-5-1.5 0-2.7.7-3.5 1.4-.5.4-1.1.4-1.6 0C10.2 3.7 9 3 7.5 3z"/></svg>`,
@@ -1723,12 +1724,21 @@ function openFeaturedDoctorProfile(d) {
 
     ${d.secretaryUserId ? `<button id="fpFreeHalaCallBtn" type="button" class="btn-book full-w" style="margin-bottom:8px;">الاتصال بسكرتير العيادة - مجاناً</button>` : ''}
 
-    <div class="featured-loc-row">
-      <span style="flex:1; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(d.location || (d.district ? d.gov + ' - ' + d.district : d.gov || 'موقع العيادة'))}</span>
-      <div style="display:flex; gap:6px;">
-        ${mapUrl ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener" class="btn-secondary" style="padding:6px 10px; font-size:12px; text-decoration:none;">الخريطة</a>` : ''}
-        <button id="fpShareLocBtn" type="button" class="btn-gold" style="padding:6px 10px; font-size:12px;">مشاركة الموقع</button>
-      </div>
+    <div class="fp-loc-capsule">
+      <button id="fpShareLocBtn" type="button" class="fp-loc-share-circle" aria-label="مشاركة الموقع">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fae7ba" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.8" fill="#fae7ba"/><circle cx="6" cy="12" r="2.8" fill="#fae7ba"/><circle cx="18" cy="19" r="2.8" fill="#fae7ba"/><line x1="8.6" y1="10.7" x2="15.4" y2="6.3"/><line x1="8.6" y1="13.3" x2="15.4" y2="17.7"/></svg>
+        <span>مشاركة<br/>الموقع</span>
+      </button>
+      <a href="${escapeHtml(mapUrl || '#')}" ${mapUrl ? 'target="_blank" rel="noopener"' : ''} class="fp-loc-map-area">
+        <span>الموقع على<br/>الخريطة</span>
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+          <path d="M4 34 L16 28 L32 34 L44 28 L44 40 L32 46 L16 40 L4 46 Z" fill="#fffaf0" stroke="#b8871c" stroke-width="2"/>
+          <path d="M16 28 L16 40 M32 34 L32 46" stroke="#d4a437" stroke-width="1.5"/>
+          <ellipse cx="24" cy="36" rx="7" ry="2.8" fill="none" stroke="#7a0e2b" stroke-width="2"/>
+          <path d="M24 4 C17.4 4 12 9.4 12 16 C12 24.5 24 35 24 35 C24 35 36 24.5 36 16 C36 9.4 30.6 4 24 4 Z" fill="#7a0e2b" stroke="#fffaf0" stroke-width="1.5"/>
+          <circle cx="24" cy="15.5" r="4.5" fill="#fffaf0"/>
+        </svg>
+      </a>
     </div>
 
     <button id="fpBookBtn" type="button" class="btn-primary full-w" style="margin-top:6px;">حجز موعد عند الطبيب</button>
@@ -1772,6 +1782,14 @@ function renderDoctors() {
 
   const q = state.searchQuery.trim().toLowerCase();
   const el = document.getElementById('doctorsList');
+  const headingPrefix = document.getElementById('homeListHeadingPrefix');
+
+  // تحديث العنوان ديناميكياً حسب القسم المختار
+  if (headingPrefix) {
+    if (state.activeSpecialty === 'الطب البيطري') headingPrefix.textContent = 'الطب البيطري محافظة';
+    else if (state.activeSpecialty === 'التمريض') headingPrefix.textContent = 'التمريض محافظة';
+    else headingPrefix.textContent = 'أطباء محافظة';
+  }
 
   // عند اختيار أيقونة "الطب البيطري": عرض العيادات البيطرية المعتمدة حصرياً
   if (state.activeSpecialty === 'الطب البيطري') {
@@ -1788,24 +1806,36 @@ function renderDoctors() {
     return;
   }
 
-  const approvedList = state.doctors
+  // عند اختيار أيقونة "التمريض": عرض الممرضين المعتمدين حصرياً
+  if (state.activeSpecialty === 'التمريض') {
+    const nurseList = (state.nurses || [])
+      .filter(n => n.status === 'approved' && n.isActive !== false)
+      .filter(n => n.gov === state.activeGov)
+      .filter(n => matchesSelectedDistrict(n, state.activeDistrict))
+      .filter(n => !q || (n.name || '').toLowerCase().includes(q) || (n.nurseService || '').toLowerCase().includes(q) || (n.district || '').toLowerCase().includes(q));
+    if (nurseList.length === 0) {
+      el.innerHTML = `<div class="empty-lux-card"><div>لا يوجد ممرضون معتمدون في ${escapeHtml(state.activeGov)} حالياً.</div></div>`;
+      return;
+    }
+    el.innerHTML = nurseList.map(n => buildNurseCardHtml(n)).join('');
+    return;
+  }
+
+  const allGovApproved = state.doctors
     .filter(d => d.status === 'approved' && d.isActive === true)
     .filter(d => d.gov === state.activeGov)
     .filter(d => matchesSelectedDistrict(d, state.activeDistrict))
     .filter(d => matchesHomeSpecialtyChip(d, state.activeSpecialty))
     .filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.clinic || '').toLowerCase().includes(q) || (d.district || '').toLowerCase().includes(q) || (d.specialty || '').toLowerCase().includes(q) || (d.subSpecialtyNames || '').toLowerCase().includes(q));
 
-  // الممرضون المعتمدون يظهرون ضمن أيقونة "الكل" فقط (ولا توجد أيقونة عرض مستقلة لهم)
-  const approvedNurses = (state.activeSpecialty === 'الكل')
-    ? (state.nurses || [])
-        .filter(n => n.status === 'approved' && n.isActive !== false)
-        .filter(n => n.gov === state.activeGov)
-        .filter(n => matchesSelectedDistrict(n, state.activeDistrict))
-        .filter(n => !q || (n.name || '').toLowerCase().includes(q) || (n.nurseService || '').toLowerCase().includes(q) || (n.district || '').toLowerCase().includes(q))
-    : [];
+  // عرض الأطباء المميزين داخل الشريط المتحرك المخصص لهم فقط، وإخفاؤهم من قائمة "الكل"
+  renderFeaturedDoctorsCarousel(allGovApproved);
+  const approvedList = (state.activeSpecialty === 'الكل')
+    ? allGovApproved.filter(d => !isFeaturedDoctorActive(d))
+    : allGovApproved;
+  const approvedNurses = [];
 
-  renderFeaturedDoctorsCarousel(approvedList);
-  if (approvedList.length === 0 && approvedNurses.length === 0) {
+  if (approvedList.length === 0) {
     el.innerHTML = `
       <div class="empty-lux-card">
         <div>لا يوجد أطباء معتمدون بهذا الاختصاص في محافظة ${escapeHtml(state.activeGov)} حالياً.</div>
@@ -5504,13 +5534,50 @@ function formatCleanPhoneForWa(phone) {
   return digits;
 }
 
+function sanitizeRegistrarDisplay(name, source) {
+  const clean = String(name || '').trim();
+  if (source === 'admin') return 'تم التسجيل من الإدارة';
+  if (source === 'self') return 'تسجيل ذاتي';
+  if (!clean || clean.includes('@') || clean.toLowerCase() === 'bykwelcome@gmail.com') {
+    return source === 'delegate' ? 'مندوب معتمد' : 'تم التسجيل من الإدارة';
+  }
+  return clean;
+}
+
+async function resolveSafeRegistrarInfo() {
+  if (isAdminUser()) {
+    return { registrationSource: 'admin', safeName: 'الإدارة' };
+  }
+  if (state.isApprovedDelegate && state.user?.uid) {
+    try {
+      const snap = await getDoc(doc(db, 'delegate_requests', state.user.uid));
+      if (snap.exists()) {
+        const d = snap.data();
+        const realName = String(d.fullName || d.name || '').trim();
+        if (realName && !realName.includes('@')) {
+          return { registrationSource: 'delegate', safeName: realName };
+        }
+      }
+    } catch (_) {}
+    const dn = String(state.user.displayName || '').trim();
+    return { registrationSource: 'delegate', safeName: (dn && !dn.includes('@')) ? dn : 'مندوب معتمد' };
+  }
+  return { registrationSource: 'self', safeName: '' };
+}
+
 function buildNurseCardHtml(n) {
   const phone = escapeHtml(n.phone || '');
   const wa = formatCleanPhoneForWa(n.phone);
+  const photoHtml = n.photoUrl ? `<img class="nv-avatar" src="${escapeHtml(n.photoUrl)}" alt="${escapeHtml(n.name || '')}" loading="lazy" />` : '';
   return `
     <div class="doc-card nurse-card">
-      <div class="nurse-badge">تمريض معتمد</div>
-      <div class="doc-name">${escapeHtml(n.name || '-')}</div>
+      <div class="nv-card-top">
+        ${photoHtml}
+        <div style="flex:1;">
+          <div class="nurse-badge">تمريض معتمد</div>
+          <div class="doc-name">${escapeHtml(n.name || '-')}</div>
+        </div>
+      </div>
       <div class="doc-spec">${escapeHtml(n.nurseService || 'خدمات تمريضية')}</div>
       <div class="hint-text" style="margin:4px 0;">📍 ${escapeHtml(n.gov || '')}${n.district ? ' — ' + escapeHtml(n.district) : ''}${n.address ? ' • ' + escapeHtml(n.address) : ''}</div>
       ${n.workHours ? `<div class="hint-text" style="margin:2px 0;">🕒 ${escapeHtml(n.workHours)}</div>` : ''}
@@ -5526,10 +5593,16 @@ function buildNurseCardHtml(n) {
 function buildVetCardHtml(v) {
   const phone = escapeHtml(v.phone || '');
   const wa = formatCleanPhoneForWa(v.phone);
+  const photoHtml = v.photoUrl ? `<img class="nv-avatar" src="${escapeHtml(v.photoUrl)}" alt="${escapeHtml(v.name || '')}" loading="lazy" />` : '';
   return `
     <div class="doc-card vet-card">
-      <div class="vet-badge">عيادة بيطرية معتمدة</div>
-      <div class="doc-name">${escapeHtml(v.name || '-')}</div>
+      <div class="nv-card-top">
+        ${photoHtml}
+        <div style="flex:1;">
+          <div class="vet-badge">عيادة بيطرية معتمدة</div>
+          <div class="doc-name">${escapeHtml(v.name || '-')}</div>
+        </div>
+      </div>
       <div class="doc-spec">${escapeHtml(v.ownerName ? 'إشراف: ' + v.ownerName + ' • ' : '')}${escapeHtml(v.vetSpecialty || 'الطب البيطري')}</div>
       <div class="hint-text" style="margin:4px 0;">📍 ${escapeHtml(v.gov || '')}${v.district ? ' — ' + escapeHtml(v.district) : ''}${v.address ? ' • ' + escapeHtml(v.address) : ''}</div>
       ${v.workHours ? `<div class="hint-text" style="margin:2px 0;">🕒 ${escapeHtml(v.workHours)}</div>` : ''}
@@ -5561,10 +5634,11 @@ async function renderAdminNursesPanel(container) {
         </div>
         <div class="hint-text" style="margin:4px 0;">${escapeHtml(n.nurseService || '')} • ${escapeHtml(n.gov || '')} — ${escapeHtml(n.district || '')}</div>
         <div class="hint-text" style="margin:2px 0;">📞 ${escapeHtml(n.phone || '')} • 📍 ${escapeHtml(n.address || '')}</div>
-        <div class="hint-text" style="margin:2px 0;">سجّله المندوب: ${escapeHtml(n.registeredByDelegateName || n.registeredByDelegateUid || '-')}</div>
+        ${n.photoUrl ? `<img class="nv-avatar" src="${escapeHtml(n.photoUrl)}" alt="" style="margin:6px 0;" />` : ''}
+        <div class="hint-text" style="margin:2px 0;">سجّله المندوب: ${escapeHtml(sanitizeRegistrarDisplay(n.registeredByDelegateName, n.registrationSource))}</div>
         <div class="dual-actions" style="margin-top:8px;">
           ${n.status !== 'approved' ? `<button type="button" class="btn-primary js-nurse-approve" data-id="${escapeHtml(n.id)}">موافقة وتفعيل</button>` : `<button type="button" class="btn-secondary js-nurse-toggle" data-id="${escapeHtml(n.id)}" data-active="${n.isActive === false ? '1' : '0'}">${n.isActive === false ? 'تفعيل الظهور' : 'إخفاء مؤقت'}</button>`}
-          ${n.status !== 'rejected' ? `<button type="button" class="btn-danger-soft js-nurse-reject" data-id="${escapeHtml(n.id)}">رفض</button>` : ''}
+          ${n.status === 'pending' ? `<button type="button" class="btn-danger-soft js-nurse-reject" data-id="${escapeHtml(n.id)}">رفض</button>` : ''}
           <button type="button" class="btn-danger-soft js-nurse-delete" data-id="${escapeHtml(n.id)}">حذف</button>
         </div>
       </div>
@@ -5614,10 +5688,11 @@ async function renderAdminVetsPanel(container) {
         </div>
         <div class="hint-text" style="margin:4px 0;">${escapeHtml(v.ownerName || '')} • ${escapeHtml(v.vetSpecialty || '')} • ${escapeHtml(v.gov || '')} — ${escapeHtml(v.district || '')}</div>
         <div class="hint-text" style="margin:2px 0;">📞 ${escapeHtml(v.phone || '')} • 📍 ${escapeHtml(v.address || '')}</div>
-        <div class="hint-text" style="margin:2px 0;">سجّلها المندوب: ${escapeHtml(v.registeredByDelegateName || v.registeredByDelegateUid || '-')}</div>
+        ${v.photoUrl ? `<img class="nv-avatar" src="${escapeHtml(v.photoUrl)}" alt="" style="margin:6px 0;" />` : ''}
+        <div class="hint-text" style="margin:2px 0;">سجّلها المندوب: ${escapeHtml(sanitizeRegistrarDisplay(v.registeredByDelegateName, v.registrationSource))}</div>
         <div class="dual-actions" style="margin-top:8px;">
           ${v.status !== 'approved' ? `<button type="button" class="btn-primary js-vet-approve" data-id="${escapeHtml(v.id)}">موافقة وتفعيل</button>` : `<button type="button" class="btn-secondary js-vet-toggle" data-id="${escapeHtml(v.id)}" data-active="${v.isActive === false ? '1' : '0'}">${v.isActive === false ? 'تفعيل الظهور' : 'إخفاء مؤقت'}</button>`}
-          ${v.status !== 'rejected' ? `<button type="button" class="btn-danger-soft js-vet-reject" data-id="${escapeHtml(v.id)}">رفض</button>` : ''}
+          ${v.status === 'pending' ? `<button type="button" class="btn-danger-soft js-vet-reject" data-id="${escapeHtml(v.id)}">رفض</button>` : ''}
           <button type="button" class="btn-danger-soft js-vet-delete" data-id="${escapeHtml(v.id)}">حذف</button>
         </div>
       </div>
@@ -5729,7 +5804,12 @@ document.addEventListener('DOMContentLoaded', () => {
     state.allowAppExit = true;
     document.getElementById('exitConfirmModal')?.classList.add('hidden');
     try { window.close(); } catch (_) {}
-    try { history.back(); } catch (_) {}
+    setTimeout(() => {
+      try {
+        if (history.length > 2) history.go(-2);
+        else history.back();
+      } catch (_) {}
+    }, 60);
   });
   document.getElementById('confirmExitNoBtn')?.addEventListener('click', () => {
     closeModal('exitConfirmModal');
@@ -5746,12 +5826,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('appUpdateModal')?.classList.add('hidden');
   });
 
-  // تسجيل ممرض جديد (للمندوبين المعتمدين فقط)
+  // فتح التسجيل الذاتي من قسم المزيد (كممرض / طبيب بيطري)
+  document.getElementById('openSelfNurseRegBtn')?.addEventListener('click', () => {
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const sel = document.getElementById('nurseGovSelect');
+    if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
+    openModal('nurseRegModal');
+  });
+  document.getElementById('openSelfVetRegBtn')?.addEventListener('click', () => {
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const sel = document.getElementById('vetGovSelect');
+    if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
+    openModal('vetRegModal');
+  });
+
+  // تسجيل ممرض جديد (للمندوبين المعتمدين أو التسجيل الذاتي أو الإدارة)
   document.getElementById('delAddNurseBtn')?.addEventListener('click', () => {
-    if (!state.isApprovedDelegate && !isAdminUser()) {
-      showToast('التسجيل متاح للمندوبين المعتمدين فقط', 'error');
-      return;
-    }
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
     const sel = document.getElementById('nurseGovSelect');
     if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
     openModal('nurseRegModal');
@@ -5759,14 +5850,16 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeNurseRegBtn')?.addEventListener('click', () => closeModal('nurseRegModal'));
   document.getElementById('nurseRegForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!state.user?.uid || (!state.isApprovedDelegate && !isAdminUser())) {
-      showToast('التسجيل متاح للمندوبين المعتمدين فقط', 'error');
-      return;
-    }
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const photoFile = document.getElementById('nursePhotoInput')?.files?.[0];
+    if (!photoFile) { showToast('يرجى إرفاق الصورة الشخصية للممرض', 'error'); return; }
     const btn = document.getElementById('submitNurseRegBtn');
     if (btn) btn.disabled = true;
     try {
+      const photoUrl = await compressImageFile(photoFile, 400, 0.72);
+      const regInfo = await resolveSafeRegistrarInfo();
       await addDoc(collection(db, 'nurses'), {
+        userId: state.user.uid,
         name: document.getElementById('nurseNameInput').value.trim(),
         nurseService: document.getElementById('nurseServiceInput').value.trim(),
         gov: document.getElementById('nurseGovSelect').value,
@@ -5775,10 +5868,12 @@ document.addEventListener('DOMContentLoaded', () => {
         address: document.getElementById('nurseAddressInput').value.trim(),
         workHours: document.getElementById('nurseHoursInput').value.trim(),
         notes: document.getElementById('nurseNotesInput').value.trim(),
+        photoUrl,
         status: 'pending',
         isActive: false,
-        registeredByDelegateUid: state.user.uid,
-        registeredByDelegateName: state.user.displayName || state.user.email || '',
+        registrationSource: regInfo.registrationSource,
+        registeredByDelegateUid: regInfo.registrationSource === 'delegate' ? state.user.uid : (regInfo.registrationSource === 'admin' ? state.user.uid : null),
+        registeredByDelegateName: regInfo.safeName,
         createdAt: serverTimestamp()
       });
       e.target.reset();
@@ -5792,12 +5887,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // تسجيل عيادة بيطرية (للمندوبين المعتمدين فقط)
+  // تسجيل عيادة بيطرية (للمندوبين المعتمدين أو التسجيل الذاتي أو الإدارة)
   document.getElementById('delAddVetBtn')?.addEventListener('click', () => {
-    if (!state.isApprovedDelegate && !isAdminUser()) {
-      showToast('التسجيل متاح للمندوبين المعتمدين فقط', 'error');
-      return;
-    }
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
     const sel = document.getElementById('vetGovSelect');
     if (sel && !sel.options.length) sel.innerHTML = GOVERNORATES.map(g => `<option value="${g}">${g}</option>`).join('');
     openModal('vetRegModal');
@@ -5805,14 +5897,16 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeVetRegBtn')?.addEventListener('click', () => closeModal('vetRegModal'));
   document.getElementById('vetRegForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!state.user?.uid || (!state.isApprovedDelegate && !isAdminUser())) {
-      showToast('التسجيل متاح للمندوبين المعتمدين فقط', 'error');
-      return;
-    }
+    if (!state.user?.uid) { showToast('يرجى تسجيل الدخول أولاً', 'error'); return; }
+    const photoFile = document.getElementById('vetPhotoInput')?.files?.[0];
+    if (!photoFile) { showToast('يرجى إرفاق الصورة الشخصية أو شعار العيادة', 'error'); return; }
     const btn = document.getElementById('submitVetRegBtn');
     if (btn) btn.disabled = true;
     try {
+      const photoUrl = await compressImageFile(photoFile, 400, 0.72);
+      const regInfo = await resolveSafeRegistrarInfo();
       await addDoc(collection(db, 'vet_clinics'), {
+        userId: state.user.uid,
         name: document.getElementById('vetClinicNameInput').value.trim(),
         ownerName: document.getElementById('vetOwnerNameInput').value.trim(),
         vetSpecialty: document.getElementById('vetServiceInput').value.trim(),
@@ -5822,10 +5916,12 @@ document.addEventListener('DOMContentLoaded', () => {
         address: document.getElementById('vetAddressInput').value.trim(),
         workHours: document.getElementById('vetHoursInput').value.trim(),
         notes: document.getElementById('vetNotesInput').value.trim(),
+        photoUrl,
         status: 'pending',
         isActive: false,
-        registeredByDelegateUid: state.user.uid,
-        registeredByDelegateName: state.user.displayName || state.user.email || '',
+        registrationSource: regInfo.registrationSource,
+        registeredByDelegateUid: regInfo.registrationSource === 'delegate' ? state.user.uid : (regInfo.registrationSource === 'admin' ? state.user.uid : null),
+        registeredByDelegateName: regInfo.safeName,
         createdAt: serverTimestamp()
       });
       e.target.reset();
