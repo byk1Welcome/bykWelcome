@@ -595,12 +595,30 @@ function translateRuntimeText(text) {
   const hit = TR_TRIPLES.find(t => t[0] === trimmed);
   return hit ? hit[idx] : text;
 }
+const activeToastTimers = new WeakMap();
 function showToast(msg, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const text = translateRuntimeText(msg);
+  const existing = Array.from(container.children).find(
+    node => node.classList.contains('toast') && node.classList.contains(type) && node.textContent === text
+  );
+  if (existing) {
+    const prevTimer = activeToastTimers.get(existing);
+    if (prevTimer) clearTimeout(prevTimer);
+    existing.style.animation = 'none';
+    void existing.offsetWidth;
+    existing.style.animation = '';
+    const t = setTimeout(() => existing.remove(), 4000);
+    activeToastTimers.set(existing, t);
+    return;
+  }
   const el = document.createElement('div');
   el.className = `toast ${type}`;
-  el.textContent = translateRuntimeText(msg);
-  document.getElementById('toastContainer').appendChild(el);
-  setTimeout(() => el.remove(), 4000);
+  el.textContent = text;
+  container.appendChild(el);
+  const t = setTimeout(() => el.remove(), 4000);
+  activeToastTimers.set(el, t);
 }
 
 function isAdminUser() {
@@ -1757,7 +1775,7 @@ function openFeaturedDoctorProfile(d) {
   });
   document.getElementById('fpBookBtn')?.addEventListener('click', () => {
     closeModal('featuredDoctorProfileModal');
-    if (typeof openBookingModal === 'function') openBookingModal(d);
+    if (typeof openBookingModal === 'function') openBookingModal(d.id, 'bus');
   });
   document.getElementById('fpReportIssueBtn')?.addEventListener('click', () => {
     openDoctorIssueModal(d);
@@ -5934,4 +5952,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btn) btn.disabled = false;
     }
   });
+});
+
+// طبقة ردع خفيفة لحماية الخصوصية داخل المتصفح (PrintScreen + منع حفظ الصور بالضغط المطوّل)
+document.addEventListener('keyup', (e) => {
+  if (e.key === 'PrintScreen') {
+    try { navigator.clipboard?.writeText(''); } catch (_) {}
+    showToast('لا يمكن أخذ لقطة شاشة', 'warn');
+  }
+});
+document.addEventListener('contextmenu', (e) => {
+  if (e.target && e.target.tagName === 'IMG') {
+    e.preventDefault();
+    showToast('لا يمكن حفظ أو التقاط هذه الصورة', 'warn');
+  }
 });
